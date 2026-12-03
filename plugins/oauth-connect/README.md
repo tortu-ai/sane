@@ -1,7 +1,7 @@
 # oauth-connect
 
-> **Status**: sign-in shipped (Google, Microsoft, magic link). Connecting
-> outside accounts is the next step.
+> **Status**: sign-in (Google, Microsoft, magic link) and connecting Google
+> accounts shipped.
 
 ## What this plugin is
 
@@ -10,8 +10,9 @@ One plugin for every way in and every outside account, on
 
 - **Sign-in**: Google and Microsoft (OpenID Connect) and magic link. Password
   sign-in stays in sane-core (`sane_core/auth/`).
-- **Outside accounts** (next): provider settings, connect and callback routes,
-  and tokens stored through sane-core's Connections store.
+- **Outside accounts**: provider settings, connect and callback routes, and
+  tokens stored through sane-core's Connections store. Google today, the one
+  OAuth credential type the store has (`google-oauth`).
 
 **Socket**: none. **On by default**: yes, every app needs sign-in.
 
@@ -46,9 +47,24 @@ sign-in URLs are the ones sane-core always served:
 | `GET /api/v1/auth/oauth/{provider}/callback` | Provider redirect target |
 | `POST /api/v1/auth/magic-link/request` | Email a sign-in link (always 202) |
 | `POST /api/v1/auth/magic-link/verify` | Use a link and open a session |
+| `GET /api/v1/auth/connect/providers` | Providers this install can connect (signed in) |
+| `GET /api/v1/auth/connect/{provider}/start` | Start connecting an outside account (signed in) |
+| `GET /api/v1/auth/connect/{provider}/callback` | Store the tokens, return to the app |
 
 `GET /api/v1/auth/providers` stays in core and asks this plugin which of its
 methods are on.
+
+### Connecting an account
+
+`start` takes an optional `name` (the connection's label, default the
+provider's name; connecting again under the same name replaces its tokens)
+and `next` (an app path to land on, default `/connections`). The callback
+lands there with `connected=<provider>&connection_id=<id>` or
+`connect_error=invalid|cancelled|exchange_failed|no_refresh_token`. Google is
+asked for offline access with `prompt=consent`, so a refresh token comes back
+every time; it is stored with the client that minted it, as the store's
+`google-oauth` shape expects. The flow only completes for the signed-in user
+who started it.
 
 ## Security
 
@@ -68,4 +84,11 @@ methods are on.
 
 All keys are in [`core/.env.example`](../../core/.env.example): `APP_BASE_URL`,
 `AUTH_GOOGLE_*`, `AUTH_MICROSOFT_*`, `AUTH_MAGIC_LINK_ENABLED`,
-`MAGIC_LINK_*`, `RESEND_API_KEY`, `EMAIL_FROM`.
+`MAGIC_LINK_*`, `RESEND_API_KEY`, `EMAIL_FROM`, `OAUTH_CONNECT_GOOGLE_*`.
+
+## Not yet
+
+- Microsoft, GitHub and generic OAuth/OIDC accounts: each needs its own
+  credential type in the Connections store first.
+- Refreshing access tokens for apps, and revoking at the provider on delete.
+- A "Connect Google" button on the Connections page.
