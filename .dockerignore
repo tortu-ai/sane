@@ -1,0 +1,16 @@
+# Build context for the backend image (built from the repo root).
+# Keep it small: the image only needs the workspace manifests and core/backend.
+.git
+.claude
+**/.venv
+**/node_modules
+**/.next
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.coverage
+**/coverage.xml
+.env
+**/.env
+**/.env.*
+!**/.env.example

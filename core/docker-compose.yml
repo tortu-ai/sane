@@ -1,0 +1,84 @@
+# Sane dev environment — hot reload, SQLite, no reverse proxy.
+#
+# Usage:
+#     scripts/dev.sh          # starts backend + frontend with file watching
+#     docker compose down     # stops + removes containers
+#
+# Secrets come through scripts/with-secrets.sh, from the values in .env or
+# from 1Password, whichever .env's SECRETS_PROVIDER picks (see .env.example).
+#
+# For production deploy, use docker-compose.prod.yml (which adds nginx +
+# postgres and removes the source-tree bind-mounts).
+
+services:
+
+  backend:
+    build:
+      # Repo root: the backend image needs the uv workspace lockfile.
+      context: ..
+      dockerfile: core/deploy/docker/Dockerfile.backend
+    container_name: sane_backend
+    environment:
+      ENV: development
+      DEBUG: "true"
+      DATABASE_URL: sqlite+aiosqlite:////data/sane.db
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set — see .env.example}
+      CONNECTIONS_MASTER_KEY: ${CONNECTIONS_MASTER_KEY:-}
+      MEDIA_STORE_KEY: ${MEDIA_STORE_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
+      SESSION_EXPIRE_HOURS: ${SESSION_EXPIRE_HOURS:-24}
+      # --- Auth providers (feature 001-auth-providers) ---
+      AUTH_PASSWORD_ENABLED: ${AUTH_PASSWORD_ENABLED:-true}
+      AUTH_GOOGLE_ENABLED: ${AUTH_GOOGLE_ENABLED:-false}
+      AUTH_GOOGLE_CLIENT_ID: ${AUTH_GOOGLE_CLIENT_ID:-}
+      AUTH_GOOGLE_CLIENT_SECRET: ${AUTH_GOOGLE_CLIENT_SECRET:-}
+      AUTH_MICROSOFT_ENABLED: ${AUTH_MICROSOFT_ENABLED:-false}
+      AUTH_MICROSOFT_CLIENT_ID: ${AUTH_MICROSOFT_CLIENT_ID:-}
+      AUTH_MICROSOFT_CLIENT_SECRET: ${AUTH_MICROSOFT_CLIENT_SECRET:-}
+      AUTH_MICROSOFT_ACCOUNT_TYPES: ${AUTH_MICROSOFT_ACCOUNT_TYPES:-personal}
+      AUTH_MAGIC_LINK_ENABLED: ${AUTH_MAGIC_LINK_ENABLED:-false}
+      MAGIC_LINK_PROVIDER: ${MAGIC_LINK_PROVIDER:-console}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      MAGIC_LINK_EXPIRE_MINUTES: ${MAGIC_LINK_EXPIRE_MINUTES:-15}
+      MAGIC_LINK_RATE_LIMIT_PER_EMAIL: ${MAGIC_LINK_RATE_LIMIT_PER_EMAIL:-5}
+      MAGIC_LINK_RATE_LIMIT_PER_IP: ${MAGIC_LINK_RATE_LIMIT_PER_IP:-20}
+      MAGIC_LINK_RATE_WINDOW_MINUTES: ${MAGIC_LINK_RATE_WINDOW_MINUTES:-60}
+      # --- Plugin host (feature 002) — both optional ---
+      # Comma-separated plugin ids to skip (visible as skipped/disabled).
+      SANE_PLUGINS_DISABLED: ${SANE_PLUGINS_DISABLED:-}
+      # Explicit path to the pin-bearing pyproject.toml; default walk-up
+      # search from the container WORKDIR (/app) finds the baked-in one.
+      SANE_PYPROJECT_PATH: ${SANE_PYPROJECT_PATH:-}
+    ports:
+      - "8000:8000"
+    volumes:
+      # Live-edit backend source — uvicorn --reload picks up changes.
+      - ./backend/sane_core:/app/sane_core:cached
+      - ./backend/alembic:/app/alembic:cached
+      - ./backend/tests:/app/tests:cached
+      # Persist the SQLite DB across container restarts.
+      - sane_dev_db:/data
+    command: ["uvicorn", "sane_core.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/sane_core"]
+
+  frontend:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.frontend
+    container_name: sane_frontend
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://backend:8000}
+      NODE_ENV: development
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    # For truly live dev editing, run `pnpm dev` on the host against the
+    # backend container. The image here runs the built production server
+    # inside the container and rebuilds only on container rebuild.
+
+volumes:
+  sane_dev_db:
+    name: sane_dev_db

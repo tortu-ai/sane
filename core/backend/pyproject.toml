@@ -1,0 +1,223 @@
+[project]
+name = "sane-core"
+version = "1.0.0"
+description = "Sane — the web-app substrate. Backend (FastAPI + SQLAlchemy 2.0 async)."
+requires-python = ">=3.11,<3.13"
+# SPDX identifier — avoids a relative-path license-file reference that
+# breaks Docker builds (which only copy the backend/ context).
+license = "Apache-2.0"
+# No `readme` field on purpose — sane-core's repo README serves as the canonical doc.
+authors = [{ name = "Tortu" }]
+
+dependencies = [
+    # Web framework
+    "fastapi>=0.121.0",            # Depends(scope="function"): commit before the response
+    "uvicorn[standard]>=0.32.0",
+    "pydantic[email]>=2.9.0",        # [email] pulls in email-validator for EmailStr
+    "pydantic-settings>=2.6.0",
+
+    # Database
+    "sqlalchemy[asyncio]>=2.0.35",
+    "alembic>=1.13.3",
+    "aiosqlite>=0.20.0",            # dev driver
+    "asyncpg>=0.30.0",              # prod driver
+    "greenlet>=3.1.0",              # required by SQLAlchemy async
+
+    # Auth / crypto
+    "passlib>=1.7.4",
+    # passlib 1.7.4 reads bcrypt.__about__.__version__ which was removed in bcrypt 5.0.
+    # Pin to 4.x until passlib publishes a compatible release.
+    "bcrypt>=4.2.0,<5.0.0",
+    "cryptography>=43.0.0",         # Fernet + RS256 JWT signing (via PyJWT[crypto])
+    "pyjwt[crypto]>=2.10.0",        # SSO token issuance (Phase 2 Commit 3)
+    "httpx>=0.28.0",                # Registry manifest fetch (Phase 2 Commit 4)
+    # OAuth/OIDC client (Google, Microsoft) — auth-providers feature.
+    # Justification: ADR_S0009 (sane-dev/adr/ADR_S0009_OAuth_Client_Authlib.md).
+    # Authlib owns state/PKCE/JWKS/ID-token validation; our code owns provider
+    # config + account-linking. Constitution V: new dep requires ADR.
+    "authlib>=1.9.1",
+
+    # AI
+    "pydantic-ai-slim[anthropic,openai]>=0.0.14",  # Design Agent (Phase 4 Commit 3)
+
+    # Utilities
+    "python-multipart>=0.0.17",     # form parsing for FastAPI file uploads (Phase 3+)
+
+    # Security — render gate (Phase 0 SEC forms pass, F1/F3).
+    # nh3 = Rust `ammonia` bindings: a vetted allowlist HTML sanitizer. Powers
+    # sane_core.render.SafeHtml (sanitize-at-render for body_html). New dep →
+    # requires an ADR + uv.lock regen (Constitution V) before this lands.
+    "nh3>=0.2.18",
+]
+
+# Built-ins ride the same discovery path external plugins will use
+# (ADR_S0013 §2). Built-ins are implicitly pin-allowed by distribution
+# identity (ep.dist.name == "sane-core"). Since 0.5.0 the only built-in is
+# design-agent — the blog target fulfillers ship from sane-plugins as
+# sane-plugin-publish / sane-plugin-aggregate (spec 003, Extraction Wave 1).
+[project.entry-points."sane.plugins"]
+design-agent = "sane_core.plugins.builtin.design_agent:DesignAgentPlugin"
+
+# ---------------------------------------------------------------------------
+# Dependency groups (uv-native; spec 003 research R6)
+# ---------------------------------------------------------------------------
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.8.0",
+    "pip-audit>=2.7.0",
+]
+# Transition coverage: the extracted plugin packages, installed back into the
+# dev environment so the suite exercises the real packaged fulfillers.
+# Installing WITHOUT this group while [tool.sane.plugins] pins them is a hard
+# `plugin.missing` boot failure — always sync with default groups.
+# Disabled 2026-10-11 as a PAIR with [tool.sane.plugins] below — see note there.
+# uv locks every dependency group regardless of default-groups, so leaving
+# these here makes the whole workspace unresolvable.
+# plugins = [
+#     "sane-plugin-publish==0.1.0",
+#     "sane-plugin-aggregate==0.1.0",
+# ]
+
+[tool.uv]
+# "plugins" removed from default-groups 2026-10-11 (monorepo consolidation):
+# sane-plugin-publish / -aggregate have no pyproject.toml in sane-plugins, so
+# resolving this group by default fails the whole workspace lock. Restore it
+# once those two plugins are actually implemented.
+default-groups = ["dev"]
+
+# Dev resolution: editable from the sibling sane-plugins checkout (standard
+# AOF layout). CI / non-sibling checkouts override these with
+# git+https://github.com/Tortu-Sane/sane-plugins@<id>-vX.Y.Z#subdirectory=core/<id>
+# sources — flagged to Doug/OPS in spec 003 research R6.
+[tool.uv.sources]
+# Disabled 2026-10-11 (monorepo consolidation). These paths assumed the old
+# sibling-checkout layout (../../sane-plugins/...); in the monorepo the tier
+# dirs are ../../plugins/<id>. Both targets are empty Spec-Kit scaffolds
+# with no pyproject.toml, so neither path resolves. Re-enable with
+#   sane-plugin-publish = { path = "../../plugins/publish", editable = true }
+# once that plugin has a manifest, or pin the git+tag form documented above.
+# sane-plugin-publish = { path = "../../sane-plugins/core/publish", editable = true }
+# sane-plugin-aggregate = { path = "../../sane-plugins/core/aggregate", editable = true }
+
+# ---------------------------------------------------------------------------
+# Plugin pin allow-list (ADR_S0013 §1 — installed ≠ active). The loader's
+# walk-up finds this table when the backend runs from backend/.
+# ---------------------------------------------------------------------------
+
+[tool.sane]
+
+[tool.sane.persistence]
+mode = "durable-volume"
+mount = "/data"
+url_env = "DATABASE_URL"
+
+[tool.sane.plugins]
+# Disabled 2026-10-11 as a PAIR with the `plugins` dependency group above.
+# Neither plugin has ever been implemented: plugins/publish and
+# plugins/aggregate are empty Spec-Kit scaffolds with no pyproject.toml,
+# so sane-core could not be installed in this state (pre-dates the monorepo
+# consolidation). Pinning them here while the dep group is absent is a hard
+# `plugin.missing` boot failure, so both are commented together.
+# Re-enable BOTH once the plugins actually ship.
+# "sane-plugin-publish" = "0.1.0"
+# "sane-plugin-aggregate" = "0.1.0"
+
+# ---------------------------------------------------------------------------
+# Build / packaging
+# ---------------------------------------------------------------------------
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["sane_core"]
+
+# ---------------------------------------------------------------------------
+# Ruff — lint + format
+# ---------------------------------------------------------------------------
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",      # pycodestyle
+    "F",           # pyflakes
+    "I",           # isort
+    "B",           # flake8-bugbear
+    "UP",          # pyupgrade
+    "ASYNC",       # flake8-async
+    "S",           # bandit (security)
+    "SIM",         # flake8-simplify
+    "RET",         # flake8-return
+    "PL",          # pylint (select rules)
+    "RUF",         # ruff-specific
+]
+ignore = [
+    "E501",        # line length handled by formatter
+    "S101",        # assert is fine in tests
+    "PLR2004",     # magic values are fine in tests
+    "PLR0913",     # too many arguments — FastAPI route functions trip this constantly
+    "B008",        # function call in default arg — FastAPI's Depends() idiom
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106", "PLR2004"]   # test files can use assert + hardcoded test passwords
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+# ---------------------------------------------------------------------------
+# Pytest
+# ---------------------------------------------------------------------------
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+addopts = [
+    "-ra",
+    "--strict-markers",
+    "--strict-config",
+    "--tb=short",
+]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+markers = [
+    "isolation: cross-tenant / cross-persona firewall tests (feature 533 tenancy keystone).",
+]
+filterwarnings = [
+    "error",
+    "ignore::DeprecationWarning:passlib.*",       # passlib has a known deprecation in 3.13; we pin 3.11-3.12
+]
+
+# ---------------------------------------------------------------------------
+# Coverage
+# ---------------------------------------------------------------------------
+
+[tool.coverage.run]
+source = ["sane_core"]
+branch = false          # async endpoints + sys.monitoring incompatibility
+omit = [
+    "sane_core/*/defaults/*",
+    "alembic/*",
+]
+# Use sys.monitoring (PEP 669) for lower overhead and correct async tracing.
+# The default trace function drops coverage of code executed inside awaitable
+# chains dispatched from pytest-asyncio fixtures — sysmon tracks them correctly.
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "raise NotImplementedError",
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+]
+show_missing = true
+skip_covered = false

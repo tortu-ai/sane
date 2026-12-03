@@ -1,0 +1,51 @@
+# FILE: sane-cli-definition.yaml
+# VERSION: 1.2
+# STATUS: RATIFIED
+# CHANGELOG:
+#   1.2 (2026-12-02) — Rename only: sane-base is now sane-cli (command `sane`,
+#       folder cli/ of tortu-ai/sane). File, project_name and owner_agent
+#       follow; no variable's meaning changed.
+#   1.1 (2026-07-12) — Re-derived to canon v2.10.1 per Bridge tortu-brain/14
+#       (canon-drift, rederive-wave): derived_from v2.4.0 -> v2.10.1 (P97-99,
+#       P80-replacement, P100-104, v2.10.1 Batching-discipline note). Also lands the
+#       previously-uncommitted P98 owner_agent self-ownership declaration found
+#       staged in this file at the start of this pass -- folded into this
+#       re-derivation rather than a separate commit. Mechanical: no conflict found.
+#   1.0 (2026-07-04) — Initial. Instantiates tortu-brain core-definition.yaml
+#       (schema 2.0) for sane-base, alongside the constitution v1.3.0 canon re-point
+#       (.specify/memory/constitution.md).
+#
+# Machine-actionable variables for sane-cli (formerly sane-base). Validated against
+# tortu-brain's core-definition.yaml. Sacrosanct for machine facts; the
+# constitution (.specify/memory/constitution.md) defers to this file.
+#
+# RECORDED DEVIATION (canon #53/#80): the canon mandates the tortu-dev-hub
+# private GitHub-Issues comms/audit bus. The Sane portfolio follows
+# ADR_S0014 — Comms Engine as Private Record (Accepted 2026-07-03,
+# sane-dev/adr/ADR_S0014_Comms_Engine_Private_Record.md), which superseded
+# that transport. Journal semantics inherited unchanged; only the store differs.
+
+schema_version: "2.0"
+project_name: sane-cli
+owner_agent: sane-cli                  # agent-repo ownership — self-owned (field additive; principle roadmapped v2.5.0)
+derived_from: v2.10.1             # tortu-brain canon, pinned git tag
+
+design_review: required          # P88 — sane-cli itself is a CLI (non-visual), but
+                                 # its scaffold TEMPLATES ship every new app's
+                                 # user-facing frontend surface (landing page, layout);
+                                 # template-frontend changes pass design review.
+                                 # CLI-only changes remain non-visual work under P88.
+release_certification: required  # P82 — every repo, day one
+compliance_targets:              # P81 vetting gate
+  product_org: [none]
+  repo_release: [OpenSSF, CodeQL, secrets-scanning]
+  infra_supply: [none]
+delivery: manual                 # P90 — tag → GitHub Release (wheel + sdist); PyPI
+                                 # gates on trusted-publishing config (S0001); no
+                                 # auto-ship on merge
+autonomy_default: partial        # P94 — agent runs, human verifies; golden-fixture
+                                 # diffs are contract changes and always human-reviewed
+stack: cli                       # python CLI (typer/uv); generates mixed-stack apps
+spec_kit: required                 # P95 — GitHub Spec Kit workflow in-repo (.specify/)
+data_classification: general     # scaffolder handles no operator data
+platforms: [claude]

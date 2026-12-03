@@ -1,0 +1,210 @@
+"""Async SQLAlchemy engine and session factory.
+
+All models inherit from :class:`Base`. Sessions are provided via :func:`get_db`
+as a FastAPI dependency.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import AsyncGenerator
+from datetime import UTC, datetime
+from typing import NoReturn
+
+from sqlalchemy import DateTime, MetaData, String
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm.properties import MappedColumn
+from sqlalchemy.pool import StaticPool
+
+from sane_core.config import get_settings
+
+# -----------------------------------------------------------------------------
+# Naming convention — consistent constraint names for predictable Alembic diffs
+# -----------------------------------------------------------------------------
+
+NAMING_CONVENTION = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+
+class Base(DeclarativeBase):
+    """Declarative base for all ORM models."""
+
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+
+def timestamp_column(*, server_default_now: bool = True) -> MappedColumn[datetime]:
+    """Return a timezone-aware DateTime column with sensible defaults.
+
+    Used for ``created_at`` and ``updated_at`` across every model per
+    architecture doc §Implementation Rules → Database.
+    """
+    kwargs: dict = {"nullable": False}
+    if server_default_now:
+        kwargs["default"] = lambda: datetime.now(UTC)
+    return mapped_column(DateTime(timezone=True), **kwargs)
+
+
+def new_uuid() -> str:
+    """Return a fresh UUID4 hex string — the substrate ``String(36)`` PK convention."""
+    return str(uuid.uuid4())
+
+
+# -----------------------------------------------------------------------------
+# Shared declarative mixins (P6 — consolidated onto the substrate)
+# -----------------------------------------------------------------------------
+# One canonical definition of the column conventions that were previously
+# hand-rolled per model (and per app — CF + mytheon both grew their own copies).
+# Models compose the mixins they need; the columns they emit are byte-for-byte
+# what the ad-hoc definitions produced, so schemas + Alembic diffs are unchanged.
+
+
+class UUIDMixin:
+    """A surrogate ``id`` primary key: ``String(36)`` defaulting to a UUID4 hex."""
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+
+
+class TimestampMixin:
+    """``created_at`` + ``updated_at`` (timezone-aware, ``updated_at`` auto-bumps)."""
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+    )
+
+
+class SoftDeleteMixin:
+    """A nullable ``deleted_at`` marker — a row is live while it is ``None``."""
+
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
+
+
+class ProvenanceMixin:
+    """A short ``provenance`` tag recording how a row came to exist."""
+
+    provenance: Mapped[str] = mapped_column(String(20), nullable=False)
+
+
+# -----------------------------------------------------------------------------
+# Engine + session factory
+# -----------------------------------------------------------------------------
+
+
+class _EngineState:
+    """Container for the lazy-initialized engine + session factory.
+
+    Using a class attribute avoids the ``global`` statement lint warning while
+    preserving the lazy-initialization behavior we want for tests.
+    """
+
+    engine: AsyncEngine | None = None
+    sessionmaker: async_sessionmaker[AsyncSession] | None = None
+
+
+def _init_engine() -> tuple[AsyncEngine, async_sessionmaker[AsyncSession]]:
+    settings = get_settings()
+    url = settings.database_url
+    extra: dict = {}
+    if url.startswith("sqlite") and (":memory:" in url or "mode=memory" in url):
+        # In-memory SQLite needs one shared connection. SQLAlchemy used to pick
+        # StaticPool implicitly for these URLs; that implicit choice is deprecated.
+        extra["poolclass"] = StaticPool
+    engine = create_async_engine(
+        url,
+        echo=settings.debug and not settings.is_test,
+        future=True,
+        # SQLite needs check_same_thread=False under async; asyncpg doesn't care.
+        connect_args={"check_same_thread": False} if url.startswith("sqlite") else {},
+        **extra,
+    )
+    sessionmaker = async_sessionmaker(
+        engine,
+        class_=AsyncSession,
+        expire_on_commit=False,
+    )
+    return engine, sessionmaker
+
+
+def get_engine() -> AsyncEngine:
+    """Return the process-wide async engine, initializing on first call."""
+    if _EngineState.engine is None:
+        _EngineState.engine, _EngineState.sessionmaker = _init_engine()
+    return _EngineState.engine
+
+
+def get_sessionmaker() -> async_sessionmaker[AsyncSession]:
+    """Return the process-wide async session factory, initializing on first call."""
+    if _EngineState.sessionmaker is None:
+        _EngineState.engine, _EngineState.sessionmaker = _init_engine()
+    return _EngineState.sessionmaker
+
+
+async def get_db() -> AsyncGenerator[AsyncSession, None]:
+    """FastAPI dependency yielding a transactional async session.
+
+    Commits on success; rolls back on any exception. Always closes.
+
+    Commit-before-raise convention (P6)
+    -----------------------------------
+    Because this dependency rolls back on *any* propagating exception, a handler
+    that must BOTH persist a write (an audit row, a state transition) AND then
+    signal an error to the client cannot simply ``raise`` — the raise would
+    discard the write. Two supported patterns keep the write durable:
+
+    * Return an error *response* object instead of raising (the firewall/admin
+      surfaces do this — see :func:`sane_core.tenancy.errors.error_response`);
+      returning is not an exception, so the commit still runs.
+    * When you genuinely need to raise, call :func:`commit_before_raise` to
+      flush the durable work first, then raise.
+    """
+    sessionmaker = get_sessionmaker()
+    async with sessionmaker() as session:
+        try:
+            yield session
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
+        finally:
+            await session.close()
+
+
+async def commit_before_raise(session: AsyncSession, exc: BaseException) -> NoReturn:
+    """Commit ``session``'s pending work, THEN raise ``exc``.
+
+    The escape hatch for the commit-before-raise convention documented on
+    :func:`get_db`: use it when a route has performed a write that must survive
+    even though the request is about to end in an error. Committing first means
+    :func:`get_db`'s rollback-on-exception never reaches the durable rows.
+    """
+    await session.commit()
+    raise exc
+
+
+async def reset_engine() -> None:
+    """Dispose the engine and clear the module-level singletons.
+
+    Used in test teardown so tests can swap DATABASE_URL per run.
+    """
+    if _EngineState.engine is not None:
+        await _EngineState.engine.dispose()
+    _EngineState.engine = None
+    _EngineState.sessionmaker = None

@@ -1,0 +1,55 @@
+[project]
+name = "sane-plugin-example-widget"
+version = "0.1.0"
+description = "Example Widget — a registered Sane plugin (scaffolded by `sane new-plugin`)."
+requires-python = ">=3.11,<3.13"
+license = "Apache-2.0"
+# authors = [{ name = "Your Name", email = "you@example.com" }]
+# The substrate pin. A plugin re-releases deliberately on each sane-core bump
+# (ADR_S0001); the upper cap is intentional. Humans edit this — the scaffold
+# never auto-widens it.
+dependencies = ["sane-core>=1.0.0,<2"]
+
+# ---------------------------------------------------------------------------
+# Registration (ADR_S0013) — the ONE line that makes this a discoverable
+# plugin instead of a rogue process. The plugin host finds it via
+# importlib.metadata. entry-point name == plugin id == this directory's name
+# (one identifier everywhere, ADR_S0005 §3). This is the Conformance Contract
+# A2 anchor: declaring the socket/manifest is how the substrate "sees" you.
+# ---------------------------------------------------------------------------
+[project.entry-points."sane.plugins"]
+example-widget = "sane_plugin_example_widget.plugin:ExampleWidgetPlugin"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["sane_plugin_example_widget"]
+
+# ---------------------------------------------------------------------------
+# Pytest — config parity with sane-core's backend/pyproject.toml so your suite
+# behaves exactly like the substrate's (PLUGIN_DEV.md → "Testing your plugin").
+# ---------------------------------------------------------------------------
+[tool.pytest.ini_options]
+minversion = "8.0"
+addopts = [
+    "-ra",
+    "--strict-markers",
+    "--strict-config",
+    "--tb=short",
+]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+source = ["sane_plugin_example_widget"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "raise NotImplementedError",
+    "if TYPE_CHECKING:",
+]
+show_missing = true

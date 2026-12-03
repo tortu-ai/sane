@@ -1,0 +1,185 @@
+"""FastAPI application factory.
+
+Entry point: ``uv run uvicorn sane_core.main:app --reload`` (dev)
+or gunicorn with uvicorn workers (prod).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from sane_core import __version__
+from sane_core.api.v1.router import api_v1_router
+from sane_core.api.v1.well_known import router as well_known_router
+from sane_core.config import get_settings
+from sane_core.database import get_sessionmaker, reset_engine
+from sane_core.errors import register_exception_handlers
+from sane_core.plugins import loader as plugin_loader
+from sane_core.registry.poller import run_poll_loop
+from sane_core.render import SecurityHeadersMiddleware
+from sane_core.tenancy import TenancyMiddleware
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """App startup/shutdown hooks.
+
+    Starts the Registry health poller as a background task and cancels it
+    on shutdown alongside engine disposal. Setting
+    ``REGISTRY_HEALTH_INTERVAL_SECONDS=0`` disables the poller (useful in
+    tests and CI).
+    """
+    settings = get_settings()
+    poller_task: asyncio.Task | None = None
+
+    if settings.registry_health_interval_seconds > 0:
+        poller_task = asyncio.create_task(
+            run_poll_loop(
+                get_sessionmaker(),
+                interval_seconds=settings.registry_health_interval_seconds,
+                timeout_seconds=settings.registry_health_timeout_seconds,
+            ),
+            name="registry-health-poller",
+        )
+
+    try:
+        yield
+    finally:
+        # Plugin shutdown hooks — load order, per-plugin error-isolated
+        # (feature 002, ADR_S0013 §5). Never blocks the rest of teardown.
+        await plugin_loader.shutdown_plugins()
+        if poller_task is not None:
+            poller_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await poller_task
+        await reset_engine()
+
+
+def create_sane_app(
+    *,
+    title: str = "Sane",
+    description: str = "A Sane Build — substrate engine.",
+    extra_routers: list | None = None,
+    enable_tenancy: bool | None = None,
+) -> FastAPI:
+    """Build and configure the FastAPI application.
+
+    The canonical sane-core factory. Distributions call this with their
+    own ``title``, ``description``, and ``extra_routers`` to bootstrap
+    their app on top of the substrate. Called by uvicorn at import time
+    for bare-substrate boot; also used by tests to spin up an app bound
+    to a test database.
+
+    Args:
+        title: FastAPI app title shown in /docs and /openapi.json. Default
+            is "Sane" (the substrate-default). Distributions override with
+            their own brand (e.g., title="CareerForge").
+        description: Short app description. Default is the substrate's
+            tagline. Distributions override.
+        extra_routers: Optional list of FastAPI APIRouter instances to
+            mount alongside the substrate's built-in routers. Use this
+            from a distribution to add product-specific routes. These mount
+            BEFORE the substrate routers, so on a path collision the
+            distribution's route wins (FastAPI is first-match-wins) — e.g. an
+            app can override /.well-known/sane-manifest.json with its own.
+        enable_tenancy: Opt into the tenancy keystone (feature 533). When
+            ``True``, the ``TenancyMiddleware`` persona firewall is mounted
+            (configured from ``settings.active_persona_header`` +
+            ``settings.tenancy_scoped_prefixes`` +
+            ``settings.tenancy_exempt_prefixes``, with the default
+            ``sane_session`` principal source). ``None`` (default) resolves
+            from ``settings.tenancy_enabled`` (itself defaulting to False), so
+            bare sane-core and existing distributions stay single-tenant with
+            no middleware.
+
+    Returns:
+        Configured FastAPI app ready to serve.
+    """
+    settings = get_settings()
+
+    app = FastAPI(
+        title=title,
+        description=description,
+        version=__version__,
+        lifespan=lifespan,
+        # Hide docs in production; dev and test keep them.
+        docs_url=None if settings.is_production else "/docs",
+        redoc_url=None if settings.is_production else "/redoc",
+        openapi_url=None if settings.is_production else "/openapi.json",
+    )
+
+    # --- Middleware -----------------------------------------------------------
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    # Security headers (render gate, Phase 0 SEC). Emits a restrictive
+    # Content-Security-Policy (absent before this) plus X-Content-Type-Options
+    # and X-Frame-Options on every response; a relaxed policy is used only on
+    # the dev-only docs routes. Added last so it wraps outermost and stamps
+    # every response, including CORS and error responses.
+    app.add_middleware(SecurityHeadersMiddleware)
+
+    # --- Tenancy firewall (feature 533, opt-in) --------------------------------
+    # Mounted only when tenancy is enabled — bare sane-core stays single-tenant
+    # with no middleware. Added after CORS (so preflight is handled) and before
+    # the API router is included. Uses the default sane_session principal source;
+    # apps needing a custom source (e.g. CF's header shim) mount their own.
+    tenancy_on = settings.tenancy_enabled if enable_tenancy is None else enable_tenancy
+    if tenancy_on:
+        app.add_middleware(
+            TenancyMiddleware,
+            active_persona_header=settings.active_persona_header,
+            scoped_prefixes=tuple(settings.tenancy_scoped_prefix_list) or None,
+            exempt_prefixes=tuple(settings.tenancy_exempt_prefix_list),
+        )
+
+    # --- Core error envelope (roadmap P3) --------------------------------------
+    # A SaneError raised from any core route becomes a consistent
+    # {error, message, hint?, trace_id} response (NotFound→404, Authz→403,
+    # Validation→422, bare SaneError→500). Additive — the plugin-route error
+    # boundary is separate and successful responses are unchanged.
+    register_exception_handlers(app)
+
+    # --- Plugin host (feature 002) ---------------------------------------------
+    # Discovery + pin gate + registration + plugin-route mounting MUST run
+    # before the API router is included (research R5): FastAPI routes exist
+    # at app construction; lifespan is too late to mount them. Idempotent —
+    # the loader runs once per process.
+    plugin_loader.ensure_loaded(api_v1_router)
+
+    # --- Routes ---------------------------------------------------------------
+    # Distribution-provided routes mount BEFORE the substrate's built-in
+    # routers. FastAPI is first-match-wins, so on a path collision the
+    # distribution's route wins — e.g. an app can ship its own
+    # /.well-known/sane-manifest.json (passed via extra_routers) and have it
+    # served instead of the substrate's. With no collision, include order is
+    # irrelevant and every substrate route stays reachable as before.
+    for router in extra_routers or []:
+        app.include_router(router)
+    app.include_router(api_v1_router, prefix="/api/v1")
+    # /.well-known/* endpoints — unauthenticated discovery surface.
+    app.include_router(well_known_router)
+
+    return app
+
+
+# Backward-compat alias for any caller still using the old name.
+# Deprecated: use create_sane_app() instead. Removed in v0.2.0.
+create_app = create_sane_app
+
+
+app = create_sane_app()

@@ -1,0 +1,79 @@
+# syntax=docker/dockerfile:1.7
+#
+# Sane frontend — Next.js 16 App Router
+#
+# Multi-stage build:
+#   1. deps    — pnpm install locked dependencies
+#   2. builder — pnpm build produces .next/standalone
+#   3. runtime — node:20-alpine with only the standalone artifact + static assets
+#
+# Build from repo root:
+#     docker build -f deploy/docker/Dockerfile.frontend -t sane-frontend:dev .
+
+# ---------------------------------------------------------------------------
+# Stage 1 — install deps (cached unless lockfile changes)
+# ---------------------------------------------------------------------------
+
+FROM node:20-alpine AS deps
+
+RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
+
+WORKDIR /app
+
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile
+
+# ---------------------------------------------------------------------------
+# Stage 2 — build
+# ---------------------------------------------------------------------------
+
+FROM node:20-alpine AS builder
+
+RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
+
+WORKDIR /app
+
+COPY --from=deps /app/node_modules ./node_modules
+COPY frontend/ ./
+
+# Next.js telemetry off in Docker builds.
+ENV NEXT_TELEMETRY_DISABLED=1
+
+# NEXT_PUBLIC_* envs are inlined at build time. Default to empty so the client
+# issues same-origin relative URLs (/api/...) that the nginx proxy handles.
+ARG NEXT_PUBLIC_API_URL=""
+ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+
+RUN pnpm build
+
+# ---------------------------------------------------------------------------
+# Stage 3 — runtime
+# ---------------------------------------------------------------------------
+
+FROM node:20-alpine AS runtime
+
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=3000 \
+    HOSTNAME=0.0.0.0
+
+# Reuse the built-in non-root `node` user (uid 1000) that ships with the base
+# node:20-alpine image. Numerically it matches the backend's `sane` user (also
+# uid 1000), so shared volumes stay consistent across services. Trying to add
+# a second uid-1000 user fails because the slot is already occupied.
+WORKDIR /app
+
+# Next.js standalone output collects only what's needed at runtime.
+COPY --from=builder --chown=node:node /app/public ./public
+COPY --from=builder --chown=node:node /app/.next/standalone ./
+COPY --from=builder --chown=node:node /app/.next/static ./.next/static
+
+USER node
+
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD wget -q --spider http://127.0.0.1:3000/ || exit 1
+
+CMD ["node", "server.js"]

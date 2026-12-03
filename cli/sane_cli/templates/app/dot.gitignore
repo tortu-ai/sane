@@ -1,0 +1,37 @@
+# --- Sane-stack tailored .gitignore (scaffolded by sane-cli) ---
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment + secrets
+.env
+.env.local
+.env.*.local
+
+# Dev certificates (mkcert output — machine-local trust)
+.dev-certs/
+
+# Databases (local dev)
+*.db
+*.sqlite3
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+
+# NOTE: .sane/verify-reports/ is deliberately NOT ignored — verify reports are
+# committable evidence for substrate adopt commits (ADR_S0001).

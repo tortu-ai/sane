@@ -1,0 +1,75 @@
+name: sane-cli
+
+# Workflows only run from the repo root, so the CLI's checks live here.
+# (Before the monorepo merge this file sat in base/.github/, where GitHub
+# never ran it.)
+
+on:
+  push:
+    branches: [main]
+    paths: ["cli/**", "pyproject.toml", "uv.lock", ".github/workflows/cli.yml"]
+  pull_request:
+    paths: ["cli/**", "pyproject.toml", "uv.lock", ".github/workflows/cli.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: cli
+
+jobs:
+  test:
+    name: Lint + unit/contract suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Sync dependencies (lockfile must be current)
+        run: uv sync --locked --package sane-cli --group dev
+      - name: Ruff check
+        run: uv run --package sane-cli ruff check
+      - name: Ruff format check
+        run: uv run --package sane-cli ruff format --check
+      - name: Test with coverage gates (>=80% overall, 100% manifest.py)
+        # Typer forces colour when GITHUB_ACTIONS is set, and rich wraps long
+        # paths at 80 columns; both split the strings the CLI tests look for.
+        env:
+          COLUMNS: "200"
+        run: |
+          env -u GITHUB_ACTIONS uv run --package sane-cli pytest --cov=sane_cli --cov-report=term-missing
+          uv run --package sane-cli coverage json -o cov.json
+          uv run --package sane-cli python -c "
+          import json
+          data = json.load(open('cov.json'))
+          manifest = data['files']['sane_cli/manifest.py']['summary']
+          assert manifest['percent_covered'] == 100.0, f'manifest.py below 100%: {manifest}'
+          "
+      - name: The sane command is installed
+        run: uv run --package sane-cli sane --version
+
+  integration:
+    # Needs real uv/pnpm/git and network access to fetch sane-core, so it runs
+    # on demand only.
+    name: Integration tier (real uv/pnpm/git + smoke boot)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Enable pnpm
+        run: corepack enable pnpm
+      - name: Sync dependencies
+        run: uv sync --locked --package sane-cli --group dev
+      - name: Run integration-marked tests
+        run: uv run --package sane-cli pytest -m integration -v
