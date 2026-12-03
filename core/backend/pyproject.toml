@@ -100,6 +100,7 @@ dev = [
     "pytest-cov>=6.0.0",
     "ruff>=0.8.0",
     "pip-audit>=2.7.0",
+    "pip-licenses>=6.0.0",
 ]
 # Transition coverage: the extracted plugin packages, installed back into the
 # dev environment so the suite exercises the real packaged fulfillers.
