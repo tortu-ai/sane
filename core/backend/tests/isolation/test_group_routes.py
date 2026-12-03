@@ -37,7 +37,16 @@ SAMPLE_BODIES: dict[str, dict[str, object]] = {
     "POST /api/v1/groups/{group_id}/invites": {"email": "mallory@example.com", "role": "admin"},
     "PATCH /api/v1/groups/{group_id}/members/{user_id}": {"role": "admin"},
     "POST /api/v1/groups/{group_id}/join-requests/{user_id}/approve": {"role": "admin"},
+    "POST /api/v1/groups/{group_id}/service-keys": {
+        "name": "taken over",
+        "permissions": ["group.view"],
+    },
 }
+
+#: Routes that answer with the group's history. The audit log rightly names
+#: alpha's removed member and declined requester, so only bravo's rows count
+#: as a leak there.
+HISTORY_ROUTES = frozenset({"GET /api/v1/groups/{group_id}/audit"})
 
 #: People (and keys) outside bravo. ``None`` is a request with no credentials.
 OUTSIDERS = ("ada", "dave", "kate", "frank", "liam", "alpha-key", None)
@@ -55,6 +64,8 @@ def _value(world: World, route: GroupRoute, param: str, *, group: str) -> str:
         return world.uid("dave") if "/join-requests/" in route.path else world.uid("carol")
     if param == "invite_id":
         return world.bravo_invite.id
+    if param == "key_id":
+        return world.bravo_key.id
     pytest.fail(f"{_here(route)} what {{{param}}} is (a row of bravo's to aim at)")
 
 
@@ -145,7 +156,9 @@ async def test_own_group_answers_show_nothing_else(
     url = _url(world, route, group=world.alpha.id)
     body = _body(route)
     client = as_actor(app, "ada")
-    hidden = world.bravo_markers() | world.alpha_hidden_markers()
+    hidden = world.bravo_markers()
+    if route.id not in HISTORY_ROUTES:
+        hidden |= world.alpha_hidden_markers()
 
     for label, headers in spoof_headers(world).items():
         resp = await send(client, route.method, url, json=body, headers=headers)

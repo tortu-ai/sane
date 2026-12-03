@@ -177,6 +177,9 @@ msgstr "Role '{role}' isn't registered."
 msgid "sane.error.validation_error"
 msgstr "Some of what you sent isn't valid."
 
+msgid "sane.permission.audit.view"
+msgstr "See the group's audit log"
+
 msgid "sane.permission.group.edit"
 msgstr "Change the group's name and settings"
 
@@ -191,6 +194,9 @@ msgstr "Change roles and remove members"
 
 msgid "sane.permission.members.view"
 msgstr "See who is in the group"
+
+msgid "sane.permission.service_keys.manage"
+msgstr "Issue and revoke the group's service keys"
 
 msgid "sane.role.admin"
 msgstr "Admin"
