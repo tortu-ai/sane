@@ -53,8 +53,9 @@ otherwise. Each gap is closed by its own pull request.
 - Sane's tests and the default development setup run on SQLite.
 - There is one Alembic history; apps and plugins have no track of their own
   and no way to declare the Sane version they need.
-- Soft delete exists for users only; there is no "delete my data" action
-  and no export yet.
+- Sane's `posts`, `tags`, `media`, `themes` and `registered_apps` have no
+  `deleted_at` yet, so "delete my data" exports their rows but keeps them
+  (each says so in the export).
 
 ## Table rules
 
@@ -96,8 +97,28 @@ migration of their own.
 8. **Secrets are never stored in the clear.** A token or key Sane checks is
    stored as a hash; a credential Sane has to use again is encrypted
    (`sane_core.connections.crypto`).
-9. **Keep rows people point at.** Deleting a person or an account is a soft
-   delete (`deleted_at`), so what they did stays attributable.
+9. **One soft-delete rule.** A table whose rows people delete follows it:
+   - it has `deleted_at`, a nullable time-zone-aware timestamp, through
+     `sane_core.database.SoftDeleteMixin` (`row.soft_delete()`,
+     `row.is_deleted`); a row is live while `deleted_at` is null;
+   - deleting a row sets `deleted_at` and keeps the row, so whatever points
+     at it stays attributable;
+   - reads leave deleted rows out: `scope_to_tenant` does it for every
+     group-owned table (pass `include_deleted=True` for the rare read that
+     needs them), and `sane_core.database.exclude_deleted(stmt, Model)` does
+     it for any other query;
+   - only sign-in material and credentials that must stop working
+     (sessions, tokens, a user's connections) are removed outright.
+
+   Deleting a person or an account is this soft delete
+   (`soft_delete_user`). Sane's other tables don't carry `deleted_at`:
+   they never lose rows (`tenants`, `roles`, `audit_events`), record the end
+   in a column of their own (a membership's `removed` status, an invite's
+   `revoked_at`), or are listed under "Where the code stands".
+10. **Rows that belong to a user are registered.** Every table, in Sane or
+    in an app or plugin, whose rows belong to a user registers with the
+    user-data registry (see "Export and delete my data" below), so the
+    export and "delete my data" cover it.
 
 ### Known exceptions
 
@@ -138,7 +159,76 @@ email. After that:
   are kept, and their email stays taken.
 
 The user reads and changes their own profile through `GET` and `PATCH`
-`/api/v1/auth/me` (`display_name`, `preferred_language`).
+`/api/v1/auth/me` (`display_name`, `preferred_language`), downloads their
+data from `GET /api/v1/auth/me/export` and deletes it, with the account,
+through `POST /api/v1/auth/me/delete` (see "Export and delete my data").
+
+## Export and delete my data
+
+Sane doesn't know an app's tables, so every module whose rows belong to a
+user registers a *source* with the user-data registry
+(`sane_core.users.data`): a key, an exporter that returns that user's rows
+and an eraser that removes them. Sane registers its own tables the same way.
+
+**Registering an app's or plugin's tables.** Once, at startup:
+
+```python
+from sane_core.users import register_user_data, register_user_table
+
+# A table keyed on a user id that follows the soft-delete rule: exported,
+# and soft-deleted when its user deletes their data.
+register_user_table(Landmark, owner="bugout", user_column="user_id")
+
+# Rows removed outright instead (nothing points at them):
+register_user_table(PushToken, owner="bugout", erase="delete", exclude=("token",))
+
+# Anything else: the two functions, async (db, user).
+register_user_data("bugout.alerts", owner="bugout", export=export_alerts, erase=erase_alerts)
+```
+
+- The key is `<owner>.<name>`; `register_user_table` takes the name from
+  the table, without the app's prefix (`bugout_landmarks` is
+  `bugout.landmarks`). Registering the same source twice is a no-op; a
+  different source under a taken key is refused.
+- `register_user_table` refuses a table without `deleted_at` unless you say
+  `erase="delete"`, or `erase=None` with a `kept_reason` (the rows are
+  exported but kept). `exclude` names columns never exported.
+- An exporter returns a list of dicts; an eraser returns how many rows it
+  removed or soft-deleted. Erasers run in one transaction: if one fails,
+  nothing is deleted.
+
+**The export** (`GET /api/v1/auth/me/export`, `RATE_LIMIT_ACCOUNT_EXPORT`)
+is a JSON download: `format` (`sane.user_data_export`), `version`,
+`exported_at`, `user_id`, `never_exported`, and `sources`, where each
+source has its `rows`, the fields it `left_out`, and, when its rows survive
+"delete my data", `kept_on_delete` with the reason. It includes the user's
+soft-deleted rows, since they are still kept. It never holds password
+hashes, session or sign-in tokens, connection credentials or API key
+hashes: each source leaves out its secret columns by name, and as a
+backstop any field whose name looks like a secret (`password`, `token`,
+`hash`, `credential`, `secret`, `*_key`) is dropped and listed under
+`left_out`. Records `user.data.export`.
+
+**Delete my data** (`POST /api/v1/auth/me/delete`,
+`RATE_LIMIT_ACCOUNT_DELETE`) takes `{"confirm": "<the account's email>"}`
+(any case; anything else is a 422 `confirmation_mismatch` and nothing
+changes). It runs every eraser, then `soft_delete_user` (every session
+ends, open invites are revoked), clears the session cookie, and records
+`user.data.delete` with the rows erased per source and the sources kept.
+
+Sane's own sources:
+
+| Source | Rows | On "delete my data" |
+|---|---|---|
+| `sane.account` | the `users` row, without `hashed_password` | display name, language and password cleared; the row is soft-deleted and the email stays taken |
+| `sane.sessions` | sessions, without `token_hash` | ended by the account delete |
+| `sane.sign_in_identities` | `external_identities` | kept, so the deleted account can't be signed in to again |
+| `sane.group_memberships` | `memberships` | kept: groups keep their member history |
+| `sane.connections` | the user's connections, without `encrypted_credentials` | deleted (each records `connection.delete`) |
+| `sane.posts`, `sane.tags`, `sane.media`, `sane.themes`, `sane.registered_apps` | rows they own | kept for now (no `deleted_at` yet) |
+
+The audit log isn't exported or erased: it is Sane's record and names
+users only by id.
 
 ## Connections (`connections`)
 
@@ -219,5 +309,6 @@ update or delete a row. `record_audit` drops any `details` key whose name
 looks like a secret and refuses details over 2000 characters.
 
 Sane records these today: `user.profile.update`, `user.delete`,
+`user.data.export`, `user.data.delete`,
 `connection.create`, `connection.update`, `connection.delete`,
 `connections.rotate_keys`, `service_key.issue`, `service_key.revoke`.
