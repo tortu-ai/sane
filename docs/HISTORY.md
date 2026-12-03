@@ -1,0 +1,44 @@
+# History
+
+This repository starts with one large import commit. This page explains
+where the code came from and why its earlier history is not here.
+
+## Where the code came from
+
+Sane was built from April to December 2026 in separate private
+repositories: `sane-core` (the runtime), `sane-base` and `sane-boot` (the
+scaffold and boot commands), `sane-cli`, and `sane-plugins`. In October
+2026 they were merged into one private monorepo, keeping each one's
+history. In December 2026 that monorepo was renamed `tortu-ai/sane-alpha`.
+
+The import commit copies the tree of `sane-alpha` at commit `8bd6464`
+(2 December 2026), after its CI went green. Everything in this repository
+before cleanup is that tree, file for file.
+
+Some milestones from that history:
+
+| When | What |
+|------|------|
+| April 2026 | First sane-core commits: sign-in, sessions, themes, the console |
+| July 2026 | sane-core 1.0.0; persistence standard; plugin sockets; render gate |
+| October 2026 | The five repositories merged into one monorepo |
+| December 2026 | `sane-base` renamed `sane-cli` with one `sane` command; CI fixed |
+
+## Why the history was left behind
+
+The old history holds things that should not go public: screenshots and
+test recordings of a real mailbox from a retired plugin, personal email
+addresses, links to private repositories, and internal working notes.
+Rewriting 227 commits to strip all of it was tried as a dry run. A fresh
+start was chosen instead, so that nothing private can surface from an old
+commit later.
+
+The full history is kept, unchanged, in the private `tortu-ai/sane-alpha`
+repository. Design history (decision records and plans) lives in a
+separate private repository, not here.
+
+## What changed after the import
+
+Changes after the import commit are ordinary commits and pull requests,
+reviewed like any other change. See the git log and
+[the changelog](../core/CHANGELOG.md).

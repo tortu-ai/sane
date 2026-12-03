@@ -1,0 +1,53 @@
+"""App settings — environment variables use the {{ env_prefix }}_ prefix.
+
+(Constitution §VI.6: env-var prefix is the uppercased app prefix.)
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+
+ENV_PREFIX = "{{ env_prefix }}"
+
+
+def env(name: str, default: str = "") -> str:
+    """Read a prefixed environment variable ({{ env_prefix }}_<NAME>)."""
+    return os.environ.get(f"{ENV_PREFIX}_{name}", default)
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Static app identity (from the Sane manifest) + environment lookups."""
+
+    app_name: str = "{{ app_name }}"
+    app_prefix: str = "{{ app_prefix }}"
+    dev_hostname: str = "{{ dev_hostname }}"
+    production_hostname: str = "{{ production_hostname }}"
+
+    @property
+    def database_url(self) -> str:
+        # Durable default (persistence standard): absolute path under the /data
+        # named-volume mount. A relative path would live inside the container
+        # and be lost on rebuild.
+        return env("DATABASE_URL", "sqlite+aiosqlite:////data/{{ app_prefix }}.db")
+
+    @property
+    def secret_key(self) -> str:
+        return env("SECRET_KEY", "")
+
+    # --- Sane network topology (Constitution §V: spoke by default) ---------
+    # Substrate-namespace vars are unprefixed SANE_* (Constitution §VI.6).
+
+    @property
+    def hub_enabled(self) -> bool:
+        """Hub mode (env SANE_HUB_ENABLED; default false — spoke by default)."""
+        return os.environ.get("SANE_HUB_ENABLED", "").strip().lower() in {"1", "true", "yes"}
+
+    @property
+    def hub_url(self) -> str:
+        """The hub this spoke registers with (env SANE_HUB_URL; empty = standalone)."""
+        return os.environ.get("SANE_HUB_URL", "").strip()
+
+
+settings = Settings()

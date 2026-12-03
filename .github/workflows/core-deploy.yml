@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Deploy sane-core to the production droplet on push to main, after CI
+# is green. Manual approval gate via GitHub Environments — the
+# `production` environment must be configured with required reviewers
+# in the repo's Settings → Environments page, so a maintainer has to
+# click "Approve and deploy" before this job actually runs.
+#
+# Required GitHub Action secrets (Settings → Secrets and variables →
+# Actions, scoped to the `production` environment):
+#   DO_DROPLET_HOST       — public IP or hostname of the droplet
+#   DO_DROPLET_USER       — the non-root deploy user (e.g. `sane`)
+#   DO_DROPLET_SSH_KEY    — private SSH key with login access to that user
+#   DEPLOY_TARGET_URL     — https://<DOMAIN> the smoke test should hit
+#
+# Skip this workflow entirely if you prefer a "manual SSH from operator
+# laptop" deploy model — it is OFF by default until the secrets are
+# populated and the production environment is configured.
+
+name: Deploy
+
+# Manual only. The droplet holds a checkout of this monorepo at /opt/sane;
+# sane-core's compose files, scripts and .env sit in /opt/sane/core (core/DEPLOY.md).
+# Add back a workflow_run trigger on "sane-core" once a droplet is set up that way.
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to droplet
+    runs-on: ubuntu-latest
+
+    # GitHub Environment gate. Configure required reviewers in repo
+    # settings so this job pauses for maintainer approval.
+    # (No environment url: GitHub rejects the secrets context there, which
+    # made every push show a failed run for this file.)
+    environment:
+      name: production
+
+    steps:
+      - name: Checkout (for smoke-test script)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+
+      - name: Install jq + ssh client
+        run: sudo apt-get update && sudo apt-get install -y jq openssh-client
+
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.DO_DROPLET_SSH_KEY }}
+          SSH_HOST: ${{ secrets.DO_DROPLET_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "${SSH_KEY}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "${SSH_HOST}" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Pull, rebuild, restart on droplet
+        env:
+          SSH_HOST: ${{ secrets.DO_DROPLET_HOST }}
+          SSH_USER: ${{ secrets.DO_DROPLET_USER }}
+        run: |
+          ssh -i ~/.ssh/id_deploy "${SSH_USER}@${SSH_HOST}" \
+            'set -euo pipefail; \
+             cd /opt/sane && \
+             git fetch --tags && \
+             git checkout main && \
+             git pull --ff-only origin main && \
+             cd core && \
+             scripts/with-secrets.sh docker compose -f docker-compose.prod.yml up -d --build && \
+             docker compose -f docker-compose.prod.yml ps'
+
+      - name: Wait for backend to settle
+        run: sleep 20
+
+      - name: Smoke test
+        env:
+          TARGET_URL: ${{ secrets.DEPLOY_TARGET_URL }}
+        run: |
+          chmod +x core/scripts/deploy-smoke-test.sh
+          ./core/scripts/deploy-smoke-test.sh "${TARGET_URL}"
+
+      - name: Tail backend logs on failure
+        if: failure()
+        env:
+          SSH_HOST: ${{ secrets.DO_DROPLET_HOST }}
+          SSH_USER: ${{ secrets.DO_DROPLET_USER }}
+        run: |
+          ssh -i ~/.ssh/id_deploy "${SSH_USER}@${SSH_HOST}" \
+            'cd /opt/sane/core && docker compose -f docker-compose.prod.yml logs --tail=200 backend nginx'

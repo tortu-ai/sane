@@ -1,0 +1,21 @@
+Alembic migrations for Sane.
+
+Generate a migration:
+    uv run alembic revision --autogenerate -m "describe the change"
+
+Apply migrations:
+    uv run alembic upgrade head
+
+Downgrade one revision:
+    uv run alembic downgrade -1
+
+Show current revision:
+    uv run alembic current
+
+Show migration history:
+    uv run alembic history
+
+Never edit a migration after it has been applied to any database other than
+your own local dev DB. Write a new migration to correct.
+
+See alembic/env.py for async wiring and alembic.ini for configuration.

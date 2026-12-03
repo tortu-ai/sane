@@ -1,0 +1,62 @@
+name: sane-core release
+
+# Triggered by pushing a sane-core version tag (e.g. core/v1.1.0; the
+# CLI's tags are cli/v*, so the two never trigger each other). Builds the sane-core
+# wheel + sdist from backend/ and attaches them to a GitHub Release for the
+# matching tag. PyPI publishing is intentionally NOT included here yet —
+# adopt PyPI's trusted-publishing flow (or an API-token secret) when the
+# substrate is ready to ship publicly.
+
+on:
+  push:
+    tags:
+      - 'core/v*'
+  # Allow manual re-runs from the Actions UI in case a release build needs
+  # to be redone without re-tagging.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to build (e.g. core/v1.1.0)'
+        required: true
+
+permissions:
+  contents: write  # required to create + upload Release assets
+
+jobs:
+  build:
+    name: Build wheel + sdist
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo at tag
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+        with:
+          # For workflow_dispatch, check out the manually-provided tag.
+          # For tag push, this defaults to the tag itself.
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39  # v3
+        with:
+          enable-cache: true
+
+      - name: Set up Python via uv
+        run: uv python install 3.12
+
+      - name: Build wheel + sdist
+        working-directory: core/backend
+        run: uv build
+
+      - name: List build artifacts
+        run: ls -la core/backend/dist/
+
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65  # v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          files: core/backend/dist/*
+          body_path: core/CHANGELOG.md
+          draft: false
+          prerelease: false
+          generate_release_notes: false  # CHANGELOG.md is the source of truth
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

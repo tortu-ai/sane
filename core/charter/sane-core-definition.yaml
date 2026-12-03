@@ -1,0 +1,49 @@
+# FILE: sane-core-definition.yaml
+# VERSION: 1.1
+# STATUS: RATIFIED
+# CHANGELOG:
+#   1.1 (2026-07-12) — Re-derived to canon v2.10.1 per Bridge tortu-brain/14
+#       (canon-drift, rederive-wave): derived_from v2.4.0 -> v2.10.1, covering the
+#       P97-99/P80-replacement batch (v2.5.0) this repo had not yet absorbed, plus
+#       P100-104 and the v2.10.1 Batching-discipline note. Note: canon P80 (v2.5.0)
+#       now natively matches this repo's recorded ADR_S0014 comms-engine deviation
+#       below -- convergence, not a new deviation; the recorded-deviation text is left
+#       as historical record (Principle 36 revise-by-diff) pending a future ADR to
+#       formally retire it. Mechanical: no conflict found.
+#   1.0 (2026-07-04) — Initial. Instantiates tortu-brain core-definition.yaml
+#       (schema 2.0) for sane-core, alongside the constitution v1.1.0 canon-derivation
+#       amendment (.specify/memory/constitution.md).
+#
+# Machine-actionable variables for the sane-core repo. Validated against
+# tortu-brain's core-definition.yaml. Sacrosanct for machine facts; the
+# constitution (.specify/memory/constitution.md) defers to this file.
+#
+# RECORDED DEVIATION (canon #53/#80): the canon mandates the tortu-dev-hub
+# private GitHub-Issues comms/audit bus. The Sane portfolio follows
+# ADR_S0014 — Comms Engine as Private Record (Accepted 2026-07-03,
+# sane-dev/adr/ADR_S0014_Comms_Engine_Private_Record.md), which superseded
+# that transport: the private record lives in the comms engine (MCP + CLI +
+# local store). Journal semantics inherited unchanged; only the store differs.
+
+schema_version: "2.0"
+project_name: sane-core
+owner_agent: sane-core                 # agent-repo ownership — self-owned (field additive; principle roadmapped v2.5.0)
+derived_from: v2.10.1             # tortu-brain canon, pinned git tag
+
+design_review: required          # P88 — FastAPI backend + Next.js frontend; the
+                                 # substrate ships user-facing auth/session surfaces
+release_certification: required  # P82 — every repo, day one
+compliance_targets:              # P81 vetting gate
+  product_org: [none]
+  repo_release: [OpenSSF, CodeQL, secrets-scanning]
+  infra_supply: [none]
+delivery: manual                 # P90 — private GitHub Releases; CI universal,
+                                 # shipping is an explicit human step (no auto-ship;
+                                 # PyPI gates on trusted-publishing config per S0001)
+autonomy_default: partial        # P94 — agent runs, human verifies (HITL gates per
+                                 # constitution: auth, migrations, public API surface)
+stack: mixed                     # python-service (FastAPI substrate) + next-frontend
+spec_kit: required                 # P95 — GitHub Spec Kit workflow in-repo (.specify/)
+data_classification: sensitive   # identity provider: operator credentials, session
+                                 # tokens, Fernet-encrypted secrets — gated, local-first
+platforms: [claude]

@@ -1,0 +1,217 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Authentication routes — /providers, /register, /login, /logout, /me.
+
+Cookie flow:
+- Login / register set ``sane_session`` as httpOnly, SameSite=Lax, Secure in prod
+- Logout deletes the cookie and invalidates the server-side session
+- /me reads the cookie and returns the authenticated user
+
+``GET /providers`` is the login-page discovery endpoint added in feature
+001-auth-providers; the frontend renders methods from this response so
+adding/removing a method is config-only (SC-006).
+"""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Cookie, Header, HTTPException, Request, Response, status
+from sqlalchemy.exc import IntegrityError
+
+from sane_core.auth.deps import SESSION_COOKIE_NAME, CurrentUser
+from sane_core.auth.schemas import LoginRequest, ProvidersResponse, RegisterRequest, UserPublic
+from sane_core.auth.service import (
+    create_session,
+    create_user,
+    delete_session_by_token,
+    get_user_by_email,
+    verify_password,
+)
+from sane_core.config import get_settings
+from sane_core.deps import DbSession
+
+router = APIRouter()
+
+
+@router.get(
+    "/providers",
+    response_model=ProvidersResponse,
+    summary="List effectively-enabled login methods",
+)
+async def providers() -> ProvidersResponse:
+    """Return the methods the login page should render.
+
+    A method appears iff its enable flag is True AND any credentials it
+    requires are configured (research.md R7). Disabled providers are
+    absent from ``oauth`` — not present with ``false`` — so the frontend
+    treats ``"google" in resp.oauth`` as the single source of truth.
+    """
+    settings = get_settings()
+    oauth: list[str] = []
+    if settings.google_effectively_enabled:
+        oauth.append("google")
+    if settings.microsoft_effectively_enabled:
+        oauth.append("microsoft")
+    return ProvidersResponse(
+        password=settings.password_effectively_enabled,
+        magic_link=settings.magic_link_effectively_enabled,
+        oauth=oauth,
+    )
+
+
+def _require_password_method() -> None:
+    """404 the password endpoints when ``AUTH_PASSWORD_ENABLED`` is false.
+
+    Matches how a disabled OAuth provider's routes behave: an operator who
+    turns passwords off (to force SSO or magic links) gets no password signup
+    and no password login to brute-force.
+    """
+    if not get_settings().password_effectively_enabled:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+
+
+def _set_session_cookie(response: Response, raw_token: str) -> None:
+    """Apply the server-side session cookie to the response."""
+    settings = get_settings()
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=raw_token,
+        max_age=settings.session_expire_hours * 3600,
+        httponly=True,
+        samesite="lax",
+        secure=settings.is_production,
+        path="/",
+    )
+
+
+def _delete_session_cookie(response: Response) -> None:
+    """Clear the server-side session cookie on the response."""
+    settings = get_settings()
+    response.delete_cookie(
+        key=SESSION_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        samesite="lax",
+        secure=settings.is_production,
+    )
+
+
+@router.post(
+    "/register",
+    response_model=UserPublic,
+    status_code=status.HTTP_201_CREATED,
+    summary="Register a new user and log them in",
+)
+async def register(
+    payload: RegisterRequest,
+    response: Response,
+    request: Request,
+    db: DbSession,
+    user_agent: Annotated[str | None, Header()] = None,
+) -> UserPublic:
+    """Create a new user, open a session, return the user shape.
+
+    Sets the session cookie as a side effect. Duplicate emails return 409.
+    """
+    _require_password_method()
+    existing = await get_user_by_email(db, payload.email)
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email already registered",
+        )
+
+    try:
+        user = await create_user(db, email=payload.email, password=payload.password)
+    except IntegrityError as exc:  # pragma: no cover — defense against race
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email already registered",
+        ) from exc
+
+    _session, raw_token = await create_session(
+        db,
+        user=user,
+        user_agent=user_agent,
+        ip_address=request.client.host if request.client else None,
+    )
+    _set_session_cookie(response, raw_token)
+    return UserPublic.model_validate(user)
+
+
+@router.post(
+    "/login",
+    response_model=UserPublic,
+    summary="Log in with email + password",
+)
+async def login(
+    payload: LoginRequest,
+    response: Response,
+    request: Request,
+    db: DbSession,
+    user_agent: Annotated[str | None, Header()] = None,
+) -> UserPublic:
+    """Authenticate and open a session.
+
+    Returns 401 on any credentials failure without distinguishing between
+    "no such user" and "wrong password" — prevents user enumeration.
+    """
+    _require_password_method()
+    invalid = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid credentials",
+    )
+    user = await get_user_by_email(db, payload.email)
+    if user is None or not verify_password(payload.password, user.hashed_password):
+        raise invalid
+
+    _session, raw_token = await create_session(
+        db,
+        user=user,
+        user_agent=user_agent,
+        ip_address=request.client.host if request.client else None,
+    )
+    _set_session_cookie(response, raw_token)
+    return UserPublic.model_validate(user)
+
+
+@router.post(
+    "/logout",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Log out and invalidate the session",
+)
+async def logout(
+    response: Response,
+    db: DbSession,
+    session_cookie: Annotated[str | None, Cookie(alias=SESSION_COOKIE_NAME)] = None,
+) -> Response:
+    """Delete the server-side session and clear the cookie.
+
+    Idempotent: returns 204 whether or not a session was active.
+    """
+    if session_cookie:
+        await delete_session_by_token(db, session_cookie)
+    _delete_session_cookie(response)
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
+
+
+@router.get(
+    "/me",
+    response_model=UserPublic,
+    summary="Return the authenticated user",
+)
+async def me(user: CurrentUser) -> UserPublic:
+    """Return the current user. 401 if the session is missing or invalid."""
+    return UserPublic.model_validate(user)
+
+
+# OAuth sub-router (Google in Phase 3; Microsoft in Phase 5).
+# Magic-link sub-router (Phase 4).
+# Imported at the bottom because both modules import the cookie helper
+# from this module — keep the file order acyclic.
+from sane_core.auth.magic_link import router as _magic_link_router  # noqa: E402
+from sane_core.auth.oauth import router as _oauth_router  # noqa: E402
+
+router.include_router(_oauth_router)
+router.include_router(_magic_link_router)

@@ -1,0 +1,358 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Auth business logic — password hashing, session creation, user lookup,
+external-identity linking.
+
+Security notes:
+- bcrypt rounds=12 (per architecture doc §Security Baseline + §Implementation Rules)
+- Session tokens generated via ``secrets.token_hex(32)`` (64 hex chars, 32 bytes)
+- Only SHA-256 of the token lives in the DB; the raw token lives only in the cookie
+- Never log passwords, raw tokens, or token_hash values
+- ``User.hashed_password IS NULL`` is a valid state for OAuth/magic-link-born
+  accounts; :func:`verify_password` treats it as refusal (FR-009 / spec
+  Assumptions — no enumeration through the password surface).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import secrets
+from datetime import UTC, datetime, timedelta
+
+from passlib.context import CryptContext
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from sane_core.auth.models import ExternalIdentity, Session, User
+from sane_core.config import get_settings
+
+# Passlib context — bcrypt with explicit cost factor.
+_PWD_CONTEXT = CryptContext(
+    schemes=["bcrypt"],
+    deprecated="auto",
+    bcrypt__rounds=12,
+)
+
+
+# ---------------------------------------------------------------------------
+# Password hashing
+# ---------------------------------------------------------------------------
+
+
+def hash_password(plain_password: str) -> str:
+    """Return a bcrypt hash of the plain password (cost=12)."""
+    return _PWD_CONTEXT.hash(plain_password)
+
+
+def verify_password(plain_password: str, hashed_password: str | None) -> bool:
+    """Return True if the plain password matches the stored hash.
+
+    A ``hashed_password`` of ``None`` (OAuth/magic-link-born accounts with
+    no password set) returns False — the route layer raises the standard
+    neutral 401 in that case so the password surface stays indistinguishable
+    from "wrong password" / "unknown user" (FR-009).
+    """
+    if hashed_password is None:
+        return False
+    return _PWD_CONTEXT.verify(plain_password, hashed_password)
+
+
+# ---------------------------------------------------------------------------
+# Session token handling
+# ---------------------------------------------------------------------------
+
+
+def generate_session_token() -> str:
+    """Return a fresh 64-hex-character session token."""
+    return secrets.token_hex(32)
+
+
+def hash_session_token(raw_token: str) -> str:
+    """Return SHA-256 hex digest of a raw session token (DB-safe form)."""
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+# ---------------------------------------------------------------------------
+# User lookup + creation
+# ---------------------------------------------------------------------------
+
+
+def _normalize_email(email: str) -> str:
+    """Return the canonical lowercased + stripped form used in DB lookups."""
+    return email.strip().lower()
+
+
+async def get_user_by_email(db: AsyncSession, email: str) -> User | None:
+    """Return the user matching ``email`` (case-insensitive) or None."""
+    stmt = select(User).where(User.email == _normalize_email(email))
+    result = await db.execute(stmt)
+    return result.scalar_one_or_none()
+
+
+async def create_user(
+    db: AsyncSession,
+    *,
+    email: str,
+    password: str | None = None,
+    email_verified: bool = False,
+) -> User:
+    """Create and persist a new user.
+
+    ``password`` is optional: OAuth- and magic-link-born accounts have no
+    password at all, so ``hashed_password`` is stored as NULL. Password-
+    based registration still passes a value here and gets bcrypt-hashed
+    before persisting.
+
+    Caller is responsible for checking that no user with this email exists —
+    this function will raise an IntegrityError if the email is already taken.
+
+    Pass ``email_verified=True`` only when an identity provider or a magic
+    link has proved the caller owns ``email``.
+    """
+    user = User(
+        email=_normalize_email(email),
+        hashed_password=hash_password(password) if password is not None else None,
+        email_verified_at=datetime.now(UTC) if email_verified else None,
+    )
+    db.add(user)
+    await db.flush()
+    return user
+
+
+# ---------------------------------------------------------------------------
+# External identity linking (research.md R5)
+# ---------------------------------------------------------------------------
+
+
+async def get_user_by_external_identity(
+    db: AsyncSession, *, provider: str, subject: str
+) -> User | None:
+    """Return the User linked to ``(provider, subject)`` or None."""
+    stmt = (
+        select(ExternalIdentity)
+        .where(ExternalIdentity.provider == provider)
+        .where(ExternalIdentity.subject == subject)
+    )
+    result = await db.execute(stmt)
+    identity = result.scalar_one_or_none()
+    return identity.user if identity is not None else None
+
+
+async def get_or_create_user_by_verified_email(
+    db: AsyncSession,
+    *,
+    email: str,
+    provider: str | None = None,
+    subject: str | None = None,
+    tenant_id: str | None = None,
+) -> tuple[User, bool]:
+    """Identity-first lookup with automatic linking per research.md R5.
+
+    Lookup order (only the first match returns):
+
+    1. ``(provider, subject)`` external_identities row → return that user
+       (also touches ``email_at_link`` / ``tenant_id`` so subsequent logins
+       reflect the latest provider data).
+    2. ``users.email == normalized(email)`` → link a new ExternalIdentity
+       row onto that user (auto-link on matching verified email, spec
+       Assumptions). If that user's email was never verified (a password
+       signup), anyone could have created it, so its password is wiped and
+       its sessions are revoked before the link: the verified owner takes
+       the account over, never the other way round.
+    3. No match → create a fresh User with ``hashed_password=NULL`` and a
+       fresh ExternalIdentity.
+
+    For magic-link callers, pass ``provider=None`` / ``subject=None`` —
+    only steps 2 and 3 apply (email-only lookup, no identity row).
+
+    Returns:
+        (user, created). ``created`` is True iff a new User row was
+        inserted in step 3 — useful for audit logging.
+
+    Raises:
+        ValueError if ``provider`` is set without ``subject`` (or vice
+        versa) — the two are inseparable per the UNIQUE constraint.
+    """
+    if (provider is None) != (subject is None):
+        msg = "provider and subject must both be set or both be None"
+        raise ValueError(msg)
+
+    normalized_email = _normalize_email(email)
+
+    # Step 1: identity-first lookup (OAuth only).
+    if provider is not None and subject is not None:
+        user = await get_user_by_external_identity(db, provider=provider, subject=subject)
+        if user is not None:
+            # Refresh the email-at-link audit field — provider email may have
+            # changed since the identity row was created.
+            await _touch_identity(
+                db,
+                provider=provider,
+                subject=subject,
+                email_at_link=normalized_email,
+                tenant_id=tenant_id,
+            )
+            return user, False
+
+    # Step 2: email match → link identity if applicable.
+    user = await get_user_by_email(db, normalized_email)
+    if user is not None:
+        if user.email_verified_at is None:
+            await _claim_unverified_account(db, user)
+        if provider is not None and subject is not None:
+            await _create_identity(
+                db,
+                user_id=user.id,
+                provider=provider,
+                subject=subject,
+                email_at_link=normalized_email,
+                tenant_id=tenant_id,
+            )
+        return user, False
+
+    # Step 3: brand-new account (no password).
+    user = await create_user(db, email=normalized_email, password=None, email_verified=True)
+    if provider is not None and subject is not None:
+        await _create_identity(
+            db,
+            user_id=user.id,
+            provider=provider,
+            subject=subject,
+            email_at_link=normalized_email,
+            tenant_id=tenant_id,
+        )
+    return user, True
+
+
+async def _claim_unverified_account(db: AsyncSession, user: User) -> None:
+    """Hand an unverified account to the owner a verified login just proved.
+
+    A password signup never proves the email, so an attacker can register
+    a victim's address first and wait (pre-account takeover). When the real
+    owner then signs in through a provider or a magic link, drop the
+    password and every open session so whoever registered it is locked out.
+    """
+    user.hashed_password = None
+    user.email_verified_at = datetime.now(UTC)
+    await db.execute(delete(Session).where(Session.user_id == user.id))
+    await db.flush()
+
+
+async def _create_identity(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    provider: str,
+    subject: str,
+    email_at_link: str,
+    tenant_id: str | None,
+) -> ExternalIdentity:
+    """Insert and flush a new ExternalIdentity row."""
+    identity = ExternalIdentity(
+        user_id=user_id,
+        provider=provider,
+        subject=subject,
+        email_at_link=email_at_link,
+        tenant_id=tenant_id,
+    )
+    db.add(identity)
+    await db.flush()
+    return identity
+
+
+async def _touch_identity(
+    db: AsyncSession,
+    *,
+    provider: str,
+    subject: str,
+    email_at_link: str,
+    tenant_id: str | None,
+) -> None:
+    """Refresh ``email_at_link`` / ``tenant_id`` on an existing identity row.
+
+    ``updated_at`` is bumped by the SQLAlchemy ``onupdate`` hook automatically.
+    Used on re-login so the audit fields stay current.
+    """
+    stmt = (
+        select(ExternalIdentity)
+        .where(ExternalIdentity.provider == provider)
+        .where(ExternalIdentity.subject == subject)
+    )
+    result = await db.execute(stmt)
+    identity = result.scalar_one_or_none()
+    if identity is None:  # pragma: no cover — caller verified existence
+        return
+    identity.email_at_link = email_at_link
+    if tenant_id is not None:
+        identity.tenant_id = tenant_id
+    await db.flush()
+
+
+# ---------------------------------------------------------------------------
+# Session CRUD
+# ---------------------------------------------------------------------------
+
+
+async def create_session(
+    db: AsyncSession,
+    *,
+    user: User,
+    user_agent: str | None = None,
+    ip_address: str | None = None,
+    ttl_hours: int | None = None,
+) -> tuple[Session, str]:
+    """Create a new session for ``user`` and return (Session, raw_token).
+
+    The caller is responsible for setting the cookie with the raw token.
+    The DB stores only the SHA-256 hash.
+
+    Pass ``ttl_hours`` to override the default session lifetime — used for
+    short-lived automation tokens. Defaults to ``settings.session_expire_hours``.
+    """
+    settings = get_settings()
+    raw_token = generate_session_token()
+    token_hash = hash_session_token(raw_token)
+    hours = ttl_hours if ttl_hours is not None else settings.session_expire_hours
+    expires_at = datetime.now(UTC) + timedelta(hours=hours)
+
+    session = Session(
+        user_id=user.id,
+        token_hash=token_hash,
+        expires_at=expires_at,
+        user_agent=user_agent,
+        ip_address=ip_address,
+    )
+    db.add(session)
+    await db.flush()
+    return session, raw_token
+
+
+async def get_session_by_token(db: AsyncSession, raw_token: str) -> Session | None:
+    """Return the (unexpired) Session matching the raw token, or None.
+
+    Expired sessions return None and are NOT auto-deleted here — a separate
+    sweep can prune them in Phase 2+.
+    """
+    token_hash = hash_session_token(raw_token)
+    stmt = select(Session).where(Session.token_hash == token_hash)
+    result = await db.execute(stmt)
+    session = result.scalar_one_or_none()
+    if session is None or session.is_expired():
+        return None
+    return session
+
+
+async def delete_session_by_token(db: AsyncSession, raw_token: str) -> bool:
+    """Delete the session matching the raw token. Return True if one was deleted.
+
+    Idempotent — returns False if no matching session exists. Logout can call
+    this without checking first.
+    """
+    token_hash = hash_session_token(raw_token)
+    stmt = select(Session).where(Session.token_hash == token_hash)
+    result = await db.execute(stmt)
+    session = result.scalar_one_or_none()
+    if session is None:
+        return False
+    await db.delete(session)
+    await db.flush()
+    return True

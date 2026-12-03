@@ -1,0 +1,410 @@
+"""Typed application settings loaded from environment variables.
+
+All configuration is defined here. No other module reads environment variables directly.
+Missing required secrets cause startup to fail loudly with a Pydantic validation error.
+"""
+
+from __future__ import annotations
+
+import warnings
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Sane runtime configuration.
+
+    Loaded from environment variables and/or a .env file at repo root.
+    Never construct directly in application code — call :func:`get_settings`
+    so the instance is cached.
+    """
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    # --- Environment ------------------------------------------------------
+    env: Literal["development", "production", "test"] = "development"
+    debug: bool = False
+
+    # --- Database ---------------------------------------------------------
+    database_url: str = Field(
+        default="sqlite+aiosqlite:///./sane.db",
+        description=(
+            "Async SQLAlchemy URL. Use sqlite+aiosqlite for dev, postgresql+asyncpg for prod."
+        ),
+    )
+
+    # --- Security ---------------------------------------------------------
+    secret_key: str = Field(
+        min_length=32,
+        description=(
+            "64-char random hex. Used for session token entropy and CSRF. "
+            'Generate with: python -c "import secrets; print(secrets.token_hex(32))"'
+        ),
+    )
+    connections_master_key: str = Field(
+        default="",
+        description=(
+            "32-byte urlsafe-base64 Fernet key. Encrypts stored Connection credentials. "
+            "Required in production; may be empty in development/test. "
+            'Generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"'
+        ),
+    )
+    session_expire_hours: int = Field(default=24, ge=1, le=24 * 30)
+
+    # --- SSO (Phase 2) ----------------------------------------------------
+    sso_private_key_path: Path = Path("./keys/sane_sso.pem")
+    sso_token_expire_minutes: int = Field(default=15, ge=1, le=60)
+
+    # --- Auth providers (feature 001-auth-providers) ---------------------
+    # Each method may be independently toggled; at-least-one effectively
+    # enabled (flag + required credentials) is enforced at startup.
+    auth_password_enabled: bool = Field(default=True, description="Toggle email + password login.")
+
+    # Google OIDC (Phase 3).
+    auth_google_enabled: bool = Field(default=True)
+    auth_google_client_id: str = Field(default="")
+    auth_google_client_secret: str = Field(default="")
+
+    # Microsoft OIDC (Phase 5). Default disabled at MVP — frontend hides the
+    # button and direct flows 404 while the backend code path is implemented.
+    auth_microsoft_enabled: bool = Field(default=False)
+    auth_microsoft_client_id: str = Field(default="")
+    auth_microsoft_client_secret: str = Field(default="")
+    auth_microsoft_account_types: Literal["personal", "work_school", "both"] = Field(
+        default="personal",
+        description=(
+            "Which Microsoft account types are accepted. Selects the Entra "
+            "authority (consumers | organizations | common) and the tid-claim "
+            "enforcement rule per research.md R3."
+        ),
+    )
+
+    # Magic link (Phase 4).
+    auth_magic_link_enabled: bool = Field(default=True)
+    magic_link_provider: Literal["resend", "console"] = Field(default="resend")
+    resend_api_key: str = Field(default="")
+    email_from: str = Field(default="")
+    magic_link_expire_minutes: int = Field(default=15, ge=1, le=120)
+
+    # FR-013 rate limits on magic-link request.
+    magic_link_rate_limit_per_email: int = Field(default=5, ge=1, le=1000)
+    magic_link_rate_limit_per_ip: int = Field(default=20, ge=1, le=10000)
+    magic_link_rate_window_minutes: int = Field(default=60, ge=1, le=1440)
+
+    # --- Registry health polling (Phase 2 Commit 5) -----------------------
+    # Interval between health polls per registered app, in seconds. 0 disables
+    # the poller entirely (useful in tests and CI).
+    registry_health_interval_seconds: int = Field(default=300, ge=0, le=3600)
+    # Per-request timeout for a single health poll (must be < interval).
+    registry_health_timeout_seconds: float = Field(default=10.0, ge=1.0, le=60.0)
+    # Let registry fetches (manifest + health) reach private, loopback and
+    # link-local addresses. Off by default so a registered URL can't reach
+    # cloud metadata or the host's LAN (SSRF); turn on only for local dev
+    # where apps run on localhost.
+    registry_allow_private_urls: bool = Field(default=False)
+
+    # --- CORS -------------------------------------------------------------
+    allowed_origins: str = Field(
+        default="http://localhost:3000",
+        description="Comma-separated origin allowlist. No wildcards in prod.",
+    )
+
+    # --- Plugin host (feature 002-socket-registry-plugin-loader) -----------
+    # Comma-separated plugin ids the loader must skip (opt-out flags).
+    # Parsed via the ``plugins_disabled`` property.
+    sane_plugins_disabled: str = Field(
+        default="",
+        description=(
+            "Comma-separated plugin ids to skip at load (env SANE_PLUGINS_DISABLED). "
+            "Skipped plugins stay visible on GET /api/v1/plugins as skipped/disabled."
+        ),
+    )
+    # Explicit location of the pin-bearing pyproject.toml. Unset → the
+    # loader walks up from CWD to the nearest pyproject with [tool.sane].
+    sane_pyproject_path: Path | None = Field(
+        default=None,
+        description=(
+            "Path to the consuming app's pyproject.toml carrying [tool.sane.plugins] "
+            "(env SANE_PYPROJECT_PATH). Optional; default is a walk-up search."
+        ),
+    )
+
+    # --- Tenancy / isolation (feature 533-tenancy, opt-in) ----------------
+    # OFF by default: bare sane-core and existing distributions stay
+    # single-tenant. When true, ``create_sane_app`` mounts ``TenancyMiddleware``
+    # (the persona firewall). See ``sane_core.tenancy``.
+    tenancy_enabled: bool = Field(
+        default=False,
+        description="Mount the tenancy persona firewall + enable the isolation model.",
+    )
+    # Request header that overrides the stored active persona (CF sets this to
+    # ``X-CF-Active-Persona``).
+    active_persona_header: str = Field(default="X-Active-Persona")
+    # Comma-separated path prefixes the firewall gates. Empty → fail-closed
+    # (every non-exempt, non-OPTIONS path is gated). Parsed via
+    # ``tenancy_scoped_prefix_list``.
+    tenancy_scoped_prefixes: str = Field(
+        default="",
+        description="Comma-separated scoped path prefixes; empty means gate all (fail-closed).",
+    )
+    # Comma-separated path prefixes exempt from the *persona-required* gate
+    # (auth/login/health/persona-management). Parsed via
+    # ``tenancy_exempt_prefix_list``.
+    tenancy_exempt_prefixes: str = Field(
+        default="",
+        description="Comma-separated path prefixes exempt from the persona-required gate.",
+    )
+
+    # --- Media / artifact store (promotion #534, opt-in) ------------------
+    # Durable blob storage for content.Media bytes. Additive + opt-in: no
+    # module constructs a store unless a consuming app calls
+    # ``sane_core.storage.get_media_store``. Defaults keep bare sane-core on
+    # LocalDisk with an inert on-disk directory.
+    media_store_backend: Literal["local_disk", "object_store", "encrypted_file"] = Field(
+        default="local_disk",
+        description=(
+            "Durable media-blob backend: local_disk (dev/CI default), "
+            "object_store (prod, stubbed), encrypted_file (Fernet at rest)."
+        ),
+    )
+    media_store_dir: Path = Field(
+        default=Path("./data/media"),
+        description="Base directory for LocalDisk/EncryptedFile media blobs + JSON sidecars.",
+    )
+    media_store_key: str = Field(
+        default="",
+        description=(
+            "urlsafe-base64 Fernet key for the encrypted_file media backend. "
+            "Falls back to CONNECTIONS_MASTER_KEY when empty."
+        ),
+    )
+
+    # --- AI / Design Agent (Phase 4) --------------------------------------
+    # Canonical SANE_* env vars (v0.1.0+).
+    sane_model_provider: Literal["anthropic", "openai", "ollama"] | None = None
+    # PydanticAI model names use ``provider:model`` form — e.g.,
+    # ``anthropic:claude-sonnet-4-20250514``. Set to empty to fall back to
+    # the provider default in ``sane_core.plugins.builtin.design_agent._DEFAULT_MODELS``.
+    sane_model_name: str | None = None
+    anthropic_api_key: str = ""
+    openai_api_key: str = ""
+    ollama_base_url: str = "http://localhost:11434"
+
+    # ---------------------------------------------------------------------
+    # Derived / validated
+    # ---------------------------------------------------------------------
+
+    @property
+    def cors_origins(self) -> list[str]:
+        """Parse ``allowed_origins`` into a list, stripping whitespace and empty entries."""
+        return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+
+    @property
+    def plugins_disabled(self) -> list[str]:
+        """Parse ``sane_plugins_disabled`` into a clean id list."""
+        return [p.strip() for p in self.sane_plugins_disabled.split(",") if p.strip()]
+
+    @property
+    def tenancy_scoped_prefix_list(self) -> list[str]:
+        """Parse ``tenancy_scoped_prefixes`` into a clean prefix list."""
+        return [p.strip() for p in self.tenancy_scoped_prefixes.split(",") if p.strip()]
+
+    @property
+    def tenancy_exempt_prefix_list(self) -> list[str]:
+        """Parse ``tenancy_exempt_prefixes`` into a clean prefix list."""
+        return [p.strip() for p in self.tenancy_exempt_prefixes.split(",") if p.strip()]
+
+    @property
+    def is_production(self) -> bool:
+        return self.env == "production"
+
+    @property
+    def is_test(self) -> bool:
+        return self.env == "test"
+
+    @property
+    def model_provider(self) -> Literal["anthropic", "openai", "ollama"]:
+        """Unified model-provider accessor — reads SANE_MODEL_PROVIDER, then
+        defaults to ``anthropic``. Code should ALWAYS read
+        ``settings.model_provider`` instead of ``settings.sane_model_provider``
+        directly.
+        """
+        if self.sane_model_provider is not None:
+            return self.sane_model_provider
+        return "anthropic"
+
+    @property
+    def model_name(self) -> str:
+        """Unified model-name accessor — same fallback chain as ``model_provider``."""
+        if self.sane_model_name is not None:
+            return self.sane_model_name
+        return "anthropic:claude-sonnet-4-20250514"
+
+    @field_validator("sane_pyproject_path", mode="before")
+    @classmethod
+    def _empty_path_is_unset(cls, v: object) -> object:
+        """An empty SANE_PYPROJECT_PATH (as an env template leaves it) means unset.
+
+        Without this, ``""`` becomes ``Path(".")`` and the loader reads the
+        working directory instead of walking up to the pin-bearing pyproject.
+        """
+        if isinstance(v, str) and not v.strip():
+            return None
+        return v
+
+    @field_validator("allowed_origins")
+    @classmethod
+    def _validate_origins(cls, v: str, info) -> str:
+        """Disallow wildcard origins when env=production."""
+        env = info.data.get("env", "development")
+        if env == "production" and "*" in v:
+            msg = "ALLOWED_ORIGINS must not contain wildcards in production"
+            raise ValueError(msg)
+        return v
+
+    @field_validator("connections_master_key")
+    @classmethod
+    def _require_master_key_in_prod(cls, v: str, info) -> str:
+        """CONNECTIONS_MASTER_KEY is required in production."""
+        env = info.data.get("env", "development")
+        if env == "production" and not v:
+            msg = (
+                "CONNECTIONS_MASTER_KEY is required in production. "
+                "Generate with: python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'"
+            )
+            raise ValueError(msg)
+        return v
+
+    # ---------------------------------------------------------------------
+    # Auth provider derived predicates + startup validation
+    # ---------------------------------------------------------------------
+
+    @property
+    def google_effectively_enabled(self) -> bool:
+        """True iff the Google flag is on AND both credentials are present."""
+        return bool(
+            self.auth_google_enabled
+            and self.auth_google_client_id
+            and self.auth_google_client_secret
+        )
+
+    @property
+    def microsoft_effectively_enabled(self) -> bool:
+        """True iff the Microsoft flag is on AND both credentials are present."""
+        return bool(
+            self.auth_microsoft_enabled
+            and self.auth_microsoft_client_id
+            and self.auth_microsoft_client_secret
+        )
+
+    @property
+    def magic_link_effectively_enabled(self) -> bool:
+        """True iff magic-link flag is on AND provider config is complete.
+
+        Resend requires ``RESEND_API_KEY`` and ``EMAIL_FROM``; the ``console``
+        provider (dev/test only) requires only ``EMAIL_FROM`` for the
+        log-rendered "from" line.
+        """
+        if not self.auth_magic_link_enabled:
+            return False
+        if self.magic_link_provider == "resend":
+            return bool(self.resend_api_key and self.email_from)
+        # console provider only ships in non-prod; still requires from-line.
+        return bool(self.email_from)
+
+    @property
+    def password_effectively_enabled(self) -> bool:
+        """Password method needs no extra credentials — flag is enough."""
+        return self.auth_password_enabled
+
+    @model_validator(mode="after")
+    def _validate_auth_providers(self) -> Settings:
+        """Enforce the spec's startup contract for auth providers.
+
+        Rules:
+        - At least one method MUST be effectively enabled (FR-002 + spec
+          Assumptions: "at least one method enabled" is config-validated).
+        - In production, a method whose flag is True but whose credentials
+          are missing is a hard error (fail loudly).
+        - In development/test, the same situation downgrades to a warning
+          (the method is treated as not effectively enabled).
+        """
+        prod = self.env == "production"
+
+        # Per-method credential checks (only fire when the flag is True).
+        if self.auth_google_enabled and not (
+            self.auth_google_client_id and self.auth_google_client_secret
+        ):
+            msg = (
+                "AUTH_GOOGLE_ENABLED is true but AUTH_GOOGLE_CLIENT_ID/"
+                "AUTH_GOOGLE_CLIENT_SECRET are not set."
+            )
+            if prod:
+                raise ValueError(msg)
+            warnings.warn(msg, RuntimeWarning, stacklevel=2)
+
+        if self.auth_microsoft_enabled and not (
+            self.auth_microsoft_client_id and self.auth_microsoft_client_secret
+        ):
+            msg = (
+                "AUTH_MICROSOFT_ENABLED is true but AUTH_MICROSOFT_CLIENT_ID/"
+                "AUTH_MICROSOFT_CLIENT_SECRET are not set."
+            )
+            if prod:
+                raise ValueError(msg)
+            warnings.warn(msg, RuntimeWarning, stacklevel=2)
+
+        if self.auth_magic_link_enabled:
+            if self.magic_link_provider == "resend" and not (
+                self.resend_api_key and self.email_from
+            ):
+                msg = (
+                    "AUTH_MAGIC_LINK_ENABLED is true with provider=resend but "
+                    "RESEND_API_KEY/EMAIL_FROM are not set."
+                )
+                if prod:
+                    raise ValueError(msg)
+                warnings.warn(msg, RuntimeWarning, stacklevel=2)
+            if self.magic_link_provider == "console" and prod:
+                msg = (
+                    "MAGIC_LINK_PROVIDER=console is for development only and "
+                    "MUST NOT be used in production."
+                )
+                raise ValueError(msg)
+
+        # At-least-one-effectively-enabled gate.
+        any_enabled = (
+            self.password_effectively_enabled
+            or self.google_effectively_enabled
+            or self.microsoft_effectively_enabled
+            or self.magic_link_effectively_enabled
+        )
+        if not any_enabled:
+            msg = (
+                "No auth methods are effectively enabled. Enable at least one of "
+                "AUTH_PASSWORD_ENABLED, AUTH_GOOGLE_ENABLED (+ credentials), "
+                "AUTH_MICROSOFT_ENABLED (+ credentials), or "
+                "AUTH_MAGIC_LINK_ENABLED (+ provider credentials)."
+            )
+            raise ValueError(msg)
+
+        return self
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return the cached Settings instance.
+
+    Cached via ``@lru_cache`` so settings are read from env exactly once per process.
+    Tests override via ``get_settings.cache_clear()`` in fixtures.
+    """
+    return Settings()  # type: ignore[call-arg]

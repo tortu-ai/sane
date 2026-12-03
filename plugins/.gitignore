@@ -1,0 +1,27 @@
+# Reference materials kept locally during planning, not committed
+_archive/
+
+# macOS
+.DS_Store
+
+# Editors
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# Node
+node_modules/
+.next/
+*.tsbuildinfo
+
+# Env / secrets
+.env
+.env.local
+.env.*.local

@@ -1,0 +1,126 @@
+# Security — Baseline and Threat Model
+
+> This document establishes the security baseline for Sane. All changes touching auth, credentials, session management, or public API surfaces require SEC + QAE review and open a HITL gate (see `AGENTS.md`).
+
+---
+
+## Security Baseline
+
+| Control | Implementation | Phase |
+|---|---|---|
+| Password storage | bcrypt rounds=12 via `passlib[bcrypt]`, never plaintext | 1 |
+| Session tokens | `secrets.token_hex(32)`, httpOnly cookie, SameSite=Lax, Secure (prod) | 1 |
+| Session rotation | New token on login; invalidate on logout; expiry from `SESSION_EXPIRE_HOURS` | 1 |
+| OAuth login (Google, Microsoft) | Authorization-code + PKCE (S256) + `state`; Authlib JWKS rotation; ID-token `iss`/`aud`/`exp` enforced; Google requires `email_verified=true`; Microsoft authority chosen by `AUTH_MICROSOFT_ACCOUNT_TYPES` + app-side `tid` claim defense-in-depth (FR-005); email claim required on Microsoft tokens; client secrets from env | 2 |
+| OAuth state cookie | Fernet-sealed httpOnly `oauth_state` cookie (10-min TTL) holds `state` + PKCE verifier + provider + `next`; cleared on every callback path; `next` read ONLY from sealed cookie and re-validated as app-relative at use time — absolute / scheme-relative / `\`-bearing paths rejected to `/login?notice=oauth_invalid` (FR-014) | 2 |
+| Magic link login | Single-use `secrets.token_hex(32)`, 15-min expiry, SHA-256 hash at rest; newest-issued invalidates prior unexpired tokens for the same email; sent via pluggable provider (default: Resend); never log link tokens | 2 |
+| Magic link rate limiting | Sliding window: ≤5 requests/email/hour AND ≤20/IP/hour. Exceedance returns the **identical** neutral 202 with **no** `Retry-After` header and no timing distinguisher (preserves no-enumeration per FR-009); exceedance logged as `auth.magic_link.rate_limited reason=<email_quota|ip_quota>` WITHOUT the email value (FR-013). **Per-worker in-process limiter** — multi-worker deploys multiply the effective cap by worker count; see Deploy-Time Decisions below | 2 |
+| Sign-in audit log | Every login attempt emits `auth.login method=<m> outcome=<ok|refused> user_id=<id|null>` — never raw tokens, codes, state, verifiers, or passwords (FR-011). Retention is currently indefinite at v0.1.0; size-threshold alerting is HITL-tracked (see Open Items) | 2 |
+| Connection credentials | Fernet-encrypted at rest, master key from env (`CONNECTIONS_MASTER_KEY`), never logged | 2 |
+| Delegated tokens | Time-limited (1hr default), scoped to specific connection + requesting app | 2 |
+| SSO JWTs | RS256 signed with private key from `keys/sane_sso.pem`, 15-min expiry, satellites validate via public key endpoint | 2 |
+| CORS | Allowlist from `ALLOWED_ORIGINS` env — no wildcards in prod | 1 |
+| SQL injection | SQLAlchemy ORM only, no raw SQL strings | All |
+| Error responses | `HTTPException` with `{"detail": "..."}` — never expose stack traces | 1 |
+| Dependency audit | `pip-audit` (Python) + `pnpm audit` (Node) in CI + weekly scheduled run | 1 |
+| Plugin isolation | Plugins declare required connections; Sane enforces scope at delegation time | 4 |
+| Secrets in logs | Never log tokens, passwords, cookie values, or decrypted credentials | All |
+
+---
+
+## Secret Management
+
+- Never hardcode secrets. Use environment variables or a secret manager.
+- Required secrets validated at startup (`sane_core/config.py`). Missing → startup fails loudly.
+- Rotate any secret that may have been exposed (committed to git, leaked in logs, shared insecurely).
+- `CONNECTIONS_MASTER_KEY` is the most sensitive secret — losing it makes every stored Connection credential unrecoverable. Back it up independently of the database backups, on different media.
+
+---
+
+## Deploy-Time Decisions
+
+These are choices the operator must make (or accept the default for) at deploy time. They are not bugs — they are properties of the implementation that an SEC-aware deploy needs to consider.
+
+### Magic-link rate limiter — per-worker, in-process
+
+The FR-013 rate limiter (`backend/sane_core/auth/magic_link.py` `_SlidingWindow`) keeps its counters **in the worker process's memory**. In a multi-worker uvicorn deployment (the prod default), the effective cap is `configured_limit × num_workers` because each worker enforces its own slice. The pinned options:
+
+- **(a) Pin one worker** — simplest; reduces throughput. Acceptable for low-traffic apps.
+- **(b) Shared store (Redis)** — true global limit; adds a runtime dependency and an ADR.
+- **(c) Accept and document** — current default. The rate limiter is "best effort per worker" and the operator is informed.
+
+This decision is open for HPO + SEC review (HITL gate). The default is (c) with this paragraph as the documentation hook.
+
+### Plugin host — in-process error isolation, not a sandbox
+
+The plugin host (feature 002, ADR_S0013) isolates plugins with **in-process error boundaries** at four seams — load, socket dispatch, plugin routes, and shutdown. A plugin that raises is recorded `failed` (or its fulfiller outcome `ok=false`) with a **secret-free summary** (exception class + message + last frame, ≤500 chars, never locals — plugins handle decrypted credentials, FR-015); plugin-route exceptions surface as an attributed 500 with no stack trace. What this is **not**:
+
+- **Not a resource sandbox.** A plugin can still consume unbounded CPU/memory, block the event loop, or exhaust file handles — it runs in the same process as the host.
+- **Not a security boundary against hostile code.** The threat model is *buggy vetted code*. A pinned plugin executes with the host's full privileges, including access to decrypted credentials handed to it via `FulfillerContext`.
+- **Trusted-pinned-package assumption.** The `[tool.sane.plugins]` pin allow-list is a supply-chain control (installed ≠ active; exact versions or audited git refs), not a code audit. Operators should pin only packages they trust as much as sane-core itself.
+
+Process-level isolation (subprocess/WASM) was considered and deferred (ADR_S0013 Alternative C); it becomes worth revisiting if third-party plugins from untrusted authors ever enter scope. This disclosure mirrors the per-worker-limiter pattern above (FR-016).
+
+### Audit-log retention
+
+`auth.login` and `auth.magic_link.rate_limited` lines flow through Python's `logging` module to whatever sink the deploy configures (stdout by default in Docker). At v0.1.0, **retention is indefinite** — there is no rolling-window or archival policy. Operators on resource-constrained hosts should plan a size-threshold alert (suggested defaults: 100k DB rows / 10k log entries per day) and a rotating-file or log-shipper integration. A formal rolling-window policy is future work.
+
+---
+
+---
+
+## Pre-Commit Checklist
+
+Before every commit (see `CLAUDE.md` for the full checklist):
+
+- [ ] No hardcoded secrets (API keys, passwords, tokens)
+- [ ] All user inputs validated with Pydantic or Zod
+- [ ] SQL parameterized (no string concatenation) — SQLAlchemy ORM enforces this
+- [ ] XSS prevention — React escapes by default; avoid `dangerouslySetInnerHTML`
+- [ ] CSRF protection for state-changing endpoints (session cookie + same-site attribute)
+- [ ] Authentication/authorization verified — every protected route checks `get_current_user`
+- [ ] Rate limiting on auth endpoints
+- [ ] Error messages don't leak internals (no stack traces, no DB errors, no path disclosure)
+
+---
+
+## Security Response Protocol
+
+If a security issue is discovered:
+
+1. **Stop.** Do not ship.
+2. Route to SEC via COS (see `AGENTS.md`).
+3. SEC produces root-cause + remediation guidance.
+4. Fix CRITICAL/HIGH findings before continuing.
+5. Rotate any exposed secret.
+6. Review the rest of the codebase for the same class of vulnerability.
+7. Add a regression test.
+
+---
+
+## Threat Model (Phase 1)
+
+**In scope:**
+- Unauthenticated attacker attempting to access authenticated routes
+- Malicious login attempts (brute force, credential stuffing)
+- Session hijacking via cookie theft (XSS, network capture)
+- SQL injection via user-supplied input
+
+**Out of scope (yet):**
+- Supply-chain compromise of dependencies (mitigated via audit workflows)
+- Cloud infrastructure attacks (deferred until production deploy)
+- Plugin isolation (Phase 4)
+- SSO JWT forgery (Phase 2 — see Phase 2 threat model when added)
+
+---
+
+## CI/CD Security
+
+- `pip-audit` runs on every push to `main` + weekly cron
+- `pnpm audit` runs on every push to `main` + weekly cron
+- Any HIGH/CRITICAL finding fails the build
+- Dependabot is disabled — manual review on upgrades
+
+---
+
+*Last updated: 2026-04-18. Extend as modules ship — Phase 2 will add Connections Hub specifics, Phase 4 will add plugin sandbox model.*

@@ -1,0 +1,51 @@
+# {{ app_name }} — production compose.
+# Public hostname: {{ production_hostname }} (from the Sane manifest).
+#
+# Run it through the secrets runner, so every key in .env.example reaches
+# compose's environment (from .env itself or from 1Password):
+#
+#   scripts/with-secrets.sh docker compose -f deploy/docker-compose.prod.yml up -d
+#
+# Containers only see the keys listed under `environment:` below, so every key
+# the app reads from .env.example is listed: ${KEY:?} where the app can't run
+# without it, ${KEY:-} where it's optional. SECRETS_PROVIDER, SECRETS_APP,
+# APP_ENV and OP_VAULT only steer the runner and stay on the host.
+#
+# App state lives on the named volume {{ app_prefix }}_db, mounted at /data, so the
+# SQLite database survives every redeploy. The database URLs are fixed here to
+# that absolute path rather than taken from .env.
+services:
+  backend:
+    build:
+      context: ../backend
+    environment:
+      {{ env_prefix }}_SECRET_KEY: ${ {{- env_prefix }}_SECRET_KEY:?{{ env_prefix }}_SECRET_KEY is not set; run through scripts/with-secrets.sh}
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set; run through scripts/with-secrets.sh}
+      {{ env_prefix }}_DATABASE_URL: sqlite+aiosqlite:////data/{{ app_prefix }}.db
+      DATABASE_URL: sqlite+aiosqlite:////data/{{ app_prefix }}.db
+      {{ env_prefix }}_DEV_HOSTNAME: ${ {{- env_prefix }}_DEV_HOSTNAME:-}
+      {{ env_prefix }}_PRODUCTION_HOSTNAME: {{ production_hostname }}
+      SANE_HUB_ENABLED: ${SANE_HUB_ENABLED:-false}
+      SANE_HUB_URL: ${SANE_HUB_URL:-}
+    expose:
+      - "8000"
+    volumes:
+      # Durable app state — the named volume survives redeploys.
+      - {{ app_prefix }}_db:/data
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ../frontend
+    environment:
+      - NEXT_PUBLIC_API_URL=https://{{ production_hostname }}
+    expose:
+      - "3000"
+    command: pnpm start
+    restart: unless-stopped
+
+volumes:
+  # Named volume — the durable home for {{ app_name }}'s SQLite database.
+  {{ app_prefix }}_db:
+    name: {{ app_prefix }}_db
