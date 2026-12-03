@@ -49,7 +49,12 @@ type FormValues = z.infer<ReturnType<typeof credentialsSchema>>;
 // to /login?notice=<key> after refused OAuth flows per contracts/auth-api.md.
 // Unrecognized keys fall back to a generic refusal message so the UI never
 // shows a raw "notice=foo" string.
-const NOTICES = ["oauth_cancelled", "oauth_invalid", "oauth_rejected"] as const;
+const NOTICES = [
+  "oauth_cancelled",
+  "oauth_invalid",
+  "oauth_rejected",
+  "account_deleted",
+] as const;
 
 function noticeMessage(t: T, key: string | null): string | null {
   if (key === null) return null;
