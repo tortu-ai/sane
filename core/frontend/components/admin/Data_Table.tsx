@@ -51,7 +51,11 @@ export function DataTable<TData extends RowData>({
 
   return (
     <div className="admin-table">
-      <Table aria-busy={loading || undefined} aria-describedby={hidePaging ? undefined : statusId}>
+      <Table
+        scrollLabel={caption}
+        aria-busy={loading || undefined}
+        aria-describedby={hidePaging ? undefined : statusId}
+      >
         <TableCaption className="sr-only print:not-sr-only print:mb-2 print:text-left print:text-sm">
           {caption}
         </TableCaption>

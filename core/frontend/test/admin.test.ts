@@ -258,6 +258,8 @@ describe("DataTable markup", () => {
     expect(html).toContain("ada@example.com");
     expect(html).toContain("Page 1 of 5 (42 rows)");
     expect(html).toContain("Rows per page");
+    // A wide table scrolls; its container is a named region keyboard users can focus.
+    expect(html).toMatch(/<div[^>]*role="region"[^>]*aria-label="Users"[^>]*tabindex="0"/i);
   });
 
   it("says so when there are no rows", () => {
