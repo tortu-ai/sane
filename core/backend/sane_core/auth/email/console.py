@@ -38,3 +38,13 @@ class ConsoleMagicLinkProvider(MagicLinkProvider):
             to,
             link,
         )
+
+    async def send_message(self, to: str, *, subject: str, text: str, html: str) -> None:
+        """Log the message (subject and text body) instead of sending it."""
+        logger.info(
+            "auth.email.console_send from=%s to=%s subject=%s text=%s",
+            self._email_from,
+            to,
+            subject,
+            text,
+        )
