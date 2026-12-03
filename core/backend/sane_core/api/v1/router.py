@@ -16,6 +16,7 @@ from sane_core.content.router import tags_router as content_tags_router
 from sane_core.dev.router import router as dev_router
 from sane_core.plugins.router import router as plugins_router
 from sane_core.registry.router import router as registry_router
+from sane_core.tenancy.router import router as groups_router
 from sane_core.themes.router import router as themes_router
 from sane_core.workspace.router import router as workspace_router
 
@@ -30,6 +31,9 @@ api_v1_router.include_router(health_router, tags=["health"])
 api_v1_router.include_router(auth_router, prefix="/auth", tags=["auth"])
 api_v1_router.include_router(connections_router, prefix="/connections", tags=["connections"])
 api_v1_router.include_router(registry_router, prefix="/registry", tags=["registry"])
+
+# Groups — create, invite, members and roles (sane_core.tenancy.router).
+api_v1_router.include_router(groups_router, prefix="/groups", tags=["groups"])
 
 # Sane App Contract — /api/v1/sane/content, /api/v1/sane/content/tags, /api/v1/sane/content/media.
 # sane-core's manifest advertises content capability; these endpoints satisfy that contract.
