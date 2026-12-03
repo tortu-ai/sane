@@ -3,6 +3,7 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -34,19 +35,20 @@ type State =
  */
 export default function VerifyPage() {
   return (
-    <Suspense fallback={<VerifyShell title="Signing you in…" />}>
+    <Suspense fallback={<VerifyShell titleKey="signingIn" />}>
       <VerifyInner />
     </Suspense>
   );
 }
 
-function VerifyShell({ title }: { title: string }) {
+function VerifyShell({ titleKey }: { titleKey: "signingIn" | "signedIn" }) {
+  const t = useTranslations("sane.verify");
   return (
     <main className="flex min-h-screen items-center justify-center p-6 bg-surface-0">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-2xl">{title}</CardTitle>
-          <CardDescription>One moment.</CardDescription>
+          <CardTitle className="text-2xl">{t(titleKey)}</CardTitle>
+          <CardDescription>{t("oneMoment")}</CardDescription>
         </CardHeader>
       </Card>
     </main>
@@ -89,18 +91,18 @@ function VerifyInner() {
   }, [router, searchParams]);
 
   if (state.kind === "loading") {
-    return <VerifyShell title="Signing you in…" />;
+    return <VerifyShell titleKey="signingIn" />;
   }
   if (state.kind === "success") {
-    return <VerifyShell title="Signed in." />;
+    return <VerifyShell titleKey="signedIn" />;
   }
   return <RefusedView state={state} setState={setState} />;
 }
 
-const reRequestSchema = z.object({
-  email: z.string().email("Enter a valid email"),
-});
-type ReRequestValues = z.infer<typeof reRequestSchema>;
+// Mirrors MAGIC_LINK_EXPIRE_MINUTES' default on the backend.
+const LINK_MINUTES = 15;
+
+type ReRequestValues = { email: string };
 
 function RefusedView({
   state,
@@ -109,7 +111,9 @@ function RefusedView({
   state: State;
   setState: (s: State) => void;
 }) {
+  const t = useTranslations("sane");
   const [submitting, setSubmitting] = useState(false);
+  const reRequestSchema = z.object({ email: z.string().email(t("validation.email")) });
   const {
     register: registerField,
     handleSubmit,
@@ -138,24 +142,24 @@ function RefusedView({
         <CardHeader>
           <CardTitle className="text-2xl">
             {state.kind === "missing-token"
-              ? "No sign-in link found"
+              ? t("verify.missing.title")
               : state.kind === "resent"
-                ? "Check your email"
-                : "That link can no longer be used"}
+                ? t("verify.resent.title")
+                : t("verify.refused.title")}
           </CardTitle>
           <CardDescription>
             {state.kind === "missing-token"
-              ? "Open the link from your email, or request a new one below."
+              ? t("verify.missing.description")
               : state.kind === "resent"
-                ? "If that address can sign in, a link is on its way."
-                : "Sign-in links expire 15 minutes after they are sent, and each link can only be used once. Request a new one below."}
+                ? t("verify.resent.description")
+                : t("verify.refused.description", { minutes: LINK_MINUTES })}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {state.kind !== "resent" ? (
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-3" noValidate>
               <div className="space-y-2">
-                <Label htmlFor="re-request-email">Email</Label>
+                <Label htmlFor="re-request-email">{t("common.email")}</Label>
                 <Input
                   id="re-request-email"
                   type="email"
@@ -169,12 +173,12 @@ function RefusedView({
                 ) : null}
               </div>
               <Button type="submit" className="w-full" disabled={submitting}>
-                {submitting ? "Sending…" : "Send a new link"}
+                {submitting ? t("verify.sending") : t("verify.send")}
               </Button>
             </form>
           ) : (
             <p className="text-sm text-muted-foreground">
-              The sign-in link expires in 15 minutes and can only be used once.
+              {t("verify.resent.body", { minutes: LINK_MINUTES })}
             </p>
           )}
         </CardContent>
