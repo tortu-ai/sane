@@ -221,6 +221,14 @@ class Settings(BaseSettings):
         description="Comma-separated path prefixes exempt from the persona-required gate.",
     )
 
+    # --- Groups ------------------------------------------------------------
+    # Who may create a group through the API: any signed-in user ("anyone"),
+    # or only a Sane super admin ("sane_admin").
+    group_creation: Literal["anyone", "sane_admin"] = Field(
+        default="anyone",
+        description="Who may create a group: anyone signed in, or only a Sane super admin.",
+    )
+
     # --- Media / artifact store (promotion #534, opt-in) ------------------
     # Durable blob storage for content.Media bytes. Additive + opt-in: no
     # module constructs a store unless a consuming app calls
@@ -461,6 +469,18 @@ class Settings(BaseSettings):
             return bool(self.resend_api_key and self.email_from)
         # console provider only ships in non-prod; still requires from-line.
         return bool(self.email_from)
+
+    @property
+    def email_configured(self) -> bool:
+        """True iff the configured sender can send email (used for invites).
+
+        Same provider as magic links, but independent of the magic-link sign-in
+        flag: an app can send invites without offering magic-link sign-in.
+        """
+        if self.magic_link_provider == "resend":
+            return bool(self.resend_api_key and self.email_from)
+        # The console provider only logs, and refuses to run in production.
+        return bool(self.email_from) and not self.is_production
 
     @property
     def password_effectively_enabled(self) -> bool:

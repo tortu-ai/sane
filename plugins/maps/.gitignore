@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+*.egg-info/
+dist/
+build/
+
+# Node
+node_modules/
+.next/
+out/
+
+# IDE / OS
+.DS_Store
+*.swp
+.vscode/settings.local.json
+.idea/
+
+# Local-only
+.env
+.env.local
+*.local
+
+# Plugin-specific dev artifacts
+.dev-certs/
