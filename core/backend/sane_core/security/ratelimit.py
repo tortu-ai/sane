@@ -56,6 +56,7 @@ __all__ = [
     "RateLimitedError",
     "client_ip",
     "get_limiter",
+    "hit_rate_limit",
     "install_rate_limits",
     "rate_limit",
     "reset_rate_limits",
@@ -148,7 +149,7 @@ def rate_limit(scope: str, limit: str | None = None) -> Callable[[Request], Awai
     With ``limit`` left out, the limit is the ``RATE_LIMIT_<SCOPE>`` setting
     (dots become underscores), read on every request.
     """
-    setting = "rate_limit_" + scope.replace(".", "_").replace("-", "_")
+    setting = _setting_name(scope)
     if limit is None and setting not in Settings.model_fields:
         msg = f"No setting {setting.upper()} for rate limit scope {scope!r}; pass a limit"
         raise ValueError(msg)
@@ -156,18 +157,32 @@ def rate_limit(scope: str, limit: str | None = None) -> Callable[[Request], Awai
         _parse(limit)  # a malformed literal fails at import time, not per request
 
     async def _dependency(request: Request) -> None:
-        settings = get_settings()
-        if not settings.rate_limit_enabled:
-            return
-        text = limit if limit is not None else getattr(settings, setting)
-        limiter = get_limiter()
-        key = client_ip(request)
-        for item in _parse(text):
-            if not limiter.limiter.hit(item, scope, key):
-                logger.info("ratelimit.exceeded scope=%s limit=%s", scope, item)
-                raise RateLimitedError(_retry_after(limiter, item, scope, key))
+        hit_rate_limit(scope, client_ip(request), limit)
 
     return _dependency
+
+
+def hit_rate_limit(scope: str, key: str, limit: str | None = None) -> None:
+    """Count one hit for ``key`` under ``scope``; raise :class:`RateLimitedError` when over.
+
+    For limits keyed by something other than the client IP (a user id, say).
+    ``limit`` defaults to the ``RATE_LIMIT_<SCOPE>`` setting, as for
+    :func:`rate_limit`. Use a ``key`` that can't clash with an IP address
+    (``"user:<id>"``) when the scope is also limited by IP.
+    """
+    settings = get_settings()
+    if not settings.rate_limit_enabled:
+        return
+    text = limit if limit is not None else getattr(settings, _setting_name(scope))
+    limiter = get_limiter()
+    for item in _parse(text):
+        if not limiter.limiter.hit(item, scope, key):
+            logger.info("ratelimit.exceeded scope=%s limit=%s", scope, item)
+            raise RateLimitedError(_retry_after(limiter, item, scope, key))
+
+
+def _setting_name(scope: str) -> str:
+    return "rate_limit_" + scope.replace(".", "_").replace("-", "_")
 
 
 # ---------------------------------------------------------------------------

@@ -25,7 +25,7 @@ A unified operations workspace — a personal app OS. One login, everything in r
 
 | Module | Responsibility |
 |---|---|
-| Auth | Session-based login (Google OAuth, Microsoft personal OAuth, magic link via Resend, email+password), SSO issuance for Tier 1 |
+| Auth | Session-based login (Google OAuth, Microsoft personal OAuth, magic link via Resend, email+password), two-step sign-in with an authenticator app (required for admins), SSO issuance for Tier 1 |
 | Registry | Tier 1-3 connection tracking, manifest fetch, health polling |
 | Workspace | Content editor, multi-destination publisher, analytics aggregator |
 | Connections Hub | Fernet-encrypted credential storage, delegated tokens |

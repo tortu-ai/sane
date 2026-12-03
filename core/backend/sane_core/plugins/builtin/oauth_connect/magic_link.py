@@ -39,11 +39,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from sane_core.auth.email import MagicLinkProvider, get_magic_link_provider
 from sane_core.auth.models import MagicLinkToken
-from sane_core.auth.router import _set_session_cookie
+from sane_core.auth.router import sign_in_response
 from sane_core.auth.schemas import (
     MagicLinkRequest,
     MagicLinkRequested,
     MagicLinkVerify,
+    SignInResult,
+    TwoStepChallenge,
     UserPublic,
 )
 from sane_core.auth.service import create_session, get_or_create_user_by_verified_email
@@ -343,7 +345,7 @@ async def request_link(
 
 @router.post(
     "/magic-link/verify",
-    response_model=UserPublic,
+    response_model=SignInResult,
     summary="Consume a magic-link token and open a session",
     dependencies=[Depends(rate_limit("magic_link_verify"))],
 )
@@ -353,12 +355,13 @@ async def verify_link(
     request: Request,
     db: DbSession,
     user_agent: Annotated[str | None, Header()] = None,
-) -> UserPublic:
+) -> UserPublic | TwoStepChallenge:
     """Atomically claim ``payload.token``; on success open a session.
 
     Returns the standard neutral 401 on any failure (unknown / expired /
     already used). Disabled method → 404. A new account the sign-up gate
-    refuses is ``signup_not_allowed`` (403).
+    refuses is ``signup_not_allowed`` (403). With two-step on, the answer is
+    ``{"two_step_required": true}`` and the session waits for its second step.
     """
     settings = get_settings()
     _require_enabled(settings)
@@ -378,15 +381,14 @@ async def verify_link(
         # The link proved the email, so only its owner learns the answer.
         _log_login("refused", None)
         raise
-    _session, raw_session = await create_session(
+    session, raw_session = await create_session(
         db,
         user=user,
         user_agent=user_agent,
         ip_address=client_ip(request),
     )
-    _set_session_cookie(response, raw_session)
     _log_login("ok", user.id)
-    return UserPublic.model_validate(user)
+    return sign_in_response(response, user=user, session=session, raw_token=raw_session)
 
 
 # Re-export so callers don't have to dig — used by the conftest cleanup.

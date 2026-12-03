@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""User + Session + ExternalIdentity + MagicLinkToken ORM models.
+"""User + Session + ExternalIdentity + MagicLinkToken + two-step ORM models.
 
 All primary keys are UUIDs (per KICKOFF §Database). All timestamps are
 timezone-aware UTC. Session tokens are stored as SHA-256 hashes — the raw
 token lives only in the cookie. Magic-link tokens are also stored as
-SHA-256 hashes — the raw token lives only in the emailed URL.
+SHA-256 hashes — the raw token lives only in the emailed URL. A two-step
+authenticator's TOTP secret is encrypted with the connections keys
+(:mod:`sane_core.connections.crypto`); recovery codes are SHA-256 hashes.
 """
 
 from __future__ import annotations
@@ -13,7 +15,16 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import sqlalchemy as sa
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from sane_core.database import Base, new_uuid, timestamp_column
@@ -121,6 +132,15 @@ class Session(Base):
         String(36), ForeignKey("tenants.id", ondelete="SET NULL"), nullable=True
     )
 
+    # True while the user still owes the second step of a two-step sign-in.
+    # A pending session is not signed in: :func:`get_session_by_token` skips
+    # it, so only the second-step route (which reads it on purpose) sees it.
+    # It lives for ``TWO_STEP_PENDING_MINUTES``; the second step clears this,
+    # gives the session its full lifetime and a new token.
+    two_step_pending: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=sa.false()
+    )
+
     created_at: Mapped[datetime] = timestamp_column()
 
     user: Mapped[User] = relationship("User", back_populates="sessions", lazy="selectin")
@@ -223,3 +243,70 @@ class MagicLinkToken(Base):
         return (
             f"<MagicLinkToken id={self.id!r} email={self.email!r} used={self.used_at is not None}>"
         )
+
+
+class TotpAuthenticator(Base):
+    """A user's authenticator app for two-step sign-in (one per user).
+
+    ``encrypted_secret`` is the base32 TOTP secret, Fernet-encrypted with the
+    connections keys; ``key_version`` records which key (so key rotation
+    works as it does for connections). Enrollment writes the row with
+    ``confirmed_at`` NULL; two-step is on only once a code confirms it.
+    ``last_used_step`` is the TOTP time step of the last accepted code: a
+    code for that step or an earlier one is refused, so a code works once.
+    """
+
+    __tablename__ = "totp_authenticators"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    encrypted_secret: Mapped[str] = mapped_column(Text, nullable=False)
+    key_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_used_step: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
+    created_at: Mapped[datetime] = timestamp_column()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+    )
+
+    @property
+    def is_confirmed(self) -> bool:
+        return self.confirmed_at is not None
+
+    def __repr__(self) -> str:
+        return f"<TotpAuthenticator user_id={self.user_id!r} confirmed={self.is_confirmed}>"
+
+
+class TwoStepRecoveryCode(Base):
+    """One single-use recovery code for two-step sign-in.
+
+    Only the SHA-256 of the normalized code is stored (a code carries 80
+    random bits, so a fast hash is enough, as for service keys). ``used_at``
+    is set when the code is spent; regenerating replaces every row.
+    """
+
+    __tablename__ = "two_step_recovery_codes"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    created_at: Mapped[datetime] = timestamp_column()
+
+    def __repr__(self) -> str:
+        return f"<TwoStepRecoveryCode user_id={self.user_id!r} used={self.used_at is not None}>"

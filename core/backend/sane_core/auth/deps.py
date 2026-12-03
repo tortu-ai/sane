@@ -9,13 +9,28 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import Cookie, Depends, HTTPException, status
+from fastapi import Cookie, Depends, HTTPException, Response, status
 
 from sane_core.auth.models import Session, User
 from sane_core.auth.service import get_session_by_token, get_user_by_email
+from sane_core.config import get_settings
 from sane_core.deps import DbSession
 
 SESSION_COOKIE_NAME = "sane_session"
+
+
+def set_session_cookie(response: Response, raw_token: str) -> None:
+    """Apply the server-side session cookie to the response."""
+    settings = get_settings()
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=raw_token,
+        max_age=settings.session_expire_hours * 3600,
+        httponly=True,
+        samesite="lax",
+        secure=settings.is_production,
+        path="/",
+    )
 
 
 async def get_current_user(

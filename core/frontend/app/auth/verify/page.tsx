@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/client";
 import { requestMagicLink, verifyMagicLink } from "@/lib/api/auth";
+import { isTwoStepChallenge, TWO_STEP_PATH } from "@/lib/auth/two-step";
 
 type State =
   | { kind: "loading" }
@@ -68,10 +69,11 @@ function VerifyInner() {
     if (!token) return;
     let cancelled = false;
     verifyMagicLink({ token })
-      .then(() => {
+      .then((result) => {
         if (cancelled) return;
         setState({ kind: "success" });
-        router.replace("/dashboard");
+        // The link is the first step; two-step users enter their code next.
+        router.replace(isTwoStepChallenge(result) ? TWO_STEP_PATH : "/dashboard");
       })
       .catch((err) => {
         if (cancelled) return;

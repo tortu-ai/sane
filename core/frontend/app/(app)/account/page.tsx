@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useAuthStore } from "@/lib/stores/auth";
 import { ThemeToggle } from "@/components/Theme_Toggle";
+import { TwoStepSection } from "@/components/account/Two_Step_Section";
 
 /**
  * User account / settings page.
  *
- * Houses personal preferences including profile avatar and appearance.
+ * Houses personal preferences including profile avatar, appearance and
+ * two-step sign-in.
  * Platform-level settings (modules, connections, security) live on /settings.
  */
 export default function AccountPage() {
@@ -86,6 +88,11 @@ export default function AccountPage() {
           </div>
         </div>
       </section>
+
+      {/* Two-step sign-in (useSearchParams needs a Suspense boundary) */}
+      <Suspense fallback={null}>
+        <TwoStepSection />
+      </Suspense>
 
       {/* Appearance */}
       <section className="rounded-xl bg-card p-6 ring-1 ring-foreground/10">
