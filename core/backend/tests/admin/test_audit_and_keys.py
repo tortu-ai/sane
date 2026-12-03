@@ -153,6 +153,9 @@ async def test_app_key_issue_list_revoke(world: World, db_session: AsyncSession)
         "active",
     )
     assert await authenticate_service_key(db_session, raw) is not None
+    # Using the key stamps last_used_at; commit so this test's session lets go
+    # of the row before the API revokes it (Postgres holds the row lock).
+    await db_session.commit()
 
     listed = (await world.root.get(f"{ADMIN}/service-keys")).json()
     assert listed["total"] == 1
