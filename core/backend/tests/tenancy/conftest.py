@@ -20,7 +20,7 @@ from collections.abc import AsyncGenerator
 import pytest
 from fastapi import APIRouter, FastAPI, Request
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import String, select
+from sqlalchemy import String, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -29,6 +29,7 @@ from sane_core.tenancy import (
     Persona,
     Principal,
     TenancyMiddleware,
+    Tenant,
     TenantScopeDep,
     TenantScopedMixin,
     UserActivePersona,
@@ -57,7 +58,9 @@ class ScopedThing(Base, TenantScopedMixin):
     name: Mapped[str] = mapped_column(String(100), nullable=False)
 
 
-# Seed data — two tenants, one persona + one row each.
+# Seed data — two tenants, one persona + one row each. Tenant ids are kept
+# short and readable here; real ones are UUIDs.
+_SEED_TENANTS = ["ada", "acme"]
 _SEED_PERSONAS = [
     {"persona_id": "ada-lovelace", "tenant_id": "ada"},
     {"persona_id": "acme-user", "tenant_id": "acme"},
@@ -100,6 +103,11 @@ async def tenancy_sessionmaker(db_engine) -> async_sessionmaker[AsyncSession]:
     """Session factory bound to the per-test engine, seeded with tenancy rows."""
     maker = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
     async with maker() as session:
+        # Enforce foreign keys, as Postgres does (the test engine has one
+        # shared connection, so this holds for the whole test).
+        await session.execute(text("PRAGMA foreign_keys=ON"))
+        session.add_all([Tenant(id=t, slug=t) for t in _SEED_TENANTS])
+        await session.flush()
         session.add_all(
             [
                 Persona(display_name=p["persona_id"], provenance="primary", **p)
