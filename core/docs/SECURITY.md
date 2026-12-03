@@ -27,7 +27,10 @@
 | User-typed links | `sane_core.net.validate_link` / the `SafeLink` field type: http(s) only, a host, no user name or password, no spaces or control characters, at most 2048 characters. `check_outbound_url` runs the same checks before its private-address check | 1 |
 | SQL injection | SQLAlchemy ORM only, no raw SQL strings | All |
 | Error responses | `HTTPException` with `{"detail": "..."}` — never expose stack traces | 1 |
-| Dependency audit | `pip-audit` (Python) + `pnpm audit` (Node) in CI + weekly scheduled run | 1 |
+| Dependency audit | `pip-audit` (Python) + `pnpm audit` (Node, high or critical) on every PR and push to main + weekly scheduled run (`sec-continuous.yml`) | 1 |
+| Secrets in git | gitleaks on every PR (its commits) and push (the pushed commits); the whole history on the weekly run and before a release. Reviewed false positives are listed in `.gitleaksignore` | 1 |
+| Static analysis | Semgrep with the community rules (github.com/semgrep/semgrep-rules at a pinned commit, no account) on every PR and push; ERROR-severity security rules that are not audit rules fail the build, the rest are listed in the job summary | 1 |
+| Image scan | Trivy on the backend and frontend images before a release (`sec-release.yml`, called by `core-release.yml`), failing on HIGH or CRITICAL vulnerabilities that have a fix | 1 |
 | Plugin isolation | Plugins declare required connections; Sane enforces scope at delegation time | 4 |
 | Secrets in logs | Never log tokens, passwords, cookie values, or decrypted credentials, and no emails at INFO. The structlog pipeline (`sane_core.observability`) also redacts structured keys that look like secrets (password, token, secret, cookie, authorization, api key, DSN) and `email` at INFO and above. uvicorn's access log is off (it prints query strings, e.g. an OAuth `code`); Sane's own access line logs method, route template, status and duration only. httpx request lines are raised to WARNING | All |
 | Error tracking | sentry-sdk to GlitchTip only when `SENTRY_DSN` is set: `send_default_pii=False`, no local variables, no request bodies, and query strings and cookies dropped in `before_send` | 1 |

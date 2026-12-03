@@ -156,6 +156,11 @@ jobs:
     with:
       python-directory: backend
       node-directories: frontend
+  security:
+    uses: tortu-ai/sane/.github/workflows/sec-continuous.yml@<tag or sha>
+    with:
+      python-directory: backend
+      node-directories: frontend
 ```
 
 - `ci-backend.yml`: uv sync, ruff lint and format, pytest with an overall
@@ -166,6 +171,19 @@ jobs:
 - `ci-licenses.yml`: fails on a GPL or AGPL dependency (Python through
   pip-licenses, Node through `pnpm licenses list`); LGPL is allowed and
   listed.
+- `sec-continuous.yml`, for every pull request and push: gitleaks over the
+  new commits (the whole history on other events; accepted findings go in
+  `.gitleaksignore`), Semgrep with the community rules at a pinned commit
+  (fails on ERROR-severity security rules that are not audit rules; mark a
+  reviewed false positive with `# nosemgrep` and a comment), pip-audit and
+  `pnpm audit` (high or critical).
+- `sec-release.yml`, before a release: all of the above plus a Trivy scan of
+  each Docker image, failing on HIGH or CRITICAL vulnerabilities that have a
+  fix. Pass the images as JSON:
+  `images: '[{"name": "backend", "context": "backend", "file": "backend/Dockerfile"}]'`,
+  and make the release job `needs:` it.
+
+None of them needs an account, a token or a secret.
 
 Each file's header lists every input. sane is a private repo, so another
 repo can call these only once sane's Actions access setting allows repos in
