@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useTranslations } from "next-intl";
 import { Input } from "@tortu-ai/sane-ui/ui/input";
 import { Label } from "@tortu-ai/sane-ui/ui/label";
 import { cleanTotpInput } from "@/lib/auth/two-step";
@@ -31,12 +32,13 @@ export function TwoStepCodeField({
   autoFocus?: boolean;
   label?: string;
 }) {
+  const t = useTranslations("sane.twoStep.field");
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>
-        {label ?? (recovery ? "Recovery code" : "Code from your authenticator app")}
+        {label ?? (recovery ? t("recoveryLabel") : t("codeLabel"))}
       </Label>
       <Input
         id={id}
@@ -62,9 +64,7 @@ export function TwoStepCodeField({
         className="font-mono tracking-widest"
       />
       <p id={hintId} className="text-xs text-muted-foreground">
-        {recovery
-          ? "One of the codes you saved when you turned two-step on. Each works once."
-          : "Six digits. The app shows a new one every 30 seconds."}
+        {recovery ? t("recoveryHint") : t("codeHint")}
       </p>
       {error ? (
         <p id={errorId} role="alert" className="text-sm text-destructive">

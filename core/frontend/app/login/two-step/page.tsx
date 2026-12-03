@@ -4,6 +4,7 @@
 import { Suspense, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 
 import { TwoStepCodeField } from "@/components/auth/Two_Step_Code_Field";
 import { Button } from "@tortu-ai/sane-ui/ui/button";
@@ -23,8 +24,6 @@ import { useAuthStore } from "@/lib/stores/auth";
  * The second step of sign-in. Password, magic link and Google/Microsoft
  * all land here when the account has two-step on: the browser holds a
  * pending session that signs nobody in until a code is accepted.
- *
- * Plain English strings: this base has no translations yet.
  */
 export default function TwoStepPage() {
   return (
@@ -35,14 +34,15 @@ export default function TwoStepPage() {
 }
 
 function Shell({ children }: { children?: ReactNode }) {
+  const t = useTranslations("sane.twoStep.page");
   return (
     <main className="flex min-h-screen items-center justify-center p-6 bg-surface-0">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-2xl">Two-step sign-in</CardTitle>
-          <CardDescription>
-            Enter the code from your authenticator app to finish signing in.
-          </CardDescription>
+          <CardTitle role="heading" aria-level={1} className="text-2xl">
+            {t("title")}
+          </CardTitle>
+          <CardDescription>{t("description")}</CardDescription>
         </CardHeader>
         {children ? <CardContent className="space-y-4">{children}</CardContent> : null}
       </Card>
@@ -51,6 +51,7 @@ function Shell({ children }: { children?: ReactNode }) {
 }
 
 function TwoStepInner() {
+  const t = useTranslations("sane.twoStep");
   const router = useRouter();
   const searchParams = useSearchParams();
   const [recovery, setRecovery] = useState(false);
@@ -64,11 +65,11 @@ function TwoStepInner() {
     setError(null);
     const entered = value.trim();
     if (!recovery && entered.length !== 6) {
-      setError("Enter the six digits from your authenticator app.");
+      setError(t("errors.codeLength"));
       return;
     }
     if (recovery && entered.length === 0) {
-      setError("Enter one of your recovery codes.");
+      setError(t("errors.recoveryEmpty"));
       return;
     }
     setSubmitting(true);
@@ -85,14 +86,10 @@ function TwoStepInner() {
         return;
       }
       if (err instanceof ApiError && err.status === 429) {
-        setError("Too many tries. Wait a minute, then try again.");
+        setError(t("errors.tooMany"));
         return;
       }
-      setError(
-        recovery
-          ? "That recovery code didn't work. Check it, or use one you haven't used yet."
-          : "That code didn't work. Wait for the next one in your app and try again.",
-      );
+      setError(recovery ? t("errors.recoveryWrong") : t("errors.codeWrong"));
       setValue("");
     }
   };
@@ -101,13 +98,13 @@ function TwoStepInner() {
     return (
       <Shell>
         <p role="alert" className="text-sm">
-          This sign-in took too long or has ended. Please sign in again.
+          {t("page.expired")}
         </p>
         <Link
           href="/login"
           className="text-sm underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
-          Back to sign-in
+          {t("page.back")}
         </Link>
       </Shell>
     );
@@ -127,7 +124,7 @@ function TwoStepInner() {
           autoFocus
         />
         <Button type="submit" className="w-full" disabled={submitting}>
-          {submitting ? "Checking…" : "Continue"}
+          {submitting ? t("checking") : t("page.continue")}
         </Button>
       </form>
       <div className="flex flex-col gap-2 text-sm text-muted-foreground">
@@ -140,13 +137,13 @@ function TwoStepInner() {
           }}
           className="self-start underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
-          {recovery ? "Use a code from your authenticator app" : "Use a recovery code"}
+          {recovery ? t("useApp") : t("useRecovery")}
         </button>
         <Link
           href="/login"
           className="self-start underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
-          Start over
+          {t("page.startOver")}
         </Link>
       </div>
     </Shell>

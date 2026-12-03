@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 
 import { TwoStepCodeField } from "@/components/auth/Two_Step_Code_Field";
 import { Button } from "@tortu-ai/sane-ui/ui/button";
@@ -27,14 +28,16 @@ type View =
   | { kind: "regenerate" }
   | { kind: "disable" };
 
-function errorText(err: unknown, fallback: string): string {
+type T = ReturnType<typeof useTranslations<"sane">>;
+
+function errorText(t: T, err: unknown, fallback: string): string {
   if (err instanceof ApiError && err.status === 429) {
-    return "Too many tries. Wait a minute, then try again.";
+    return t("twoStep.errors.tooMany");
   }
   if (err instanceof ApiError && err.code === "two_step_code_invalid") {
     return fallback;
   }
-  return err instanceof ApiError ? err.detail : "Something went wrong. Please try again.";
+  return err instanceof ApiError ? err.detail : t("common.somethingWrong");
 }
 
 /**
@@ -43,9 +46,10 @@ function errorText(err: unknown, fallback: string): string {
  *
  * The secret is shown as text plus an otpauth:// link (which opens the app
  * on a phone). There is no QR code: drawing one needs a library this base
- * doesn't carry. Plain English strings: there are no translations yet.
+ * doesn't carry.
  */
 export function TwoStepSection() {
+  const t = useTranslations("sane");
   const searchParams = useSearchParams();
   const sentHere = searchParams.get("two_step") === "required";
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -60,9 +64,9 @@ export function TwoStepSection() {
       setStatus(await getTwoStepStatus());
       setLoadError(null);
     } catch (err) {
-      setLoadError(errorText(err, "Couldn't load two-step sign-in."));
+      setLoadError(errorText(t, err, t("twoStep.section.loadFailed")));
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void refresh();
@@ -87,7 +91,7 @@ export function TwoStepSection() {
     try {
       setView({ kind: "enrolling", enrollment: await startTwoStepEnrollment() });
     } catch (err) {
-      setActionError(errorText(err, "Couldn't start two-step sign-in."));
+      setActionError(errorText(t, err, t("twoStep.section.startFailed")));
     } finally {
       setBusy(false);
     }
@@ -108,19 +112,16 @@ export function TwoStepSection() {
         tabIndex={-1}
         className="text-base font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
-        Two-step sign-in
+        {t("twoStep.section.title")}
       </h2>
-      <p className="mb-4 text-xs text-muted-foreground">
-        After your password or sign-in link, enter a code from an authenticator app.
-      </p>
+      <p className="mb-4 text-xs text-muted-foreground">{t("twoStep.section.subtitle")}</p>
 
       {mustTurnOn ? (
         <p
           role="alert"
           className="mb-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
         >
-          Admins must turn on two-step sign-in before they can use admin pages. Your
-          other pages still work.
+          {t("twoStep.section.mustTurnOn")}
         </p>
       ) : null}
 
@@ -132,7 +133,7 @@ export function TwoStepSection() {
 
       <div aria-live="polite" className="space-y-4">
         {status === null && !loadError ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
         ) : null}
 
         {status && view.kind === "codes" ? (
@@ -147,9 +148,9 @@ export function TwoStepSection() {
 
         {status && !enabled && view.kind === "idle" ? (
           <div className="space-y-3">
-            <p className="text-sm">Two-step sign-in is off.</p>
+            <p className="text-sm">{t("twoStep.section.off")}</p>
             <Button type="button" onClick={start} disabled={busy}>
-              {busy ? "Starting…" : "Turn on two-step sign-in"}
+              {busy ? t("twoStep.section.starting") : t("twoStep.section.turnOn")}
             </Button>
           </div>
         ) : null}
@@ -168,8 +169,7 @@ export function TwoStepSection() {
         {status && enabled && view.kind === "idle" ? (
           <div className="space-y-3">
             <p className="text-sm">
-              Two-step sign-in is on. You have {status.recovery_codes_left} unused
-              recovery {status.recovery_codes_left === 1 ? "code" : "codes"}.
+              {t("twoStep.section.on", { count: status.recovery_codes_left })}
             </p>
             <div className="flex flex-wrap gap-2">
               <Button
@@ -177,14 +177,14 @@ export function TwoStepSection() {
                 variant="outline"
                 onClick={() => setView({ kind: "regenerate" })}
               >
-                Make new recovery codes
+                {t("twoStep.section.newCodes")}
               </Button>
               <Button
                 type="button"
                 variant="destructive"
                 onClick={() => setView({ kind: "disable" })}
               >
-                Turn off two-step sign-in
+                {t("twoStep.section.turnOff")}
               </Button>
             </div>
           </div>
@@ -193,8 +193,8 @@ export function TwoStepSection() {
         {status && view.kind === "regenerate" ? (
           <CodeForm
             id="regenerate-code"
-            intro="New codes replace all the old ones. Enter a code from your authenticator app to make them."
-            submitLabel="Make new codes"
+            intro={t("twoStep.section.regenerateIntro")}
+            submitLabel={t("twoStep.section.regenerateSubmit")}
             onCancel={() => setView({ kind: "idle" })}
             onSubmit={async ({ code }) => {
               const resp = await regenerateRecoveryCodes(code ?? "");
@@ -207,8 +207,8 @@ export function TwoStepSection() {
         {status && view.kind === "disable" ? (
           <CodeForm
             id="disable-code"
-            intro="Enter a code from your authenticator app, or a recovery code, to turn two-step sign-in off. Your recovery codes stop working."
-            submitLabel="Turn off"
+            intro={t("twoStep.section.disableIntro")}
+            submitLabel={t("twoStep.section.disableSubmit")}
             allowRecovery
             destructive
             onCancel={() => setView({ kind: "idle" })}
@@ -243,33 +243,36 @@ function EnrollView({
   onConfirmed: (codes: string[]) => void;
   onCancel: () => void;
 }) {
+  const t = useTranslations("sane.twoStep.enroll");
   return (
     <div className="space-y-4">
       <ol className="list-decimal space-y-3 pl-5 text-sm">
         <li>
-          Open your authenticator app and add an account. On this phone you can{" "}
-          <a
-            href={enrollment.otpauth_uri}
-            className="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            open it in your authenticator app
-          </a>
-          . Otherwise type this setup key:
+          {t.rich("openApp", {
+            link: (chunks) => (
+              <a
+                href={enrollment.otpauth_uri}
+                className="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                {chunks}
+              </a>
+            ),
+          })}
           <code
-            aria-label="Setup key"
+            aria-label={t("setupKey")}
             className="mt-2 block break-all rounded-md bg-surface-2 p-2 font-mono text-sm tracking-wider select-all"
           >
             {enrollment.secret.replace(/(.{4})/g, "$1 ").trim()}
           </code>
           <span className="mt-1 block text-xs text-muted-foreground">
-            No QR code here: this page shows the key as text instead.
+            {t("noQr")}
           </span>
         </li>
-        <li>Enter the six-digit code the app shows.</li>
+        <li>{t("enterCode")}</li>
       </ol>
       <CodeForm
         id="confirm-code"
-        submitLabel="Turn on"
+        submitLabel={t("submit")}
         onCancel={onCancel}
         onSubmit={async ({ code }) => {
           const resp = await confirmTwoStep(code ?? "");
@@ -281,17 +284,17 @@ function EnrollView({
 }
 
 function RecoveryCodesView({ codes, onDone }: { codes: string[]; onDone: () => void }) {
+  const t = useTranslations("sane.twoStep.codes");
   return (
     <div className="space-y-3">
       <p role="status" className="text-sm font-medium">
-        Save these recovery codes now. They are shown only once.
+        {t("save")}
       </p>
       <p className="text-xs text-muted-foreground">
-        If you lose your phone, each code signs you in once. Keep them somewhere safe,
-        like a password manager.
+        {t("help")}
       </p>
       <ul
-        aria-label="Recovery codes"
+        aria-label={t("label")}
         className="grid grid-cols-1 gap-1 rounded-md bg-surface-2 p-3 font-mono text-sm sm:grid-cols-2"
       >
         {codes.map((c) => (
@@ -301,7 +304,7 @@ function RecoveryCodesView({ codes, onDone }: { codes: string[]; onDone: () => v
         ))}
       </ul>
       <Button type="button" onClick={onDone}>
-        I saved them
+        {t("done")}
       </Button>
     </div>
   );
@@ -324,6 +327,7 @@ function CodeForm({
   onSubmit: (input: { code?: string; recovery_code?: string }) => Promise<void>;
   onCancel: () => void;
 }) {
+  const t = useTranslations("sane");
   const [recovery, setRecovery] = useState(false);
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -334,11 +338,11 @@ function CodeForm({
     setError(null);
     const entered = value.trim();
     if (!recovery && entered.length !== 6) {
-      setError("Enter the six digits from your authenticator app.");
+      setError(t("twoStep.errors.codeLength"));
       return;
     }
     if (recovery && !entered) {
-      setError("Enter one of your recovery codes.");
+      setError(t("twoStep.errors.recoveryEmpty"));
       return;
     }
     setBusy(true);
@@ -349,10 +353,9 @@ function CodeForm({
       setValue("");
       setError(
         errorText(
+          t,
           err,
-          recovery
-            ? "That recovery code didn't work."
-            : "That code didn't work. Wait for the next one in your app and try again.",
+          recovery ? t("twoStep.errors.recoveryWrong") : t("twoStep.errors.codeWrong"),
         ),
       );
     }
@@ -380,7 +383,7 @@ function CodeForm({
           }}
           className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
-          {recovery ? "Use a code from your authenticator app" : "Use a recovery code"}
+          {recovery ? t("twoStep.useApp") : t("twoStep.useRecovery")}
         </button>
       ) : null}
       <div className="flex flex-wrap gap-2">
@@ -389,10 +392,10 @@ function CodeForm({
           variant={destructive ? "destructive" : "default"}
           disabled={busy}
         >
-          {busy ? "Checking…" : submitLabel}
+          {busy ? t("twoStep.checking") : submitLabel}
         </Button>
         <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
-          Cancel
+          {t("twoStep.section.cancel")}
         </Button>
       </div>
     </form>
