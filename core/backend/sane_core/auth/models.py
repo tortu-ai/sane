@@ -67,6 +67,12 @@ class User(Base, SoftDeleteMixin):
     # "no preference" (the browser's language wins). Validated in
     # :mod:`sane_core.users.languages`.
     preferred_language: Mapped[str | None] = mapped_column(String(35), nullable=True)
+    # The optional profile picture: media-store ids of its two cleaned WebP
+    # files (512 and 128 px square). NULL means no picture; the screens show
+    # initials. The bytes live in the media store, never here; see
+    # :mod:`sane_core.users.picture`.
+    picture_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    picture_small_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     # Soft delete (``deleted_at`` and ``is_deleted`` come from SoftDeleteMixin).
     # A deleted user can't sign in by any method or be invited, and has no
     # sessions; the row and everything pointing at it are kept. Set through

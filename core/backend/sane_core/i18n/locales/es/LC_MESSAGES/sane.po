@@ -245,3 +245,18 @@ msgstr "Esa cuenta se ha eliminado."
 
 msgid "sane.error.signup_not_allowed"
 msgstr "Aquí no se aceptan registros."
+
+msgid "sane.error.picture_too_large"
+msgstr "Una imagen puede tener como máximo {mb} MB."
+
+msgid "sane.error.picture_too_many_pixels"
+msgstr "Una imagen puede tener como máximo {megapixels} megapíxeles."
+
+msgid "sane.error.picture_unreadable"
+msgstr "Sane no puede leer ese archivo como imagen. Prueba con un JPEG o un PNG."
+
+msgid "sane.error.picture_missing"
+msgstr "Elige una imagen para subir."
+
+msgid "sane.error.picture_not_found"
+msgstr "No hay foto de perfil."

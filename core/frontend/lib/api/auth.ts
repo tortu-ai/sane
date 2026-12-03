@@ -17,6 +17,10 @@ export interface UserPublic {
   display_name?: string | null;
   /** BCP-47 tag the user chose (`es-MX`); null means "same as my browser". */
   preferred_language?: string | null;
+  /** The user's picture (512 px square); null means "show initials". */
+  picture_url?: string | null;
+  /** The 128 px copy, for small avatars; null without a picture. */
+  picture_small_url?: string | null;
 }
 
 /** PATCH /me body: send only what changes; `null` clears a field. */
@@ -97,6 +101,24 @@ export function me(): Promise<UserPublic> {
 
 export function updateProfile(input: ProfileUpdate): Promise<UserPublic> {
   return api<UserPublic>("/api/v1/auth/me", { method: "PATCH", body: input });
+}
+
+/** Largest picture the backend accepts (`MAX_UPLOAD_BYTES`), checked here too. */
+export const PICTURE_MAX_BYTES = 10 * 1024 * 1024;
+
+/**
+ * Upload a profile picture. The backend decodes it, crops it square, strips
+ * its metadata and keeps a WebP copy; answers the updated user.
+ */
+export function uploadPicture(file: Blob): Promise<UserPublic> {
+  const form = new FormData();
+  form.append("file", file);
+  return api<UserPublic>("/api/v1/auth/me/picture", { method: "POST", body: form });
+}
+
+/** Remove the profile picture; the initials show again. */
+export function removePicture(): Promise<void> {
+  return api<void>("/api/v1/auth/me/picture", { method: "DELETE" });
 }
 
 export function getProviders(): Promise<ProvidersResponse> {

@@ -245,3 +245,18 @@ msgstr "Ce compte a été supprimé."
 
 msgid "sane.error.signup_not_allowed"
 msgstr "Les inscriptions sont fermées ici."
+
+msgid "sane.error.picture_too_large"
+msgstr "Une image peut faire au plus {mb} Mo."
+
+msgid "sane.error.picture_too_many_pixels"
+msgstr "Une image peut compter au plus {megapixels} mégapixels."
+
+msgid "sane.error.picture_unreadable"
+msgstr "Sane ne peut pas lire ce fichier comme une image. Essayez un JPEG ou un PNG."
+
+msgid "sane.error.picture_missing"
+msgstr "Choisissez une image à envoyer."
+
+msgid "sane.error.picture_not_found"
+msgstr "Il n'y a pas de photo de profil."

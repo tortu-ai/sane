@@ -267,6 +267,7 @@ async def test_delete_my_data_erases_every_source_and_the_account(
 
     assert result.erased == {
         "sane.account": 1,
+        "sane.profile_picture": 0,  # no picture to remove
         "sane.connections": 1,
         "testapp.landmarks": 1,  # the other one was already deleted
         "testapp.pings": 1,
