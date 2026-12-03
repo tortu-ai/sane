@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useId } from "react";
 import { ArrowDownIcon, ArrowUpIcon, ArrowUpDownIcon } from "lucide-react";
 import { FlexRender, type ReactTable, type RowData } from "@tanstack/react-table";
@@ -41,6 +42,7 @@ export function DataTable<TData extends RowData>({
   loading = false,
   hidePaging = false,
 }: DataTableProps<TData>) {
+  const t = useTranslations("sane");
   const sizeId = useId();
   const statusId = useId();
   const rows = table.getRowModel().rows;
@@ -104,7 +106,7 @@ export function DataTable<TData extends RowData>({
           {rows.length === 0 ? (
             <TableRow className="hover:bg-transparent">
               <TableCell colSpan={columnCount} className="py-6 text-center text-xs text-muted-foreground">
-                {loading ? "Loading…" : empty}
+                {loading ? t("common.loading") : empty}
               </TableCell>
             </TableRow>
           ) : (
@@ -125,12 +127,12 @@ export function DataTable<TData extends RowData>({
         <div className="mt-3 flex flex-wrap items-center gap-3 text-xs print:hidden">
           <p id={statusId} aria-live="polite" className="text-muted-foreground">
             {rowCount === 0
-              ? "No rows"
-              : `Page ${pageIndex + 1} of ${pageCount} (${rowCount} ${rowCount === 1 ? "row" : "rows"})`}
+              ? t("admin.table.noRows")
+              : t("admin.table.status", { page: pageIndex + 1, pages: pageCount, rows: rowCount })}
           </p>
           <span className="flex-1" />
           <label htmlFor={sizeId} className="text-muted-foreground">
-            Rows per page
+            {t("admin.table.rowsPerPage")}
           </label>
           <select
             id={sizeId}
@@ -150,7 +152,7 @@ export function DataTable<TData extends RowData>({
             onClick={() => table.previousPage()}
             disabled={!table.getCanPreviousPage()}
           >
-            Previous
+            {t("admin.table.previous")}
           </Button>
           <Button
             variant="outline"
@@ -158,7 +160,7 @@ export function DataTable<TData extends RowData>({
             onClick={() => table.nextPage()}
             disabled={!table.getCanNextPage()}
           >
-            Next
+            {t("admin.table.next")}
           </Button>
         </div>
       )}

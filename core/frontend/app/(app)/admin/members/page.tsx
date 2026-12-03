@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { createColumnHelper, useTable, type SortingState } from "@tanstack/react-table";
 
@@ -19,8 +20,8 @@ import { ConfirmDialog } from "@/components/admin/Confirm_Dialog";
 import { DataTable } from "@/components/admin/Data_Table";
 import { ShownOnce } from "@/components/admin/Shown_Once";
 import { activeGroupLabel, can } from "@/lib/admin/access";
-import { formatDateTime } from "@/lib/admin/format";
 import { adminTableFeatures, firstPage, type AdminTableFeatures } from "@/lib/admin/table";
+import { useAdminDateTime } from "@/lib/admin/use-date-time";
 import type { AdminAccess } from "@/lib/api/admin";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -40,53 +41,6 @@ import {
 } from "@/lib/api/groups";
 import { useAuthStore } from "@/lib/stores/auth";
 
-// Plain English for now; these move to the translation catalog with #21.
-const TEXT = {
-  title: "Members",
-  description: (group: string) => `People in ${group}, the invites you've sent, and requests to join.`,
-  members: "Members",
-  membersCaption: (group: string) => `Members of ${group}`,
-  noMembers: "No members.",
-  email: "Email",
-  role: "Role",
-  joined: "Joined",
-  actions: "Actions",
-  remove: "Remove",
-  roleFor: (email: string) => `Role for ${email}`,
-  confirmRemove: "Remove this member?",
-  confirmRemoveBody: (email: string, group: string) =>
-    `${email} loses access to ${group}. What they made here is kept, and you can invite them again.`,
-  removed: (email: string) => `Removed ${email}.`,
-  roleChanged: (email: string, role: string) => `${email} is now ${role}.`,
-  requests: "Requests to join",
-  requestsCaption: "Requests to join",
-  noRequests: "No one is waiting.",
-  requested: "Asked",
-  approve: "Approve",
-  decline: "Decline",
-  approved: (email: string) => `Let ${email} in.`,
-  declined: (email: string) => `Declined ${email}.`,
-  invites: "Invites",
-  invitesCaption: "Open invites",
-  noInvites: "No open invites.",
-  expires: "Expires",
-  sent: "Sent",
-  revoke: "Revoke",
-  confirmRevoke: "Revoke this invite?",
-  confirmRevokeBody: (email: string) => `The link sent to ${email} stops working.`,
-  revoked: (email: string) => `Revoked the invite to ${email}.`,
-  inviteEmail: "Email to invite",
-  inviteRole: "Role",
-  sendInvite: "Send invite",
-  inviteSentTitle: "Invite sent",
-  inviteEmailed: (email: string) => `We emailed the invite to ${email}.`,
-  inviteNotEmailed: (email: string) =>
-    `Email isn't set up here, so nothing was sent. Pass this link to ${email}; it only works when they sign in with that address.`,
-  inviteLink: "Invite link",
-  inviteWarning: "You won't see this link again once you close this.",
-  done: "Done",
-};
-
 const memberHelper = createColumnHelper<AdminTableFeatures, Member>();
 const requestHelper = createColumnHelper<AdminTableFeatures, JoinRequest>();
 const inviteHelper = createColumnHelper<AdminTableFeatures, Invite>();
@@ -95,19 +49,16 @@ const selectClass =
   "rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50";
 
 export default function AdminMembersPage() {
+  const t = useTranslations("sane.admin.members");
   return (
-    <AdminPage
-      page="members"
-      title={TEXT.title}
-      description={TEXT.description("the active group")}
-      printable
-    >
+    <AdminPage page="members" title={t("title")} description={t("description")} printable>
       {(access) => <MembersAdmin key={access.active_group?.id} access={access} />}
     </AdminPage>
   );
 }
 
 function MembersAdmin({ access }: { access: AdminAccess }) {
+  const t = useTranslations("sane.admin");
   const group = access.active_group!; // AdminPage only renders this with a group
   const groupName = activeGroupLabel(access) ?? group.slug;
   const canManage = can(access, "members.manage");
@@ -125,16 +76,19 @@ function MembersAdmin({ access }: { access: AdminAccess }) {
         setMessage(done);
         refresh();
       } catch (err) {
-        setError(err instanceof ApiError ? err.detail : "That didn't work. Try again.");
+        setError(err instanceof ApiError ? err.detail : t("common.failed"));
       }
     },
-    [refresh],
+    [refresh, t],
   );
 
   return (
     <div className="space-y-5">
       <p className="text-sm">
-        Group: <span className="font-medium">{groupName}</span>
+        {t.rich("members.group", {
+          group: groupName,
+          name: (chunks) => <span className="font-medium">{chunks}</span>,
+        })}
       </p>
       <StatusMessage error={error} message={message} />
       <MembersTable
@@ -158,6 +112,7 @@ function MembersAdmin({ access }: { access: AdminAccess }) {
 type Report = (work: () => Promise<unknown>, done: string) => Promise<void>;
 
 function useList<T>(load: () => Promise<T[]>, version: number) {
+  const t = useTranslations("sane.admin.members");
   const [rows, setRows] = useState<T[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -170,12 +125,12 @@ function useList<T>(load: () => Promise<T[]>, version: number) {
         }
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof ApiError ? err.detail : "Couldn't load this list.");
+        if (!cancelled) setError(err instanceof ApiError ? err.detail : t("loadFailed"));
       });
     return () => {
       cancelled = true;
     };
-  }, [load, version]);
+  }, [load, version, t]);
   return { rows, error };
 }
 
@@ -194,6 +149,8 @@ function MembersTable({
   version: number;
   report: Report;
 }) {
+  const t = useTranslations("sane.admin");
+  const formatDateTime = useAdminDateTime();
   const me = useAuthStore((s) => s.user);
   const load = useCallback(() => listMembers(groupId), [groupId]);
   const { rows, error } = useList(load, version);
@@ -204,9 +161,9 @@ function MembersTable({
   const columns = useMemo(
     () =>
       memberHelper.columns([
-        memberHelper.accessor("email", { header: TEXT.email, sortFn: "text" }),
+        memberHelper.accessor("email", { header: t("common.email"), sortFn: "text" }),
         memberHelper.accessor("role", {
-          header: TEXT.role,
+          header: t("common.role"),
           sortFn: "text",
           cell: ({ row }) => {
             const m = row.original;
@@ -215,11 +172,14 @@ function MembersTable({
               <>
                 <span className="hidden print:inline">{m.role}</span>
                 <select
-                  aria-label={TEXT.roleFor(m.email)}
+                  aria-label={t("members.roleFor", { email: m.email })}
                   value={m.role}
                   onChange={(e) => {
                     const role = e.target.value;
-                    void report(() => changeMemberRole(groupId, m.user_id, role), TEXT.roleChanged(m.email, role));
+                    void report(
+                      () => changeMemberRole(groupId, m.user_id, role),
+                      t("members.roleChanged", { email: m.email, role }),
+                    );
                   }}
                   className={`${selectClass} print:hidden`}
                 >
@@ -234,7 +194,7 @@ function MembersTable({
           },
         }),
         memberHelper.accessor("joined_at", {
-          header: TEXT.joined,
+          header: t("members.joined"),
           sortFn: "datetime",
           cell: (info) => formatDateTime(info.getValue()),
         }),
@@ -242,7 +202,7 @@ function MembersTable({
           ? [
               memberHelper.display({
                 id: "actions",
-                header: TEXT.actions,
+                header: t("common.actions"),
                 cell: ({ row }) =>
                   row.original.user_id === me?.id ? null : (
                     <Button
@@ -250,16 +210,16 @@ function MembersTable({
                       size="xs"
                       className="print:hidden"
                       onClick={() => setRemoving(row.original)}
-                      aria-label={`${TEXT.remove} ${row.original.email}`}
+                      aria-label={t("members.removeMember", { email: row.original.email })}
                     >
-                      {TEXT.remove}
+                      {t("members.remove")}
                     </Button>
                   ),
               }),
             ]
           : []),
       ]),
-    [canManage, groupId, me?.id, report, roles],
+    [canManage, formatDateTime, groupId, me?.id, report, roles, t],
   );
 
   const table = useTable({
@@ -276,7 +236,7 @@ function MembersTable({
   });
 
   return (
-    <AdminSection title={TEXT.members}>
+    <AdminSection title={t("members.members")}>
       {error ? (
         <p role="alert" className="mb-2 text-xs text-destructive">
           {error}
@@ -284,8 +244,8 @@ function MembersTable({
       ) : null}
       <DataTable
         table={table}
-        caption={TEXT.membersCaption(groupName)}
-        empty={TEXT.noMembers}
+        caption={t("members.membersCaption", { group: groupName })}
+        empty={t("members.noMembers")}
         loading={rows === null && !error}
       />
       <ConfirmDialog
@@ -293,13 +253,15 @@ function MembersTable({
         onOpenChange={(open) => {
           if (!open) setRemoving(null);
         }}
-        title={TEXT.confirmRemove}
-        description={removing ? TEXT.confirmRemoveBody(removing.email, groupName) : ""}
-        confirmLabel={TEXT.remove}
+        title={t("members.confirmRemove")}
+        description={
+          removing ? t("members.confirmRemoveBody", { email: removing.email, group: groupName }) : ""
+        }
+        confirmLabel={t("members.remove")}
         onConfirm={async () => {
           if (!removing) return;
           await removeMember(groupId, removing.user_id);
-          await report(async () => {}, TEXT.removed(removing.email));
+          await report(async () => {}, t("members.removed", { email: removing.email }));
         }}
       />
     </AdminSection>
@@ -321,6 +283,8 @@ function JoinRequestsTable({
   version: number;
   report: Report;
 }) {
+  const t = useTranslations("sane.admin");
+  const formatDateTime = useAdminDateTime();
   const load = useCallback(() => listJoinRequests(groupId), [groupId]);
   const { rows, error } = useList(load, version);
   const [sorting, setSorting] = useState<SortingState>([{ id: "requested_at", desc: false }]);
@@ -330,18 +294,18 @@ function JoinRequestsTable({
   const columns = useMemo(
     () =>
       requestHelper.columns([
-        requestHelper.accessor("email", { header: TEXT.email, sortFn: "text" }),
+        requestHelper.accessor("email", { header: t("common.email"), sortFn: "text" }),
         requestHelper.accessor("requested_at", {
-          header: TEXT.requested,
+          header: t("members.requested"),
           sortFn: "datetime",
           cell: (info) => formatDateTime(info.getValue()),
         }),
         requestHelper.display({
           id: "role",
-          header: TEXT.role,
+          header: t("common.role"),
           cell: ({ row }) => (
             <select
-              aria-label={TEXT.roleFor(row.original.email)}
+              aria-label={t("members.roleFor", { email: row.original.email })}
               value={chosen[row.original.user_id] ?? "member"}
               onChange={(e) =>
                 setChosen((c) => ({ ...c, [row.original.user_id]: e.target.value }))
@@ -358,7 +322,7 @@ function JoinRequestsTable({
         }),
         requestHelper.display({
           id: "actions",
-          header: TEXT.actions,
+          header: t("common.actions"),
           cell: ({ row }) => {
             const r = row.original;
             const role = chosen[r.user_id] ?? "member";
@@ -366,25 +330,35 @@ function JoinRequestsTable({
               <div className="flex gap-1">
                 <Button
                   size="xs"
-                  onClick={() => void report(() => approveJoinRequest(groupId, r.user_id, role), TEXT.approved(r.email))}
-                  aria-label={`${TEXT.approve} ${r.email}`}
+                  onClick={() =>
+                    void report(
+                      () => approveJoinRequest(groupId, r.user_id, role),
+                      t("members.approved", { email: r.email }),
+                    )
+                  }
+                  aria-label={t("members.approveRequest", { email: r.email })}
                 >
-                  {TEXT.approve}
+                  {t("members.approve")}
                 </Button>
                 <Button
                   variant="outline"
                   size="xs"
-                  onClick={() => void report(() => declineJoinRequest(groupId, r.user_id), TEXT.declined(r.email))}
-                  aria-label={`${TEXT.decline} ${r.email}`}
+                  onClick={() =>
+                    void report(
+                      () => declineJoinRequest(groupId, r.user_id),
+                      t("members.declined", { email: r.email }),
+                    )
+                  }
+                  aria-label={t("members.declineRequest", { email: r.email })}
                 >
-                  {TEXT.decline}
+                  {t("members.decline")}
                 </Button>
               </div>
             );
           },
         }),
       ]),
-    [chosen, groupId, report, roles],
+    [chosen, formatDateTime, groupId, report, roles, t],
   );
 
   const table = useTable({
@@ -401,7 +375,7 @@ function JoinRequestsTable({
   });
 
   return (
-    <AdminSection title={TEXT.requests} className="print:hidden">
+    <AdminSection title={t("members.requests")} className="print:hidden">
       {error ? (
         <p role="alert" className="mb-2 text-xs text-destructive">
           {error}
@@ -409,8 +383,8 @@ function JoinRequestsTable({
       ) : null}
       <DataTable
         table={table}
-        caption={TEXT.requestsCaption}
-        empty={TEXT.noRequests}
+        caption={t("members.requests")}
+        empty={t("members.noRequests")}
         loading={rows === null && !error}
         hidePaging={(rows?.length ?? 0) <= 10}
       />
@@ -431,6 +405,8 @@ function InvitesTable({
   report: Report;
   refresh: () => void;
 }) {
+  const t = useTranslations("sane.admin");
+  const formatDateTime = useAdminDateTime();
   const load = useCallback(() => listInvites(groupId), [groupId]);
   const { rows, error } = useList(load, version);
   const [sorting, setSorting] = useState<SortingState>([{ id: "created_at", desc: true }]);
@@ -448,34 +424,34 @@ function InvitesTable({
   const columns = useMemo(
     () =>
       inviteHelper.columns([
-        inviteHelper.accessor("email", { header: TEXT.email, sortFn: "text" }),
-        inviteHelper.accessor("role", { header: TEXT.role, sortFn: "text" }),
+        inviteHelper.accessor("email", { header: t("common.email"), sortFn: "text" }),
+        inviteHelper.accessor("role", { header: t("common.role"), sortFn: "text" }),
         inviteHelper.accessor("created_at", {
-          header: TEXT.sent,
+          header: t("members.sent"),
           sortFn: "datetime",
           cell: (info) => formatDateTime(info.getValue()),
         }),
         inviteHelper.accessor("expires_at", {
-          header: TEXT.expires,
+          header: t("members.expires"),
           sortFn: "datetime",
           cell: (info) => formatDateTime(info.getValue()),
         }),
         inviteHelper.display({
           id: "actions",
-          header: TEXT.actions,
+          header: t("common.actions"),
           cell: ({ row }) => (
             <Button
               variant="outline"
               size="xs"
               onClick={() => setRevoking(row.original)}
-              aria-label={`${TEXT.revoke} ${row.original.email}`}
+              aria-label={t("members.revokeInvite", { email: row.original.email })}
             >
-              {TEXT.revoke}
+              {t("members.revoke")}
             </Button>
           ),
         }),
       ]),
-    [],
+    [formatDateTime, t],
   );
 
   const table = useTable({
@@ -501,18 +477,18 @@ function InvitesTable({
       setEmail("");
       refresh();
     } catch (err) {
-      setFormError(err instanceof ApiError ? err.detail : "Couldn't send the invite.");
+      setFormError(err instanceof ApiError ? err.detail : t("members.inviteFailed"));
     } finally {
       setSending(false);
     }
   };
 
   return (
-    <AdminSection title={TEXT.invites} className="print:hidden">
+    <AdminSection title={t("members.invites")} className="print:hidden">
       <form onSubmit={(e) => void send(e)} className="mb-3 flex flex-wrap items-end gap-3" noValidate>
         <div className="min-w-56 flex-1">
           <label htmlFor={emailId} className="mb-1 block text-xs font-medium">
-            {TEXT.inviteEmail}
+            {t("members.inviteEmail")}
           </label>
           <input
             id={emailId}
@@ -528,7 +504,7 @@ function InvitesTable({
         </div>
         <div>
           <label htmlFor={roleId} className="mb-1 block text-xs font-medium">
-            {TEXT.inviteRole}
+            {t("common.role")}
           </label>
           <select
             id={roleId}
@@ -544,7 +520,7 @@ function InvitesTable({
           </select>
         </div>
         <Button type="submit" disabled={sending || email.trim() === ""}>
-          {TEXT.sendInvite}
+          {t("members.sendInvite")}
         </Button>
       </form>
       {formError ? (
@@ -559,8 +535,8 @@ function InvitesTable({
       ) : null}
       <DataTable
         table={table}
-        caption={TEXT.invitesCaption}
-        empty={TEXT.noInvites}
+        caption={t("members.invitesCaption")}
+        empty={t("members.noInvites")}
         loading={rows === null && !error}
         hidePaging={(rows?.length ?? 0) <= 10}
       />
@@ -570,13 +546,13 @@ function InvitesTable({
         onOpenChange={(open) => {
           if (!open) setRevoking(null);
         }}
-        title={TEXT.confirmRevoke}
-        description={revoking ? TEXT.confirmRevokeBody(revoking.email) : ""}
-        confirmLabel={TEXT.revoke}
+        title={t("members.confirmRevoke")}
+        description={revoking ? t("members.confirmRevokeBody", { email: revoking.email }) : ""}
+        confirmLabel={t("members.revoke")}
         onConfirm={async () => {
           if (!revoking) return;
           await revokeInvite(groupId, revoking.id);
-          await report(async () => {}, TEXT.revoked(revoking.email));
+          await report(async () => {}, t("members.revoked", { email: revoking.email }));
         }}
       />
 
@@ -588,20 +564,24 @@ function InvitesTable({
       >
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>{TEXT.inviteSentTitle}</DialogTitle>
+            <DialogTitle>{t("members.inviteSentTitle")}</DialogTitle>
             <DialogDescription>
               {created
                 ? created.email_sent
-                  ? TEXT.inviteEmailed(created.email)
-                  : TEXT.inviteNotEmailed(created.email)
+                  ? t("members.inviteEmailed", { email: created.email })
+                  : t("members.inviteNotEmailed", { email: created.email })
                 : ""}
             </DialogDescription>
           </DialogHeader>
           {created ? (
-            <ShownOnce label={TEXT.inviteLink} value={created.accept_url} warning={TEXT.inviteWarning} />
+            <ShownOnce
+              label={t("members.inviteLink")}
+              value={created.accept_url}
+              warning={t("members.inviteWarning")}
+            />
           ) : null}
           <DialogFooter>
-            <Button onClick={() => setCreated(null)}>{TEXT.done}</Button>
+            <Button onClick={() => setCreated(null)}>{t("common.done")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

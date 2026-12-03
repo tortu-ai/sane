@@ -4,6 +4,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { PrinterIcon } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { Button } from "@tortu-ai/sane-ui/ui/button";
 
@@ -27,6 +28,7 @@ export interface AdminPageProps {
  * the backend refuses the calls anyway.
  */
 export function AdminPage({ page, title, description, printable = false, children }: AdminPageProps) {
+  const t = useTranslations("sane");
   const { access, error, loading } = useAdminAccess();
   const links = adminLinks(access);
   const allowed = canOpen(access, page);
@@ -41,13 +43,13 @@ export function AdminPage({ page, title, description, printable = false, childre
         {printable && allowed ? (
           <Button variant="outline" size="sm" onClick={() => window.print()} className="print:hidden">
             <PrinterIcon aria-hidden="true" />
-            Print
+            {t("admin.frame.print")}
           </Button>
         ) : null}
       </div>
 
       {links.length > 0 ? (
-        <nav aria-label="Admin pages" className="print:hidden">
+        <nav aria-label={t("admin.frame.nav")} className="print:hidden">
           <ul className="flex flex-wrap gap-1">
             {links.map((link) => (
               <li key={link.id}>
@@ -60,7 +62,7 @@ export function AdminPage({ page, title, description, printable = false, childre
                       : "text-muted-foreground hover:bg-surface-1 hover:text-foreground"
                   }`}
                 >
-                  {link.label}
+                  {t(`admin.pages.${link.id}.label`)}
                 </Link>
               </li>
             ))}
@@ -69,7 +71,7 @@ export function AdminPage({ page, title, description, printable = false, childre
                 href="/settings"
                 className="inline-block rounded-md px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-surface-1 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
-                Back to settings
+                {t("admin.frame.backToSettings")}
               </Link>
             </li>
           </ul>
@@ -77,7 +79,7 @@ export function AdminPage({ page, title, description, printable = false, childre
       ) : null}
 
       {loading && !access ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
       ) : error && !access ? (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -86,13 +88,13 @@ export function AdminPage({ page, title, description, printable = false, childre
         children(access)
       ) : (
         <section className="rounded-xl bg-card p-5 ring-1 ring-foreground/10">
-          <h2 className="text-base font-semibold">Not available</h2>
+          <h2 className="text-base font-semibold">{t("admin.frame.notAvailable")}</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             {page === "members" && access && !access.active_group
-              ? "Choose a group in the sidebar first."
-              : "You don't have access to this page."}{" "}
+              ? t("admin.frame.chooseGroup")
+              : t("admin.frame.noAccess")}{" "}
             <Link href="/settings" className="text-primary underline underline-offset-2">
-              Go to settings
+              {t("admin.goToSettings")}
             </Link>
           </p>
         </section>

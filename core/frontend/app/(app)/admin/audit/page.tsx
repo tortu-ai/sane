@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useState } from "react";
 import { createColumnHelper, useTable, type PaginationState } from "@tanstack/react-table";
 
@@ -9,8 +10,9 @@ import { Button } from "@tortu-ai/sane-ui/ui/button";
 import { AdminPage, AdminSection, StatusMessage } from "@/components/admin/Admin_Page";
 import { DataTable } from "@/components/admin/Data_Table";
 import { activeGroupLabel, can } from "@/lib/admin/access";
-import { dayAfter, dayStart, formatDateTime, formatDetails } from "@/lib/admin/format";
+import { dayAfter, dayStart, formatDetails } from "@/lib/admin/format";
 import { adminTableFeatures, firstPage, toLimitOffset, type AdminTableFeatures } from "@/lib/admin/table";
+import { useAdminDateTime } from "@/lib/admin/use-date-time";
 import {
   listAudit,
   listGroupAudit,
@@ -20,32 +22,6 @@ import {
   type Page,
 } from "@/lib/api/admin";
 import { ApiError } from "@/lib/api/client";
-
-// Plain English for now; these move to the translation catalog with #21.
-const TEXT = {
-  title: "Audit log",
-  description: "Who changed what, and when. Read-only; rows are never changed or deleted.",
-  filters: "Filters",
-  action: "Action",
-  actionHint: "Exact (user.delete), or a prefix ending in a dot (membership.).",
-  actor: "Actor",
-  actorHint: "An email address or an id.",
-  from: "From",
-  to: "To",
-  scope: "Rows from",
-  everywhere: "Every group, and install-wide",
-  apply: "Apply filters",
-  clear: "Clear",
-  caption: (scope: string) => `Audit log: ${scope}`,
-  empty: "No audit rows match.",
-  when: "When",
-  who: "Actor",
-  what: "Action",
-  target: "Target",
-  group: "Group",
-  details: "Details",
-  system: "Sane",
-};
 
 interface Filters {
   action: string;
@@ -60,20 +36,24 @@ const NO_SORT: [] = [];
 const helper = createColumnHelper<AdminTableFeatures, AuditEvent>();
 
 export default function AdminAuditPage() {
+  const t = useTranslations("sane.admin.audit");
   return (
-    <AdminPage page="audit" title={TEXT.title} description={TEXT.description} printable>
+    <AdminPage page="audit" title={t("title")} description={t("description")} printable>
       {(access) => <AuditLog key={access.active_group?.id ?? "none"} access={access} />}
     </AdminPage>
   );
 }
 
-function actorText(e: AuditEvent): string {
-  if (e.actor_kind === "system") return TEXT.system;
+/** Who did it: `system` (the label for Sane itself), the email, or kind and id. */
+function actorText(e: AuditEvent, system: string): string {
+  if (e.actor_kind === "system") return system;
   if (e.actor_email) return e.actor_email;
   return `${e.actor_kind}: ${e.actor_id ?? ""}`;
 }
 
 function AuditLog({ access }: { access: AdminAccess }) {
+  const t = useTranslations("sane.admin.audit");
+  const formatDateTime = useAdminDateTime();
   const groupOnly = !access.is_sane_admin;
   const group = access.active_group;
   const groupName = activeGroupLabel(access);
@@ -116,7 +96,7 @@ function AuditLog({ access }: { access: AdminAccess }) {
         setError(null);
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof ApiError ? err.detail : "Couldn't load the audit log.");
+        if (!cancelled) setError(err instanceof ApiError ? err.detail : t("loadFailed"));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -124,43 +104,47 @@ function AuditLog({ access }: { access: AdminAccess }) {
     return () => {
       cancelled = true;
     };
-  }, [filters, pagination, readsGroup, group]);
+  }, [filters, pagination, readsGroup, group, t]);
 
   const showGroupColumn = !readsGroup;
   const columns = useMemo(
     () =>
       helper.columns([
         helper.accessor("occurred_at", {
-          header: TEXT.when,
+          header: t("when"),
           enableSorting: false,
           cell: (info) => formatDateTime(info.getValue()),
         }),
-        helper.accessor("action", { header: TEXT.what, enableSorting: false }),
-        helper.display({ id: "actor", header: TEXT.who, cell: ({ row }) => actorText(row.original) }),
+        helper.accessor("action", { header: t("action"), enableSorting: false }),
+        helper.display({
+          id: "actor",
+          header: t("actor"),
+          cell: ({ row }) => actorText(row.original, t("system")),
+        }),
         helper.display({
           id: "target",
-          header: TEXT.target,
+          header: t("target"),
           cell: ({ row }) =>
             row.original.target_kind ? `${row.original.target_kind}: ${row.original.target_id ?? ""}` : "",
         }),
         ...(showGroupColumn
           ? [
               helper.accessor("tenant_id", {
-                header: TEXT.group,
+                header: t("group"),
                 enableSorting: false,
                 cell: (info) => info.getValue() ?? "",
               }),
             ]
           : []),
         helper.accessor("details", {
-          header: TEXT.details,
+          header: t("details"),
           enableSorting: false,
           cell: (info) => (
             <span className="block max-w-72 whitespace-normal break-words">{formatDetails(info.getValue())}</span>
           ),
         }),
       ]),
-    [showGroupColumn],
+    [formatDateTime, showGroupColumn, t],
   );
 
   const table = useTable({
@@ -191,15 +175,15 @@ function AuditLog({ access }: { access: AdminAccess }) {
 
   const inputClass =
     "w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-  const scopeLabel = readsGroup ? (groupName ?? "") : TEXT.everywhere;
+  const scopeLabel = readsGroup ? (groupName ?? "") : t("everywhere");
 
   return (
-    <AdminSection title={readsGroup && groupName ? `${TEXT.title}: ${groupName}` : TEXT.title}>
-      <form onSubmit={apply} aria-label={TEXT.filters} className="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 print:hidden">
+    <AdminSection title={readsGroup && groupName ? t("titleFor", { group: groupName }) : t("title")}>
+      <form onSubmit={apply} aria-label={t("filters")} className="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 print:hidden">
         {!groupOnly && group ? (
           <div className="sm:col-span-2 lg:col-span-4">
             <label htmlFor={ids.scope} className="mb-1 block text-xs font-medium">
-              {TEXT.scope}
+              {t("scope")}
             </label>
             <select
               id={ids.scope}
@@ -210,14 +194,14 @@ function AuditLog({ access }: { access: AdminAccess }) {
               }}
               className="rounded-md border border-input bg-background px-2 py-1.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
-              <option value="all">{TEXT.everywhere}</option>
+              <option value="all">{t("everywhere")}</option>
               <option value="group">{groupName}</option>
             </select>
           </div>
         ) : null}
         <div>
           <label htmlFor={ids.action} className="mb-1 block text-xs font-medium">
-            {TEXT.action}
+            {t("action")}
           </label>
           <input
             id={ids.action}
@@ -227,12 +211,12 @@ function AuditLog({ access }: { access: AdminAccess }) {
             className={inputClass}
           />
           <p id={ids.actionHint} className="mt-1 text-[11px] text-muted-foreground">
-            {TEXT.actionHint}
+            {t("actionHint")}
           </p>
         </div>
         <div>
           <label htmlFor={ids.actor} className="mb-1 block text-xs font-medium">
-            {TEXT.actor}
+            {t("actor")}
           </label>
           <input
             id={ids.actor}
@@ -242,12 +226,12 @@ function AuditLog({ access }: { access: AdminAccess }) {
             className={inputClass}
           />
           <p id={ids.actorHint} className="mt-1 text-[11px] text-muted-foreground">
-            {TEXT.actorHint}
+            {t("actorHint")}
           </p>
         </div>
         <div>
           <label htmlFor={ids.from} className="mb-1 block text-xs font-medium">
-            {TEXT.from}
+            {t("from")}
           </label>
           <input
             id={ids.from}
@@ -259,7 +243,7 @@ function AuditLog({ access }: { access: AdminAccess }) {
         </div>
         <div>
           <label htmlFor={ids.to} className="mb-1 block text-xs font-medium">
-            {TEXT.to}
+            {t("to")}
           </label>
           <input
             id={ids.to}
@@ -270,14 +254,19 @@ function AuditLog({ access }: { access: AdminAccess }) {
           />
         </div>
         <div className="flex gap-2 sm:col-span-2 lg:col-span-4">
-          <Button type="submit">{TEXT.apply}</Button>
+          <Button type="submit">{t("apply")}</Button>
           <Button type="button" variant="outline" onClick={clear}>
-            {TEXT.clear}
+            {t("clear")}
           </Button>
         </div>
       </form>
       <StatusMessage error={error} />
-      <DataTable table={table} caption={TEXT.caption(scopeLabel)} empty={TEXT.empty} loading={loading} />
+      <DataTable
+        table={table}
+        caption={t("caption", { scope: scopeLabel })}
+        empty={t("empty")}
+        loading={loading}
+      />
     </AdminSection>
   );
 }

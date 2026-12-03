@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useState } from "react";
 import { createColumnHelper, useTable, type PaginationState } from "@tanstack/react-table";
 
@@ -20,8 +21,9 @@ import { ConfirmDialog } from "@/components/admin/Confirm_Dialog";
 import { DataTable } from "@/components/admin/Data_Table";
 import { ShownOnce } from "@/components/admin/Shown_Once";
 import { activeGroupLabel, can } from "@/lib/admin/access";
-import { expiryFromDay, formatDateTime } from "@/lib/admin/format";
+import { expiryFromDay } from "@/lib/admin/format";
 import { adminTableFeatures, firstPage, toLimitOffset, type AdminTableFeatures } from "@/lib/admin/table";
+import { useAdminDateTime } from "@/lib/admin/use-date-time";
 import {
   issueServiceKey,
   listServiceKeys,
@@ -34,62 +36,21 @@ import {
 } from "@/lib/api/admin";
 import { ApiError } from "@/lib/api/client";
 
-// Plain English for now; these move to the translation catalog with #21.
-const TEXT = {
-  title: "Service keys",
-  description:
-    "API keys for apps, devices and Helm. A key is shown once, when it's issued; only its fingerprint is kept.",
-  appTitle: "App keys",
-  appDescription: "Work in any group. Sane admins only.",
-  groupTitle: (group: string) => `Keys for ${group}`,
-  groupDescription: "Work only in this group.",
-  caption: (title: string) => title,
-  empty: "No keys yet.",
-  name: "Name",
-  app: "App",
-  prefix: "Prefix",
-  permissions: "Permissions",
-  expires: "Expires",
-  never: "Never",
-  lastUsed: "Last used",
-  notUsed: "Not yet",
-  status: "Status",
-  statuses: { active: "Active", revoked: "Revoked", expired: "Expired" },
-  actions: "Actions",
-  issue: "Issue a key",
-  revoke: "Revoke",
-  confirmRevoke: "Revoke this key?",
-  confirmRevokeBody: (name: string, prefix: string) =>
-    `${name} (sane_${prefix}…) stops working at once. This can't be undone; issue a new key instead.`,
-  revoked: (name: string) => `Revoked ${name}.`,
-  issueTitle: "Issue a key",
-  issueBody: "Give it a name you'll recognise and only the permissions it needs.",
-  appId: "App id",
-  appIdHint: "Lower-case letters, digits, dots, dashes or underscores (helm, bugout).",
-  expiry: "Expires after (optional)",
-  submit: "Issue key",
-  cancel: "Cancel",
-  issuedTitle: "Copy your new key",
-  issuedBody: (name: string) => `${name} is ready.`,
-  keyLabel: "Service key",
-  warning: "You won't see this key again. Copy it now and keep it somewhere safe.",
-  done: "Done",
-  pickPermission: "Choose at least one permission.",
-};
-
 const helper = createColumnHelper<AdminTableFeatures, ServiceKey>();
 const EMPTY: ServiceKey[] = [];
 const NO_SORT: [] = [];
 
 export default function AdminKeysPage() {
+  const t = useTranslations("sane.admin.keys");
   return (
-    <AdminPage page="keys" title={TEXT.title} description={TEXT.description}>
+    <AdminPage page="keys" title={t("title")} description={t("description")}>
       {(access) => <KeysAdmin key={access.active_group?.id ?? "none"} access={access} />}
     </AdminPage>
   );
 }
 
 function KeysAdmin({ access }: { access: AdminAccess }) {
+  const t = useTranslations("sane.admin.keys");
   const group = access.active_group;
   const groupName = activeGroupLabel(access);
   const groupKeys = group !== null && can(access, "service_keys.manage");
@@ -98,16 +59,16 @@ function KeysAdmin({ access }: { access: AdminAccess }) {
       {access.is_sane_admin ? (
         <KeysSection
           scope={{ kind: "app" }}
-          title={TEXT.appTitle}
-          description={TEXT.appDescription}
+          title={t("appTitle")}
+          description={t("appDescription")}
           grantable={access.registered_permissions}
         />
       ) : null}
       {groupKeys && group ? (
         <KeysSection
           scope={{ kind: "group", groupId: group.id }}
-          title={TEXT.groupTitle(groupName ?? group.slug)}
-          description={TEXT.groupDescription}
+          title={t("groupTitle", { group: groupName ?? group.slug })}
+          description={t("groupDescription")}
           grantable={access.group_permissions}
         />
       ) : null}
@@ -126,6 +87,8 @@ function KeysSection({
   description: string;
   grantable: string[];
 }) {
+  const t = useTranslations("sane.admin");
+  const formatDateTime = useAdminDateTime();
   const [pagination, setPagination] = useState<PaginationState>(firstPage());
   const [data, setData] = useState<Page<ServiceKey> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -146,7 +109,7 @@ function KeysSection({
         setError(null);
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof ApiError ? err.detail : "Couldn't load keys.");
+        if (!cancelled) setError(err instanceof ApiError ? err.detail : t("keys.loadFailed"));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -156,43 +119,43 @@ function KeysSection({
     };
     // scope is a fresh object each render; its identity is kind + group id.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope.kind, scope.kind === "group" ? scope.groupId : null, pagination, version]);
+  }, [scope.kind, scope.kind === "group" ? scope.groupId : null, pagination, version, t]);
 
   const columns = useMemo(
     () =>
       helper.columns([
-        helper.accessor("name", { header: TEXT.name, enableSorting: false }),
+        helper.accessor("name", { header: t("keys.name"), enableSorting: false }),
         ...(scope.kind === "app"
-          ? [helper.accessor("owner_id", { header: TEXT.app, enableSorting: false })]
+          ? [helper.accessor("owner_id", { header: t("keys.app"), enableSorting: false })]
           : []),
         helper.accessor("prefix", {
-          header: TEXT.prefix,
+          header: t("keys.prefix"),
           enableSorting: false,
           cell: (info) => <code className="font-mono">sane_{info.getValue()}…</code>,
         }),
         helper.accessor("permissions", {
-          header: TEXT.permissions,
+          header: t("keys.permissions"),
           enableSorting: false,
           cell: (info) => (
             <span className="block max-w-64 whitespace-normal">{info.getValue().join(", ")}</span>
           ),
         }),
         helper.accessor("expires_at", {
-          header: TEXT.expires,
+          header: t("keys.expires"),
           enableSorting: false,
-          cell: (info) => (info.getValue() ? formatDateTime(info.getValue()) : TEXT.never),
+          cell: (info) => (info.getValue() ? formatDateTime(info.getValue()) : t("keys.never")),
         }),
         helper.accessor("last_used_at", {
-          header: TEXT.lastUsed,
+          header: t("keys.lastUsed"),
           enableSorting: false,
-          cell: (info) => (info.getValue() ? formatDateTime(info.getValue()) : TEXT.notUsed),
+          cell: (info) => (info.getValue() ? formatDateTime(info.getValue()) : t("keys.notUsed")),
         }),
         helper.accessor("status", {
-          header: TEXT.status,
+          header: t("keys.status"),
           enableSorting: false,
           cell: ({ row }) => {
             const key = row.original;
-            const label = TEXT.statuses[key.status];
+            const label = t(`keys.statuses.${key.status}`);
             return (
               <span className="flex flex-wrap items-center gap-1">
                 <Badge variant={key.status === "active" ? "secondary" : "outline"}>{label}</Badge>
@@ -205,21 +168,21 @@ function KeysSection({
         }),
         helper.display({
           id: "actions",
-          header: TEXT.actions,
+          header: t("common.actions"),
           cell: ({ row }) =>
             row.original.status === "revoked" ? null : (
               <Button
                 variant="outline"
                 size="xs"
                 onClick={() => setRevoking(row.original)}
-                aria-label={`${TEXT.revoke} ${row.original.name}`}
+                aria-label={t("keys.revokeKey", { name: row.original.name })}
               >
-                {TEXT.revoke}
+                {t("keys.revoke")}
               </Button>
             ),
         }),
       ]),
-    [scope.kind],
+    [formatDateTime, scope.kind, t],
   );
 
   const table = useTable({
@@ -242,25 +205,27 @@ function KeysSection({
       description={description}
       actions={
         <Button size="sm" onClick={() => setIssuing(true)}>
-          {TEXT.issue}
+          {t("keys.issue")}
         </Button>
       }
     >
       <StatusMessage error={error} message={message} />
-      <DataTable table={table} caption={TEXT.caption(title)} empty={TEXT.empty} loading={loading} />
+      <DataTable table={table} caption={title} empty={t("keys.empty")} loading={loading} />
 
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(open) => {
           if (!open) setRevoking(null);
         }}
-        title={TEXT.confirmRevoke}
-        description={revoking ? TEXT.confirmRevokeBody(revoking.name, revoking.prefix) : ""}
-        confirmLabel={TEXT.revoke}
+        title={t("keys.confirmRevoke")}
+        description={
+          revoking ? t("keys.confirmRevokeBody", { name: revoking.name, prefix: revoking.prefix }) : ""
+        }
+        confirmLabel={t("keys.revoke")}
         onConfirm={async () => {
           if (!revoking) return;
           await revokeServiceKey(scope, revoking.id);
-          setMessage(TEXT.revoked(revoking.name));
+          setMessage(t("keys.revoked", { name: revoking.name }));
           setVersion((v) => v + 1);
         }}
       />
@@ -285,12 +250,14 @@ function KeysSection({
       >
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>{TEXT.issuedTitle}</DialogTitle>
-            <DialogDescription>{issued ? TEXT.issuedBody(issued.name) : ""}</DialogDescription>
+            <DialogTitle>{t("keys.issuedTitle")}</DialogTitle>
+            <DialogDescription>{issued ? t("keys.issuedBody", { name: issued.name }) : ""}</DialogDescription>
           </DialogHeader>
-          {issued ? <ShownOnce label={TEXT.keyLabel} value={issued.key} warning={TEXT.warning} /> : null}
+          {issued ? (
+            <ShownOnce label={t("keys.keyLabel")} value={issued.key} warning={t("keys.warning")} />
+          ) : null}
           <DialogFooter>
-            <Button onClick={() => setIssued(null)}>{TEXT.done}</Button>
+            <Button onClick={() => setIssued(null)}>{t("common.done")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -311,6 +278,7 @@ function IssueKeyDialog({
   onClose: () => void;
   onIssued: (key: IssuedServiceKey) => void;
 }) {
+  const t = useTranslations("sane.admin");
   const [name, setName] = useState("");
   const [appId, setAppId] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
@@ -334,7 +302,7 @@ function IssueKeyDialog({
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (picked.length === 0) {
-      setError(TEXT.pickPermission);
+      setError(t("keys.pickPermission"));
       return;
     }
     setBusy(true);
@@ -349,7 +317,7 @@ function IssueKeyDialog({
       reset();
       onIssued(key);
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Couldn't issue the key.");
+      setError(err instanceof ApiError ? err.detail : t("keys.issueFailed"));
     } finally {
       setBusy(false);
     }
@@ -370,13 +338,13 @@ function IssueKeyDialog({
     >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{TEXT.issueTitle}</DialogTitle>
-          <DialogDescription>{TEXT.issueBody}</DialogDescription>
+          <DialogTitle>{t("keys.issueTitle")}</DialogTitle>
+          <DialogDescription>{t("keys.issueBody")}</DialogDescription>
         </DialogHeader>
         <form onSubmit={(e) => void submit(e)} className="space-y-3" noValidate>
           <div>
             <label htmlFor={nameId} className="mb-1 block text-xs font-medium">
-              {TEXT.name}
+              {t("keys.name")}
             </label>
             <input
               id={nameId}
@@ -390,7 +358,7 @@ function IssueKeyDialog({
           {scope.kind === "app" ? (
             <div>
               <label htmlFor={appId_} className="mb-1 block text-xs font-medium">
-                {TEXT.appId}
+                {t("keys.appId")}
               </label>
               <input
                 id={appId_}
@@ -402,12 +370,12 @@ function IssueKeyDialog({
                 className={inputClass}
               />
               <p id={appHintId} className="mt-1 text-[11px] text-muted-foreground">
-                {TEXT.appIdHint}
+                {t("keys.appIdHint")}
               </p>
             </div>
           ) : null}
           <fieldset>
-            <legend className="mb-1 text-xs font-medium">{TEXT.permissions}</legend>
+            <legend className="mb-1 text-xs font-medium">{t("keys.permissions")}</legend>
             <div className="grid max-h-48 gap-1 overflow-y-auto sm:grid-cols-2">
               {grantable.map((permission) => (
                 <label key={permission} className="flex items-center gap-2 text-xs">
@@ -430,7 +398,7 @@ function IssueKeyDialog({
           </fieldset>
           <div>
             <label htmlFor={expiryId} className="mb-1 block text-xs font-medium">
-              {TEXT.expiry}
+              {t("keys.expiry")}
             </label>
             <input
               id={expiryId}
@@ -454,10 +422,10 @@ function IssueKeyDialog({
                 onClose();
               }}
             >
-              {TEXT.cancel}
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={busy || name.trim() === ""}>
-              {TEXT.submit}
+              {t("keys.submit")}
             </Button>
           </DialogFooter>
         </form>
