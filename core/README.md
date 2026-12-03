@@ -155,6 +155,7 @@ To put a Sane stack behind a real URL on a DigitalOcean Droplet (or any Ubuntu h
 | [`docs/BUILDING_ON_SANE.md`](./docs/BUILDING_ON_SANE.md) | Build a new app on the substrate with `sane init` |
 | [`docs/REFACTORING_ONTO_SANE.md`](./docs/REFACTORING_ONTO_SANE.md) | Move an existing codebase onto the base |
 | [`DEPLOY.md`](./DEPLOY.md) | Droplet deployment runbook (DO / Ubuntu + Docker) |
+| [`docs/BACKUPS.md`](./docs/BACKUPS.md) | Daily restic backups of the database and uploads, the restore test, recovery |
 
 Reference docs in this repo:
 
@@ -164,6 +165,7 @@ Reference docs in this repo:
 | [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) | Condensed architecture overview (tiers, modules, plugin host) |
 | [`docs/APP_CONTRACT.md`](./docs/APP_CONTRACT.md) | Sane App Contract (manifest + API spec) for connecting apps |
 | [`docs/SECURITY.md`](./docs/SECURITY.md) | Security baseline + threat model |
+| [`docs/ACCESSIBILITY.md`](./docs/ACCESSIBILITY.md) | WCAG 2.1 AA gate: what axe checks and how to run it |
 | [`docs/PLUGIN_DEV.md`](./docs/PLUGIN_DEV.md) | How to build a plugin |
 | [`docs/JOBS.md`](./docs/JOBS.md) | Background jobs and periodic tasks (procrastinate) and the worker |
 | [`docs/DEMO.md`](./docs/DEMO.md) | Demo mode: a demo site on the app's own code, with fake data that resets itself |

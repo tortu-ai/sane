@@ -1,11 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useTranslations } from "next-intl";
+import { AdminLinkList } from "@/components/admin/Admin_Links";
+import { adminLinks, type AdminLink } from "@/lib/admin/access";
+import { useAdminAccess } from "@/lib/admin/use-admin-access";
 import { MODULES, DOMAINS } from "@/lib/modules/Registry";
 import { useAuthStore } from "@/lib/stores/auth";
 import { ApiError } from "@/lib/api/client";
-import { Switch } from "@/components/ui/switch";
+import { Switch } from "@tortu-ai/sane-ui/ui/switch";
 import { useDateTime } from "@/lib/i18n/format";
 import {
   createAutomationToken,
@@ -23,6 +26,10 @@ export default function SettingsPage() {
   const [section, setSection] = useState("modules");
   const user = useAuthStore((s) => s.user);
   const isAdmin = user?.is_sane_admin ?? false;
+  // The admin pages this person may open (super admin, or group admin of the
+  // active group); the section is hidden when there are none.
+  const { access } = useAdminAccess();
+  const admin = adminLinks(access);
 
   const sections = [
     { id: "modules", label: t("sections.modules") },
@@ -31,19 +38,23 @@ export default function SettingsPage() {
     { id: "appearance", label: t("sections.appearance") },
     { id: "security", label: t("sections.security") },
     { id: "system", label: t("sections.system") },
+    ...(admin.length > 0 ? [{ id: "administration", label: t("sections.administration") }] : []),
     ...(isAdmin ? [{ id: "dev-tools", label: t("sections.devTools") }] : []),
   ];
 
   return (
     <div className="mx-auto grid max-w-4xl grid-cols-[180px_1fr] gap-5">
+      {/* The shell's toolbar shows "Settings" visually; this names the page
+          for screen readers and anchors the h2 panel headings below. */}
+      <h1 className="sr-only">{t("title")}</h1>
       {/* Section nav */}
       <nav className="flex flex-col gap-0.5" aria-label={t("nav")}>
         {sections.map((s) => (
           <button
             key={s.id}
             type="button"
-            aria-current={section === s.id ? "page" : undefined}
             onClick={() => setSection(s.id)}
+            aria-current={section === s.id ? "true" : undefined}
             className={`rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
               section === s.id
                 ? "bg-surface-1 font-medium text-primary"
@@ -63,6 +74,9 @@ export default function SettingsPage() {
         {section === "appearance" && <AppearancePanel />}
         {section === "security" && <SecurityPanel />}
         {section === "system" && <SystemPanel />}
+        {section === "administration" && admin.length > 0 && (
+          <AdministrationPanel links={admin} />
+        )}
         {section === "dev-tools" && isAdmin && <DeveloperToolsPanel />}
       </div>
     </div>
@@ -73,7 +87,7 @@ function ModulesPanel() {
   const t = useTranslations("sane.settings");
   return (
     <div>
-      <h3 className="text-[15px] font-semibold">{t("sections.modules")}</h3>
+      <h2 className="text-[15px] font-semibold">{t("sections.modules")}</h2>
       <p className="mb-4 text-xs text-muted-foreground">{t("modules.subtitle")}</p>
       {MODULES.map((m) => (
         <div
@@ -96,7 +110,7 @@ function ConnectionsPanel() {
   const t = useTranslations("sane.settings");
   return (
     <div>
-      <h3 className="text-[15px] font-semibold">{t("sections.connections")}</h3>
+      <h2 className="text-[15px] font-semibold">{t("sections.connections")}</h2>
       <p className="mb-4 text-xs text-muted-foreground">{t("connections.subtitle")}</p>
       <p className="text-xs text-muted-foreground italic">{t("connections.soon")}</p>
     </div>
@@ -107,7 +121,7 @@ function DomainsPanel() {
   const t = useTranslations("sane.settings");
   return (
     <div>
-      <h3 className="text-[15px] font-semibold">{t("sections.domains")}</h3>
+      <h2 className="text-[15px] font-semibold">{t("sections.domains")}</h2>
       <p className="mb-4 text-xs text-muted-foreground">{t("domains.subtitle")}</p>
       {DOMAINS.map((d) => (
         <div
@@ -134,7 +148,7 @@ function AppearancePanel() {
   const t = useTranslations("sane.settings");
   return (
     <div>
-      <h3 className="text-[15px] font-semibold">{t("sections.appearance")}</h3>
+      <h2 className="text-[15px] font-semibold">{t("sections.appearance")}</h2>
       <p className="mb-4 text-xs text-muted-foreground">{t("appearance.subtitle")}</p>
       <p className="text-xs text-muted-foreground italic">{t("appearance.soon")}</p>
     </div>
@@ -145,7 +159,7 @@ function SecurityPanel() {
   const t = useTranslations("sane.settings");
   return (
     <div>
-      <h3 className="text-[15px] font-semibold">{t("sections.security")}</h3>
+      <h2 className="text-[15px] font-semibold">{t("sections.security")}</h2>
       <p className="mb-4 text-xs text-muted-foreground">{t("security.subtitle")}</p>
       <p className="text-xs text-muted-foreground italic">{t("security.soon")}</p>
     </div>
@@ -156,13 +170,25 @@ function SystemPanel() {
   const t = useTranslations("sane.settings");
   return (
     <div>
-      <h3 className="text-[15px] font-semibold">{t("sections.system")}</h3>
+      <h2 className="text-[15px] font-semibold">{t("sections.system")}</h2>
       <p className="mb-4 text-xs text-muted-foreground">{t("system.subtitle")}</p>
       <div className="space-y-1.5">
         <InfoRow label={t("system.version")} value="0.1.0-alpha" />
         <InfoRow label={t("system.stack")} value="FastAPI + Next.js 15 + SQLite" />
         <InfoRow label={t("system.database")} value="SQLite (dev)" />
       </div>
+    </div>
+  );
+}
+
+/** Links to the admin pages (users, members, audit log, service keys). */
+function AdministrationPanel({ links }: { links: AdminLink[] }) {
+  const t = useTranslations("sane.settings");
+  return (
+    <div>
+      <h2 className="text-[15px] font-semibold">{t("sections.administration")}</h2>
+      <p className="mb-4 text-xs text-muted-foreground">{t("administration.subtitle")}</p>
+      <AdminLinkList links={links} />
     </div>
   );
 }
@@ -193,6 +219,7 @@ function DeveloperToolsPanel() {
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [tokenLoading, setTokenLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const toggleLabelId = useId();
 
   const refresh = useCallback(async () => {
     try {
@@ -280,7 +307,7 @@ function DeveloperToolsPanel() {
   if (loadError) {
     return (
       <div>
-        <h3 className="text-[15px] font-semibold">{t("settings.sections.devTools")}</h3>
+        <h2 className="text-[15px] font-semibold">{t("settings.sections.devTools")}</h2>
         <p className="mt-3 text-xs text-destructive" role="alert">
           {loadError}
         </p>
@@ -291,7 +318,7 @@ function DeveloperToolsPanel() {
   if (!config) {
     return (
       <div>
-        <h3 className="text-[15px] font-semibold">{t("settings.sections.devTools")}</h3>
+        <h2 className="text-[15px] font-semibold">{t("settings.sections.devTools")}</h2>
         <p className="mt-3 text-xs text-muted-foreground">{t("common.loading")}</p>
       </div>
     );
@@ -307,13 +334,13 @@ function DeveloperToolsPanel() {
 
   return (
     <div>
-      <h3 className="text-[15px] font-semibold">{t("settings.sections.devTools")}</h3>
+      <h2 className="text-[15px] font-semibold">{t("settings.sections.devTools")}</h2>
       <p className="mb-4 text-xs text-muted-foreground">{t("settings.devTools.intro")}</p>
 
       {/* Toggle */}
       <div className="mb-5 flex items-center justify-between rounded-md bg-surface-2 px-3 py-2.5">
         <div>
-          <div id="dev-tools-enable" className="text-xs font-medium">
+          <div id={toggleLabelId} className="text-xs font-medium">
             {t("settings.devTools.enable")}
           </div>
           {config.developer_tools_enabled && enabledAt && (
@@ -328,7 +355,7 @@ function DeveloperToolsPanel() {
           )}
         </div>
         <Switch
-          aria-labelledby="dev-tools-enable"
+          aria-labelledby={toggleLabelId}
           checked={config.developer_tools_enabled}
           disabled={toggling}
           onCheckedChange={(checked) => void onToggle(checked)}

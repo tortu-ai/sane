@@ -48,6 +48,7 @@ from starlette.responses import Response
 
 from sane_core.auth.deps import SESSION_COOKIE_NAME
 from sane_core.auth.service import get_session_by_token, get_user_by_email
+from sane_core.auth.two_step import two_step_satisfied
 from sane_core.database import get_sessionmaker
 from sane_core.tenancy.errors import error_response
 from sane_core.tenancy.models import (
@@ -367,7 +368,12 @@ class TenancyMiddleware(BaseHTTPMiddleware):
             # and — unlike a header borrow — permitted to cross tenants, with the
             # effective tenant following the switch. The real user id is retained
             # (CF parity) so audit + banner keep pointing at the real operator.
-            if principal.is_sane_admin:
+            # The overlay is admin power, so it needs two-step sign-in (while
+            # TWO_STEP_REQUIRED_FOR_ADMINS is on); without it the admin works
+            # as themselves until they turn it on.
+            if principal.is_sane_admin and await two_step_satisfied(
+                session, user_id=principal.user_id
+            ):
                 acting = await self._resolve_acting_persona(session, principal.user_id)
                 if acting is not None and acting.persona_id != persona.persona_id:
                     request.state.tenant_id = acting.tenant_id

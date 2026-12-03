@@ -115,6 +115,22 @@ class Settings(BaseSettings):
     )
     session_expire_hours: int = Field(default=24, ge=1, le=24 * 30)
 
+    # --- Two-step sign-in (sane_core.auth.two_step) -------------------------
+    two_step_required_for_admins: bool = Field(
+        default=True,
+        description=(
+            "Sane super admins and group admins must turn on two-step sign-in before "
+            "admin-only routes work for them. May be false only with ENV=test or "
+            "ENV=development; production refuses to start with it off."
+        ),
+    )
+    two_step_pending_minutes: int = Field(
+        default=10,
+        ge=1,
+        le=60,
+        description="How long a sign-in waits for its second step before it must start over.",
+    )
+
     # --- SSO (Phase 2) ----------------------------------------------------
     sso_private_key_path: Path = Path("./keys/sane_sso.pem")
     sso_token_expire_minutes: int = Field(default=15, ge=1, le=60)
@@ -240,6 +256,9 @@ class Settings(BaseSettings):
     # Shared by connecting an outside account's start and callback routes.
     rate_limit_oauth_connect: str = Field(default="20/minute;200/hour")
     rate_limit_groups_invite: str = Field(default="10/minute;100/hour")
+    # Two-step code attempts (second step, disable, recovery codes), counted
+    # per client IP and, separately, per user.
+    rate_limit_two_step: str = Field(default="5/minute;30/hour")
     # A user's own "export my data" and "delete my data" (/auth/me/export, /auth/me/delete).
     rate_limit_account_export: str = Field(default="5/minute;30/hour")
     rate_limit_account_delete: str = Field(default="5/minute;20/hour")
@@ -632,6 +651,7 @@ class Settings(BaseSettings):
         "rate_limit_oauth",
         "rate_limit_oauth_connect",
         "rate_limit_groups_invite",
+        "rate_limit_two_step",
         "rate_limit_account_export",
         "rate_limit_account_delete",
     )
@@ -643,6 +663,18 @@ class Settings(BaseSettings):
         except ValueError as exc:
             msg = f"{v!r} is not a rate limit (expected e.g. '10/minute' or '5/minute;50/hour')"
             raise ValueError(msg) from exc
+        return v
+
+    @field_validator("two_step_required_for_admins")
+    @classmethod
+    def _two_step_on_in_production(cls, v: bool, info) -> bool:
+        """Production can't run admins without two-step: refuse to start."""
+        if not v and info.data.get("env", "development") == "production":
+            msg = (
+                "TWO_STEP_REQUIRED_FOR_ADMINS=false is allowed only with ENV=test or "
+                "ENV=development; admins must use two-step sign-in in production."
+            )
+            raise ValueError(msg)
         return v
 
     @field_validator("signup_allowed_emails")

@@ -3,7 +3,7 @@
 
 import { useTranslations } from "next-intl";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tortu-ai/sane-ui/ui/button";
 
 export interface DemoSignInViewProps {
   /** True only on a demo site (`/auth/providers` carried `demo`). */

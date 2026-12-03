@@ -89,3 +89,44 @@ describe("auth store — sign out (H4)", () => {
     expect(useAuthStore.getState().hydrated).toBe(true);
   });
 });
+
+describe("auth store — two-step sign-in", () => {
+  it("keeps nobody signed in while the second step is pending", async () => {
+    vi.mocked(authApi.login).mockResolvedValue({ two_step_required: true });
+    const result = await useAuthStore.getState().login({ email: "a@b.c", password: "x" });
+    expect(result).toEqual({ two_step_required: true });
+    expect(useAuthStore.getState().user).toBeNull();
+    expect(useAuthStore.getState().loading).toBe(false);
+  });
+
+  it("stores the user when no second step is needed", async () => {
+    vi.mocked(authApi.login).mockResolvedValue(USER);
+    await useAuthStore.getState().login({ email: "a@b.c", password: "x" });
+    expect(useAuthStore.getState().user).toEqual(USER);
+  });
+
+  it("sends an admin without two-step to the account section", async () => {
+    const assign = vi.fn();
+    const location = { pathname: "/settings", hash: "", assign };
+    vi.stubGlobal("window", { location });
+    const { api } = await import("@/lib/api/client");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: "two_step_setup_required" }), {
+            status: 403,
+          }),
+      ),
+    );
+    await expect(api("/api/v1/dev/config")).rejects.toBeInstanceOf(ApiError);
+    expect(assign).toHaveBeenCalledWith("/account?two_step=required#two-step");
+
+    // Already on the account page: just jump to the section.
+    location.pathname = "/account";
+    await expect(api("/api/v1/dev/config")).rejects.toBeInstanceOf(ApiError);
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(location.hash).toBe("two-step");
+    vi.unstubAllGlobals();
+  });
+});

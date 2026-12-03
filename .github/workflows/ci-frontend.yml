@@ -19,9 +19,15 @@ on:
   workflow_call:
     inputs:
       working-directory:
-        description: Folder with package.json and pnpm-lock.yaml (relative to the repo root).
+        description: Folder with package.json (relative to the repo root).
         type: string
         default: frontend
+      lockfile:
+        description: >-
+          The pnpm-lock.yaml to key the cache on. Empty means the one in
+          working-directory; a pnpm workspace keeps it at the workspace root.
+        type: string
+        default: ""
       node-version:
         type: string
         default: "20"
@@ -70,7 +76,7 @@ jobs:
         with:
           node-version: ${{ inputs.node-version }}
           cache: pnpm
-          cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
+          cache-dependency-path: ${{ inputs.lockfile || format('{0}/pnpm-lock.yaml', inputs.working-directory) }}
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
