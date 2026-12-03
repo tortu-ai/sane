@@ -237,11 +237,12 @@ def test_design_agent_registered_through_loader() -> None:
     assert status.state is PluginState.LOADED
 
 
-def test_design_agent_is_the_only_builtin() -> None:
-    """0.5.0: the blog built-ins left the tree (spec 003 US1) — the only
-    plugin shipped by the sane-core distribution is design-agent."""
+def test_core_builtins_are_design_agent_and_oauth_connect() -> None:
+    """0.5.0: the blog built-ins left the tree (spec 003 US1). The plugins
+    shipped by the sane-core distribution are design-agent and the default-on
+    sign-in plugin, oauth-connect."""
     core_ids = sorted(s.plugin_id for s in loader.all_statuses() if s.distribution == "sane-core")
-    assert core_ids == ["design-agent"]
+    assert core_ids == ["design-agent", "oauth-connect"]
     assert registry.get("blog-targets") is None
     assert loader.get_status("blog-targets") is None
 
