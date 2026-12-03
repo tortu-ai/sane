@@ -18,7 +18,324 @@ New entries go in `core/changes/` as fragments (see
 
 <!-- towncrier release notes start -->
 
-## [Unreleased]
+## [1.1.0a1] — 2026-12-03
+
+### BREAKING
+
+- An app error raised with a plain English message and no `key=` now shows the generic text for its slug (for example "Not found.") to users whose language is Spanish or French; English users still see the message. Give such errors a key in the app's own string files to translate them. ([#21](https://github.com/tortu-ai/sane/pull/21))
+- **Sane runs only on Postgres, in development and tests too.** Sane refuses to
+  start when `DATABASE_URL` is a SQLite URL (or anything but
+  `postgresql+asyncpg://...`), in every `ENV`. The default `DATABASE_URL` is
+  now `postgresql+asyncpg://localhost:5432/sane`, and the `aiosqlite` driver is
+  no longer installed. Apps on Sane need a Postgres database wherever they run:
+  the dev `docker-compose.yml` now starts a `postgres:16` container (set
+  `POSTGRES_PASSWORD` in `.env`), and an app's test suite needs a Postgres
+  server too. SQLite dev data (the old `sane_dev_db` volume) is not carried over. ([#23](https://github.com/tortu-ai/sane/pull/23))
+- **Sane's tables move into a `sane` Postgres schema, and each app's tables
+  belong in a schema of their own.** The migration `68c07f783a8b` moves every
+  Sane table (rows, indexes and keys included) from `public` to `sane`, and
+  Sane's Alembic version table now lives at `sane.alembic_version`; an
+  install that kept it in `public` has it moved on the next `alembic upgrade
+  head`. Apps must: run Sane's track (`alembic upgrade head` in sane-core's
+  backend) before their own; put their tables in a schema named after the app
+  on a metadata from `sane_core.migrations.schema_metadata("<app>")`, with
+  no name prefix, and move existing prefixed tables there with a migration of
+  their own; make their `alembic/env.py` call
+  `sane_core.migrations.run_track(schema="<app>", target_metadata=...)`, so
+  their version table sits in their schema; point foreign keys at Sane's
+  column objects (`ForeignKey(User.id)`), not `"users.id"` strings; and
+  qualify any raw SQL against Sane's tables (`sane.users`). Index names from
+  the naming convention are now `ix_<table>_<column>`. Sane also refuses to
+  start when the installed sane-core doesn't match the app's
+  `[tool.sane].sane_core_version`. ([#31](https://github.com/tortu-ai/sane/pull/31))
+- **Admins need two-step sign-in.** A Sane super admin, or a group admin using
+  an admin permission, gets 403 `two_step_setup_required` from admin-only
+  routes until they turn two-step on (the screens send them to Account).
+  That covers the admin pages and translation overrides (`SaneAdmin`), and
+  `audit.view` and `service_keys.manage` are admin-only too. A demo site's
+  shared demo accounts are exempt and can't turn two-step on.
+  `TWO_STEP_REQUIRED_FOR_ADMINS=false` turns this off with `ENV=test` or
+  `development` only; production refuses to start with it. Apps can mark their
+  own permissions admin-only with `add_permission(..., admin=True)`. Login and
+  magic-link verify may now answer `{"two_step_required": true}` instead of the
+  user. ([#38](https://github.com/tortu-ai/sane/pull/38))
+
+### Security
+
+- **Production refuses http origins.** Besides wildcards, `ALLOWED_ORIGINS`
+  in production may only hold https origins (http is allowed for localhost). ([#7](https://github.com/tortu-ai/sane/pull/7))
+- **CSRF origin check.** A POST, PUT, PATCH or DELETE whose `Origin` (or
+  `Referer`) is not one of `ALLOWED_ORIGINS` or the backend's own origin is
+  refused with 403 `csrf_failed`. Requests with neither header pass. ([#7](https://github.com/tortu-ai/sane/pull/7))
+- **Link checker for user-typed links** (`sane_core.net.validate_link`, and
+  `SafeLink` as a request-model field type): http(s) only, a host, no user
+  name or password, no spaces, at most 2048 characters.
+  `check_outbound_url` runs the same checks first. ([#7](https://github.com/tortu-ai/sane/pull/7))
+- **Security headers via `secure`.** Besides the CSP, X-Content-Type-Options
+  and X-Frame-Options, every response now carries Referrer-Policy,
+  Cross-Origin-Opener-Policy, Permissions-Policy and
+  X-Permitted-Cross-Domain-Policies, plus HSTS in production. The middleware
+  is now pure ASGI and wraps every other middleware. ([#7](https://github.com/tortu-ai/sane/pull/7))
+- **Rate limits on sign-in** (`sane_core.security.ratelimit`, slowapi). One
+  limiter keyed by client IP limits login, register, and magic-link request
+  and verify (`RATE_LIMIT_LOGIN`, `RATE_LIMIT_REGISTER`,
+  `RATE_LIMIT_MAGIC_LINK_REQUEST`, `RATE_LIMIT_MAGIC_LINK_VERIFY`; turn all off
+  with `RATE_LIMIT_ENABLED=false`). Over a limit the API answers 429
+  `rate_limited` in the error envelope with `Retry-After`. Counters are in
+  memory per worker unless `RATE_LIMIT_STORAGE_URI` names a shared store
+  (`redis://...`). Any route can opt in with
+  `dependencies=[Depends(rate_limit("scope", "20/hour"))]`. The silent
+  magic-link per-email and per-IP windows are unchanged. ([#7](https://github.com/tortu-ai/sane/pull/7))
+- **`TRUSTED_PROXIES`** names the reverse proxies whose X-Forwarded-For is
+  believed when finding the client IP (rate limits, magic-link windows, the IP
+  stored on sessions). Empty by default, so forwarded headers are ignored.
+  The bundled nginx now sets X-Forwarded-For to the peer address instead of
+  appending to the client's own header: uvicorn trusted the left-most hop,
+  so a client could pick its own IP. ([#7](https://github.com/tortu-ai/sane/pull/7))
+- **OAuth redirect URIs come from configuration, not the Host header.** The
+  callback URI sent to Google or Microsoft was built from the request, so a
+  forged Host header could change it. It is now `APP_BASE_URL` (or the first
+  `ALLOWED_ORIGINS` entry) plus the route path, the same at authorize and at
+  the code exchange; the copy in the state cookie is no longer read. ([#8](https://github.com/tortu-ai/sane/pull/8))
+- **Settings errors no longer echo the bad value**, so a malformed key in the
+  environment is never printed at startup (`hide_input_in_errors`). ([#9](https://github.com/tortu-ai/sane/pull/9))
+- Google sign-in for a deleted account now lands on the login page with a notice. New rate limits: `RATE_LIMIT_OAUTH` for the OAuth start and callback, `RATE_LIMIT_GROUPS_INVITE` for sending invites. Dev tools sign-in records the client IP through `TRUSTED_PROXIES`. ([#16](https://github.com/tortu-ai/sane/pull/16))
+- **Sign-up gate** (`sane_core.auth.signup`): `SIGNUP_MODE` = `open` (default,
+  unchanged behaviour) | `allowlist` | `invite_only`, with
+  `SIGNUP_ALLOWED_EMAILS` / `SIGNUP_ALLOWED_DOMAINS`, decides who may get an
+  account. It runs wherever an account is created: password register, magic
+  link, Google and Microsoft. The allowlist admits only a proved email (a
+  password sign-up or a Microsoft work/school email without `xms_edov` can't
+  match it); an open invite admits its email, and a password sign-up proves it
+  with the new `invite_token` field on `POST /api/v1/auth/register`. Every
+  refusal is `signup_not_allowed` (403), checked before the taken-email check,
+  so it reveals nothing about the list or existing accounts; a refused OAuth
+  sign-up lands on `/login?notice=signup_closed`. Existing accounts keep
+  signing in. ([#19](https://github.com/tortu-ai/sane/pull/19))
+- Storybook's docgen plugin now uses glob 14 and minimatch 11, clearing three moderate Dependabot alerts in frontend build tools. ([#20](https://github.com/tortu-ai/sane/pull/20))
+- The data export never holds password hashes, session or sign-in tokens, connection credentials or API key hashes, and drops any other field whose name looks like a secret. "Delete my data" deletes the user's stored connection credentials and ends every session; both actions are rate-limited (`RATE_LIMIT_ACCOUNT_EXPORT`, `RATE_LIMIT_ACCOUNT_DELETE`) and recorded in the audit log. ([#22](https://github.com/tortu-ai/sane/pull/22))
+- Sane refuses to start (outside `ENV=test`) when no sign-in method works, such as passwords off with the oauth-connect plugin disabled. The CSRF origin check exempts POSTs to the OAuth sign-in callback only, for providers that answer with `form_post`. A deleted account following a magic link lands on `/login?notice=account_deleted`. New rate limit `RATE_LIMIT_OAUTH_CONNECT` covers connecting an outside account. ([#26](https://github.com/tortu-ai/sane/pull/26))
+- **XSS gate.** ESLint now fails the frontend build on `dangerouslySetInnerHTML`,
+  `innerHTML`/`outerHTML` assignment, `insertAdjacentHTML`, `document.write` and
+  `javascript:` URLs, outside the one `SafeHtml` component. Semgrep rules in
+  `.semgrep/xss.yml` cover the same, plus Python `HTMLResponse` built from
+  formatted strings, Jinja2 `autoescape=False` and `Markup()` on non-literals. ([#29](https://github.com/tortu-ai/sane/pull/29))
+- **Security scanning on every pull request:** `sec-continuous.yml` runs
+  gitleaks over the new commits, Semgrep with the community rules at a pinned
+  commit plus the repo's own `.semgrep/` XSS rules, pip-audit over the whole uv workspace and `pnpm audit`;
+  `core-security.yml` now calls it on every PR and push, not only weekly.
+  `sec-release.yml` adds a Trivy scan of the backend and frontend images
+  (failing on HIGH or CRITICAL with a fix), and `core-release.yml` runs it
+  before building a release. Apps built on Sane can call both. No account,
+  token or secret is needed. `.gitleaks.toml` allows the made-up values in test code, so a
+  full-history scan passes. ([#30](https://github.com/tortu-ai/sane/pull/30))
+- `PUT /api/v1/groups/active` no longer tells a caller whether a group id exists: it used to answer `group_not_found` for an unknown id and `not_a_member` for someone else's group, so a signed-in user could test ids. Both now get `not_a_member` (404); no group's rows, names or members were exposed. Only a Sane super admin is still told `group_not_found`. ([#32](https://github.com/tortu-ai/sane/pull/32))
+- Behind the tenancy firewall, a signed-in request that names a group other than the one its session works in (`X-Sane-Group`) is now refused with `group_forbidden` (403) instead of the header being ignored. The group still comes only from the session. ([#32](https://github.com/tortu-ai/sane/pull/32))
+- **No sign-in method skips the second step:** for a user with two-step on,
+  password, magic link, Google and Microsoft each leave a pending session that
+  signs nobody in until a code is accepted. Codes are refused once their time
+  step was used, attempts are rate limited per IP (`RATE_LIMIT_TWO_STEP`) and
+  per user, and turning on, turning off, new recovery codes, using one and a
+  failed second step are audited. ([#38](https://github.com/tortu-ai/sane/pull/38))
+
+### Added
+
+- **Data-model write-up** (`docs/DATA_MODEL.md`) with the table rules: UUID
+  ids, time-zone-aware timestamps, JSONB on Postgres (the new
+  `sane_core.database.JSONDocument` type), app-prefixed table names. ([#5](https://github.com/tortu-ai/sane/pull/5))
+- **User profile fields and soft delete** (`sane_core.users`). Users have a
+  `display_name` and a `preferred_language` (a BCP-47 tag whose language Sane
+  ships: `en`, `es` or `fr`; stored in canonical case, anything else is a
+  422). Both show in `GET /api/v1/auth/me` and change through the new
+  `PATCH /api/v1/auth/me`. `soft_delete_user` sets `users.deleted_at`, ends
+  the user's sessions and revokes open invites to their email; the row and
+  everything pointing at it are kept. A deleted user can't sign in by any
+  method (`AccountDeletedError`, `account_deleted`, 403; password login
+  answers its usual 401) and can't be invited. ([#5](https://github.com/tortu-ai/sane/pull/5))
+- **`oauth-connect` plugin** (`sane_core.plugins.builtin.oauth_connect`). Google,
+  Microsoft and magic-link sign-in moved out of `sane_core.auth` into a
+  built-in plugin that is on by default (built-ins load without a pin; every
+  app needs sign-in). `SANE_PLUGINS_DISABLED=oauth-connect` leaves password
+  sign-in only, and `GET /api/v1/auth/providers` then lists password alone.
+  URLs, cookies, notices, account linking and rate limits are unchanged. ([#8](https://github.com/tortu-ai/sane/pull/8))
+- **`APP_BASE_URL`** setting: the public origin OAuth redirect URIs are built
+  on. Empty means the first `ALLOWED_ORIGINS` entry. ([#8](https://github.com/tortu-ai/sane/pull/8))
+- **Connection key rotation.** Each connection records the key version that
+  encrypted it (`connections.key_version`). `CONNECTIONS_MASTER_KEY` stays
+  valid as version 1; `CONNECTIONS_KEYS` adds more (`2:<key>,3:<key>`) and the
+  highest encrypts new secrets. `python -m sane_core.cli connections
+  rotate-keys` re-encrypts older secrets with the newest key. Sane still
+  refuses to start without a key. ([#9](https://github.com/tortu-ai/sane/pull/9))
+- **Connections owned by a user, a group or the app** (`connections.owner_kind`
+  + `owner_id`). Existing connections become user-owned. Service functions
+  take `owner=` as a `User` or a `ConnectionOwner` (`.user`, `.group`,
+  `.app`); signatures that took a `User` still work. ([#9](https://github.com/tortu-ai/sane/pull/9))
+- **Connecting outside accounts** (oauth-connect plugin). A signed-in user
+  connects a Google account through `GET /api/v1/auth/connect/google/start`;
+  the callback stores its refresh token in the Connections store (type
+  `google-oauth`, encrypted) and returns to an app path with `connected=` or
+  `connect_error=`. Same state, PKCE and config-built redirect URI as
+  sign-in, and the flow is bound to the user who started it.
+  `GET /api/v1/auth/connect/providers` lists what this install can connect.
+  Settings: `OAUTH_CONNECT_GOOGLE_ENABLED`, `OAUTH_CONNECT_GOOGLE_CLIENT_ID` /
+  `_SECRET` (falling back to the Google sign-in client) and
+  `OAUTH_CONNECT_GOOGLE_SCOPES`. ([#10](https://github.com/tortu-ai/sane/pull/10))
+- **Service keys** (`sane_core.service_keys`, table `service_keys`): API keys
+  for Helm, app-to-app calls and devices. A key (`sane_<prefix>_<secret>`) is
+  shown once; only its SHA-256 hash and a 12-character prefix are stored. A
+  key is owned by the app (any group) or by one group, carries registered
+  permissions, and can expire and be revoked. `require_service_permission`
+  authenticates `Authorization: Bearer` and checks the permission (401
+  `service_key_invalid`, 403 without the permission or outside its group). ([#11](https://github.com/tortu-ai/sane/pull/11))
+- **Structured logs, request ids and error tracking** (`sane_core.observability`).
+  Every log line goes through structlog: JSON lines in production, readable
+  lines in development (`LOG_FORMAT`, `LOG_LEVEL`), each with the request id.
+  Every request gets an `X-Request-ID` (asgi-correlation-id; a valid incoming
+  one is kept), returned on the response, exposed to the browser through
+  CORS, and used as the error envelope's `trace_id`. One access line per
+  request (`http.request`: method, route template, status, duration; no query
+  strings, cookies or tokens) replaces uvicorn's, and lets Helm count each
+  app's traffic. sentry-sdk sends errors to GlitchTip only when `SENTRY_DSN`
+  is set, with `send_default_pii` off. ([#12](https://github.com/tortu-ai/sane/pull/12))
+- **Audit log** (`sane_core.audit`, table `audit_events`): an append-only
+  record of who did what, acting as whom, in which group, to what, when, with
+  the request id when one is set and small secret-free details.
+  `record_audit(...)` writes a row (secret-looking detail keys are dropped);
+  the ORM refuses to change or delete one. Profile updates, user deletion,
+  connection create/update/delete, key rotation and service key issue and
+  revoke are recorded. `soft_delete_user`, the connection functions and
+  `revoke_service_key` take an optional `actor` / `revoked_by`. ([#13](https://github.com/tortu-ai/sane/pull/13))
+- **Join requests**: `POST /api/v1/groups/join-requests` with a group's
+  handle asks to join (a `pending` membership); people with `members.manage`
+  list them at `GET /api/v1/groups/{id}/join-requests` and approve (optionally
+  with a role; only an admin can grant admin) or decline them. Requests,
+  approvals and declines are written to the audit log
+  (`membership.request`, `membership.approve`, `membership.decline`). ([#19](https://github.com/tortu-ai/sane/pull/19))
+- **Group switcher** in the console sidebar: a labelled select of the
+  signed-in user's groups that switches the session's active group with
+  `PUT /api/v1/groups/active` (`lib/api/groups.ts`,
+  `components/shell/Group_Switcher.tsx`). ([#19](https://github.com/tortu-ai/sane/pull/19))
+- **Language choice**: users pick their language on the account page (stored in `preferred_language`, set through `PATCH /api/v1/auth/me`); without a choice Sane follows the browser's `Accept-Language`, then English. New `require_sane_admin` dependency (`SaneAdmin`) for instance-wide admin routes. ([#21](https://github.com/tortu-ai/sane/pull/21))
+- **Translation overrides**: a `translation_overrides` table and an admin-only API at `/api/v1/i18n/overrides` to list, set and delete wording that wins over the string files, without a release. Changes are audited (`translation_override.set` / `.delete`) and reach every worker within `I18N_OVERRIDES_REFRESH_SECONDS` (default 60). The public `GET /api/v1/i18n/messages` gives the screens role and permission names and the overrides. ([#21](https://github.com/tortu-ai/sane/pull/21))
+- **Translations**: Sane's strings live in per-language files, English as the base, with Spanish and French shipped as machine translations to be checked. The backend uses Babel `.po` files (`sane_core.i18n`, with `translate()` and `add_catalog()` for an app's own strings); the screens use next-intl, set `<html lang>` and show dates and numbers the local way. The login, check-email, sign-in link, account and settings screens are translated. See `docs/TRANSLATIONS.md`. ([#21](https://github.com/tortu-ai/sane/pull/21))
+- **Export my data and delete my data.** Signed-in users can download everything Sane and the app keep about them as JSON (`GET /api/v1/auth/me/export`, "Export my data" on the account page) and delete it with their account (`POST /api/v1/auth/me/delete`, confirmed by typing their email). Apps and plugins register the tables that hold a user's rows with `register_user_table` or `register_user_data` (`sane_core.users`) so both cover them, and `SoftDeleteMixin` plus `scope_to_tenant`, which now leaves soft-deleted rows out, give every table the same soft-delete rule. ([#22](https://github.com/tortu-ai/sane/pull/22))
+- **Email sending** for apps: `sane_core.email.send_email` renders a per-language template (`en`, `es`, `fr`, falling back to English, picked from the recipient's `preferred_language`) and sends it through the app's or a group's new `smtp` or `resend` connection, recording the connection's last use and health. `EMAIL_BACKEND=console` logs messages instead, for development and tests; `APP_ID` names the app's own connections. ([#24](https://github.com/tortu-ai/sane/pull/24))
+- **Costs plugin** (`plugins/costs`, `sane-plugin-costs` 0.1.0, opt-in): an app
+  declares its fixed costs under `[[tool.sane.costs.fixed]]` in its
+  `pyproject.toml`, checked at startup, and `GET /api/v1/plugins/costs` serves
+  them with a monthly total per currency to app-owned service keys that carry
+  the new `costs.read` permission. No table, no browser access. ([#25](https://github.com/tortu-ai/sane/pull/25))
+- **Shared CI for apps built on Sane:** reusable workflows `ci-backend.yml`
+  (uv, ruff, pytest with coverage gates, optional PostgreSQL),
+  `ci-frontend.yml` (pnpm lint, typecheck, unit tests, build) and
+  `ci-licenses.yml` (fails on GPL or AGPL dependencies, LGPL allowed), which
+  `core.yml` now calls too. `scripts/licenses.py` runs the same licence check
+  locally and writes `THIRD_PARTY_NOTICES`; `pip-licenses` (MIT) is a new dev
+  dependency. ([#27](https://github.com/tortu-ai/sane/pull/27))
+- **Background jobs and a scheduler** (`sane_core.jobs`, on procrastinate with
+  psycopg 3): core, apps (`register_jobs`, `JOBS_MODULES`) and plugins
+  (`BasePlugin.job_blueprint()`) register tasks and cron periodic tasks; a new
+  migration creates procrastinate's tables in their own `procrastinate` schema;
+  `python -m sane_core.cli jobs worker` runs them, as the `worker` service in
+  both compose files. The maps plugin can refresh its feeds on a timer
+  (`MAPS_FEED_REFRESH_CRON`, off by default). See `docs/JOBS.md`. ([#28](https://github.com/tortu-ai/sane/pull/28))
+- **User HTML:** `sane_core.security.html.sanitize_html` (nh3, strict allowlist:
+  basic formatting and http/https/mailto links with `rel="noopener noreferrer
+  nofollow"`, images only on request and only over https) and the `SafeHtml`
+  component, which renders only a `SanitizedHtml` value the backend sanitized.
+  See `core/docs/SECURITY.md`, "User HTML". ([#29](https://github.com/tortu-ai/sane/pull/29))
+- **Alembic tracks for apps and plugins** in `sane_core.migrations`:
+  `schema_metadata(schema)` gives an app or plugin a metadata in its own
+  schema, and `run_track(schema=..., target_metadata=...)` runs its
+  `alembic/env.py` as its own track, with its version table in that schema
+  and autogenerate and `alembic check` kept to it. **Version check at
+  startup:** `create_sane_app` reads the app's `[tool.sane].sane_core_version`
+  (an exact release, or a specifier such as `">=1.0,<2"`) and stops with a
+  `SaneVersionError` naming both versions when the installed sane-core
+  doesn't match. See `docs/DATA_MODEL.md`, "Schemas and migration tracks". ([#31](https://github.com/tortu-ai/sane/pull/31))
+- **Tenant isolation CI job**: `core.yml` runs the tests marked `isolation` as a job of its own ("Tenant isolation", reusable as `.github/workflows/tenant-isolation.yml`). The new suite in `tests/isolation/` finds every group-scoped route from the app and checks that people outside a group (and spoofed group, user and forwarded-for headers) can't read, change or delete its rows, with tenancy off and on. ([#32](https://github.com/tortu-ai/sane/pull/32))
+- **Backups with restic**: an opt-in `backup` service in the production stack
+  (`COMPOSE_PROFILES=backup`) dumps the database and backs it up with the
+  uploaded files once a day into a restic repository, prunes old snapshots, and
+  reports unhealthy when backups stop. `restore` brings a snapshot back into a
+  scratch database and directory and checks row counts and file checksums; CI
+  runs it on every change. Uploads now live on a `sane_media` volume. See
+  `docs/BACKUPS.md`. ([#33](https://github.com/tortu-ai/sane/pull/33))
+- **Accessibility gate**: `pnpm test:a11y` runs axe-core with the WCAG 2.1 A and AA rules on the sign-in, verify, home, account and settings screens in light and dark, and CI's new Accessibility job fails on any violation. See `docs/ACCESSIBILITY.md`. ([#34](https://github.com/tortu-ai/sane/pull/34))
+- **Run Sane's migrations from the installed package:** `python -m sane_core.cli db upgrade`
+  brings Sane's track to head, then the app's own track (its `alembic.ini`,
+  given with `--app-config` or found in the current folder).
+  `sane_core.migrations.upgrade_database(app_config)` does the same from a
+  deploy script, and `sane_config()` is an Alembic config for Sane's track
+  alone. See `docs/DATA_MODEL.md`, "Schemas and migration tracks". ([#35](https://github.com/tortu-ai/sane/pull/35))
+- **Demo mode** (`sane_core.demo`, `DEMO`, off by default): a demo site runs the
+  app's own code with fake data that resets itself. With `DEMO` on, every page
+  shows a "Demo: data resets every N hours" banner (`demo` on
+  `GET /api/v1/auth/providers`), the login page offers a one-click "Try the demo"
+  sign-in (`POST /api/v1/auth/demo`, not mounted otherwise), and the job worker
+  wipes and reseeds only the demo data on `DEMO_RESET_CRON` (default every 6
+  hours); with `ENV=production` the reset also needs
+  `DEMO_ALLOW_PRODUCTION_RESET`. The seed makes `@example.com` demo users, a demo
+  group and sample posts with polyfactory and a fixed seed; apps add rows with
+  `register_demo_seeder` and plugins with `BasePlugin.demo_seeder()`. New
+  `demo_marks` table; `python -m sane_core.cli demo seed|reset`. See
+  `docs/DEMO.md`. ([#36](https://github.com/tortu-ai/sane/pull/36))
+- **`@tortu-ai/sane-ui`** (`core/ui`, version 0.1.0, not published yet): the
+  package an app installs to look like Sane. It holds the theme tokens (light,
+  dark, the AA-fixed colors and the brand theme catalog), the shadcn-style
+  primitives, `ThemeProvider` / `ThemeToggle`, the shell frame (`ShellFrame`,
+  `DomainRibbon`, `DetailDrawer`) and an opt-in PWA shell on Serwist
+  (`withSanePwa`, `saneManifest`, `installSaneServiceWorker`) that caches build
+  assets only and never an `/api` response, a page or anything sent with
+  credentials. The console now imports all of these from the package; its
+  screens are unchanged. ([#37](https://github.com/tortu-ai/sane/pull/37))
+- **Two-step sign-in with an authenticator app** under `/api/v1/auth/two-step`:
+  turn it on (a setup key and an `otpauth://` link), confirm with a first code,
+  get ten single-use recovery codes shown once, make new ones, turn it off, and
+  the second step of sign-in (`/two-step/verify`). The Account page has a
+  Two-step section and sign-in has a code step with a recovery-code option.
+  New tables `totp_authenticators` and `two_step_recovery_codes` and the column
+  `sessions.two_step_pending` (migration `7b1e2c3d4f50`). New dependency: pyotp
+  (MIT). ([#38](https://github.com/tortu-ai/sane/pull/38))
+- **Admin pages** at `/admin`: users (Sane admins), group members, invites and
+  join requests, the audit log and service keys, with sortable, paged tables on
+  TanStack Table, confirm dialogs, a key shown once on issue and a print view
+  for the users, members and audit lists. New routes under `/api/v1/admin` and
+  `/api/v1/groups/{id}/audit|service-keys` back them, guarded by the new
+  `audit.view` and `service_keys.manage` group permissions. ([#39](https://github.com/tortu-ai/sane/pull/39))
+- **OWASP ASVS 5.0 Level 1 checklist** in `docs/ASVS_L1.md`: all 70 Level 1
+  requirements with a status, the code and tests that show it, and a list of
+  the gaps still open. ([#40](https://github.com/tortu-ai/sane/pull/40))
+
+### Changed
+
+- **OAuth sign-in runs on Authlib.** The state and PKCE verifier come from
+  Authlib, the authorization URL from its grant-URI builder, the code
+  exchange from its `AsyncOAuth2Client`, and ID-token claims are checked by
+  its `CodeIDToken`, replacing the hand-written httpx code. ([#8](https://github.com/tortu-ai/sane/pull/8))
+- New rows get UUIDv7 ids, which sort by creation time and stay unguessable. Existing ids are unchanged. ([#18](https://github.com/tortu-ai/sane/pull/18))
+- Error responses are translated: the envelope keeps its machine `error` slug, and `message` and `hint` come in the request's language, named in a new `Content-Language` header. `SaneError` and its subclasses take `key=` and `params=` to name a string; English messages are unchanged. `sane_core.users.languages` moved to `sane_core.i18n.languages` (the old module still re-exports it). Screens render per request now, since the root layout reads the language cookie and header. ([#21](https://github.com/tortu-ai/sane/pull/21))
+- **The backend tests run on Postgres.** The suite builds the schema once into a
+  template database and gives each test its own database cloned from it, so no
+  state is shared between tests. It reads the server from `TEST_DATABASE_URL`
+  (default `postgres:postgres@localhost:5432/sane_test`); CI runs it against a
+  `postgres:16` service container. The migration tests run on Postgres too. ([#23](https://github.com/tortu-ai/sane/pull/23))
+- **Sane's migrations moved into the package**, from `core/backend/alembic/` to
+  `core/backend/sane_core/alembic/`, so the wheel ships them and an app that
+  installs sane-core from a tag can run Sane's track. Revision ids and files are
+  unchanged; `alembic upgrade head` in `core/backend` still works, and new
+  migrations go in `sane_core/alembic/versions/`. ([#35](https://github.com/tortu-ai/sane/pull/35))
+- The JavaScript side of `core/` is one pnpm workspace (`frontend/` and `ui/`)
+  with its lockfile at `core/pnpm-lock.yaml`. The frontend image builds the
+  workspace and its standalone server now starts as `node frontend/server.js`. ([#37](https://github.com/tortu-ai/sane/pull/37))
+
+### Fixed
+
+- A demo site (`DEMO=true`) with passwords off and no Google, Microsoft or magic link now starts: its one-click demo sign-in counts as a sign-in method in both the settings check and the startup check. ([#26](https://github.com/tortu-ai/sane/pull/26))
+- Accessibility fixes in the shell and core screens: AA contrast for muted text in light mode and for module and domain names, a label for the domain picker and the account email, names for the developer-tools switch and the footer's settings link, page headings and landmarks, pressed and expanded states on toggles, and the closed detail drawer kept out of the tab order. ([#34](https://github.com/tortu-ai/sane/pull/34))
+
+
+## [1.1.0a1] — 2026-12-03, entries written before changelog fragments
 
 ### Added
 
