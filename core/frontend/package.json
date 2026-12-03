@@ -55,7 +55,8 @@
   "pnpm": {
     "overrides": {
       "fast-uri": ">=3.1.2",
-      "next>postcss": "^8.5.18"
+      "next>postcss": "^8.5.18",
+      "@joshwooding/vite-plugin-react-docgen-typescript>glob": "^14.0.6"
     }
   }
 }
