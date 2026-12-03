@@ -17,7 +17,8 @@ Rules:
 * A permission registered with ``admin=True`` is admin-only: using it needs
   two-step sign-in (:func:`sane_core.access.check_permission` enforces that
   while ``TWO_STEP_REQUIRED_FOR_ADMINS`` is on). Sane's ``group.edit``,
-  ``members.invite`` and ``members.manage`` are admin-only.
+  ``members.invite``, ``members.manage``, ``audit.view`` and
+  ``service_keys.manage`` are admin-only.
 """
 
 from __future__ import annotations
@@ -61,7 +62,7 @@ SANE_PERMISSIONS: tuple[str, ...] = (
 
 # Sane's admin-only permissions: using one needs two-step sign-in.
 SANE_ADMIN_PERMISSIONS: frozenset[str] = frozenset(
-    {"group.edit", "members.invite", "members.manage"}
+    {"group.edit", "members.invite", "members.manage", "audit.view", "service_keys.manage"}
 )
 
 # Sane's roles, which every group has.

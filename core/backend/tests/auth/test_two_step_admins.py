@@ -164,6 +164,33 @@ async def test_creating_groups_in_sane_admin_mode_needs_two_step(
     assert (await admin.post(GROUPS, json={"slug": "home"})).status_code == 201
 
 
+async def test_super_admin_needs_two_step_for_the_admin_pages(
+    sign_up: SignUp, db_session: AsyncSession, clock: Clock
+) -> None:
+    """The SaneAdmin dependency (admin pages, translation overrides) applies the rule."""
+    admin = await sign_up("root@example.com")
+    await _make_sane_admin(db_session, "root@example.com")
+
+    _needs_setup(await admin.get("/api/v1/admin/users"))
+    _needs_setup(await admin.get("/api/v1/admin/service-keys"))
+    _needs_setup(await admin.get("/api/v1/admin/audit"))
+    _needs_setup(await admin.put("/api/v1/i18n/overrides/fr/sane.common.copy", json={"text": "x"}))
+    # The access summary still answers, so the screens can show the links.
+    access = await admin.get("/api/v1/admin/access")
+    assert access.status_code == 200, access.text
+    assert access.json()["is_sane_admin"] is True
+
+    await _enable(admin, clock)
+    assert (await admin.get("/api/v1/admin/users")).status_code == 200
+
+
+async def test_non_admin_still_gets_admin_required_from_the_admin_pages(sign_up: SignUp) -> None:
+    user = await sign_up("plain@example.com")
+    resp = await user.get("/api/v1/admin/users")
+    assert resp.status_code == 403
+    assert resp.json()["error"] == "admin_required"
+
+
 # ---------------------------------------------------------------------------
 # Group admins
 # ---------------------------------------------------------------------------
@@ -249,3 +276,22 @@ def test_dev_and_test_may_turn_it_off(monkeypatch: pytest.MonkeyPatch, env: str)
 
 def test_required_by_default() -> None:
     assert Settings.model_fields["two_step_required_for_admins"].default is True
+
+
+async def test_group_admin_needs_two_step_for_the_audit_log_and_keys(
+    sign_up: SignUp, clock: Clock
+) -> None:
+    owner = await sign_up("owner@example.com")
+    gid = (await owner.post(GROUPS, json={"slug": "home"})).json()["id"]
+    assert (await owner.put(f"{GROUPS}/active", json={"group_id": gid})).status_code == 200
+
+    _needs_setup(await owner.get(f"{GROUPS}/{gid}/audit"))
+    _needs_setup(await owner.get(f"{GROUPS}/{gid}/service-keys"))
+    # The access summary lists them as held; the pages send the owner to set up.
+    access = await owner.get("/api/v1/admin/access")
+    assert access.status_code == 200, access.text
+    assert {"audit.view", "service_keys.manage"} <= set(access.json()["group_permissions"])
+
+    await _enable(owner, clock)
+    assert (await owner.get(f"{GROUPS}/{gid}/audit")).status_code == 200
+    assert (await owner.get(f"{GROUPS}/{gid}/service-keys")).status_code == 200

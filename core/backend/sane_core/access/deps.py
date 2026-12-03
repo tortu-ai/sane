@@ -13,6 +13,7 @@ from sane_core.access.checker import check_permission
 from sane_core.access.registry import AccessClashError, get_access_registry
 from sane_core.auth.deps import CurrentUser
 from sane_core.auth.models import User
+from sane_core.auth.two_step import require_admin_two_step
 from sane_core.deps import DbSession
 from sane_core.errors import AuthzError
 from sane_core.tenancy.scope import TenantScope, get_tenant_scope
@@ -56,10 +57,13 @@ class SaneAdminRequiredError(AuthzError):
         super().__init__(key="sane.error.admin_required")
 
 
-async def require_sane_admin(user: CurrentUser) -> User:
+async def require_sane_admin(user: CurrentUser, db: DbSession) -> User:
     """A dependency that returns the signed-in user if they are a Sane super admin.
 
-    Anyone else signed in gets 403 ``admin_required``; no session is 401.
+    Anyone else signed in gets 403 ``admin_required``; no session is 401. A
+    super admin without two-step sign-in (while ``TWO_STEP_REQUIRED_FOR_ADMINS``
+    is on) gets 403 ``two_step_setup_required``, which tells the screens to
+    send them to turn it on.
     For instance-wide routes that belong to no group (the admin pages'
     user list, translation overrides), where :func:`require_permission`
     doesn't apply::
@@ -69,6 +73,7 @@ async def require_sane_admin(user: CurrentUser) -> User:
     """
     if not user.is_sane_admin:
         raise SaneAdminRequiredError
+    await require_admin_two_step(db, user_id=user.id)
     return user
 
 

@@ -81,7 +81,7 @@ class TwoStepSetupRequiredError(SaneError):
 
     def __init__(self) -> None:
         super().__init__(
-            "Admins must turn on two-step sign-in first.",
+            key="sane.error.two_step_setup_required",
             hint="Turn it on under Account, Two-step sign-in.",
         )
 
@@ -93,7 +93,7 @@ class TwoStepCodeInvalidError(SaneError):
     status = 400
 
     def __init__(self) -> None:
-        super().__init__("That code didn't work. Check it and try again.")
+        super().__init__(key="sane.error.two_step_code_invalid")
 
 
 class TwoStepAlreadyEnabledError(SaneError):
@@ -101,7 +101,7 @@ class TwoStepAlreadyEnabledError(SaneError):
     status = 409
 
     def __init__(self) -> None:
-        super().__init__("Two-step sign-in is already on.")
+        super().__init__(key="sane.error.two_step_already_enabled")
 
 
 class TwoStepNotEnabledError(SaneError):
@@ -109,7 +109,7 @@ class TwoStepNotEnabledError(SaneError):
     status = 409
 
     def __init__(self) -> None:
-        super().__init__("Two-step sign-in isn't on.")
+        super().__init__(key="sane.error.two_step_not_enabled")
 
 
 class TwoStepNotStartedError(SaneError):
@@ -117,7 +117,17 @@ class TwoStepNotStartedError(SaneError):
     status = 409
 
     def __init__(self) -> None:
-        super().__init__("Start setting up two-step sign-in first.")
+        super().__init__(key="sane.error.two_step_not_started")
+
+
+class TwoStepDemoAccountError(SaneError):
+    """A demo site's shared account can't turn on two-step: it would lock everyone out."""
+
+    slug = "two_step_demo_account"
+    status = 409
+
+    def __init__(self) -> None:
+        super().__init__(key="sane.error.two_step_demo_account")
 
 
 class TwoStepSignInExpiredError(SaneError):
@@ -127,7 +137,7 @@ class TwoStepSignInExpiredError(SaneError):
     status = 401
 
     def __init__(self) -> None:
-        super().__init__("This sign-in has expired. Sign in again.")
+        super().__init__(key="sane.error.two_step_sign_in_expired")
 
 
 # ---------------------------------------------------------------------------
@@ -275,6 +285,8 @@ async def start_enrollment(db: AsyncSession, user: User, *, issuer: str) -> Enro
     ``issuer`` is the app's name, which the authenticator app shows beside
     the account. Two-step is not on until :func:`confirm_enrollment`.
     """
+    if await is_demo_account(db, user.id):
+        raise TwoStepDemoAccountError
     authenticator = await get_authenticator(db, user.id)
     if authenticator is not None and authenticator.is_confirmed:
         raise TwoStepAlreadyEnabledError
@@ -418,15 +430,34 @@ def admins_must_use_two_step() -> bool:
     return get_settings().two_step_required_for_admins
 
 
+async def is_demo_account(db: AsyncSession, user_id: str) -> bool:
+    """Whether this is one of the demo seed's users on a demo site (``DEMO`` on).
+
+    Everyone shares those accounts and the reset deletes them, so they
+    neither need nor may turn on two-step sign-in.
+    """
+    if not get_settings().demo:
+        return False
+    from sane_core.demo.models import DemoMark, DemoMarkKind  # noqa: PLC0415 — import cycle
+
+    found = await db.execute(
+        select(DemoMark.id).where(DemoMark.kind == DemoMarkKind.USER, DemoMark.target_id == user_id)
+    )
+    return found.first() is not None
+
+
 async def two_step_satisfied(db: AsyncSession, *, user_id: str) -> bool:
     """Whether this user may use admin power as far as two-step goes.
 
     True when ``TWO_STEP_REQUIRED_FOR_ADMINS`` is off (test and development
-    only) or the user has two-step on.
+    only), the user has two-step on, or the user is a demo site's shared
+    demo account (:func:`is_demo_account`).
     """
     if not admins_must_use_two_step():
         return True
-    return await user_has_two_step(db, user_id)
+    if await user_has_two_step(db, user_id):
+        return True
+    return await is_demo_account(db, user_id)
 
 
 async def require_admin_two_step(db: AsyncSession, *, user_id: str) -> None:
