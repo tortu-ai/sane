@@ -1,0 +1,186 @@
+{
+  "_meta": {
+    "machine_translated": "true",
+    "note": "Machine-translated from en.json; not yet checked by a French speaker. Set machine_translated to false once reviewed."
+  },
+  "sane": {
+    "app": {
+      "description": "Espace de travail unifié : un système d'exploitation personnel d'applications."
+    },
+    "common": {
+      "loading": "Chargement…",
+      "tryAgain": "Réessayer",
+      "somethingWrong": "Un problème est survenu. Veuillez réessayer.",
+      "unreachable": "Impossible de joindre le serveur.",
+      "email": "E-mail",
+      "password": "Mot de passe",
+      "copy": "Copier",
+      "copied": "Copié"
+    },
+    "validation": {
+      "email": "Saisissez une adresse e-mail valide",
+      "passwordRequired": "Le mot de passe est obligatoire",
+      "passwordMin": "Le mot de passe doit contenir au moins {min} caractères"
+    },
+    "login": {
+      "title": {
+        "login": "Bon retour",
+        "register": "Créez votre compte"
+      },
+      "description": {
+        "login": "Connectez-vous pour accéder à votre espace de travail.",
+        "register": "Inscrivez-vous pour mettre en service votre instance."
+      },
+      "loadingOptions": "Chargement des options de connexion…",
+      "notice": {
+        "oauth_cancelled": "Vous avez annulé la connexion. Réessayez quand vous serez prêt.",
+        "oauth_invalid": "Cette tentative de connexion n'a pas pu être vérifiée. Veuillez réessayer.",
+        "oauth_rejected": "Ce compte n'est pas accepté par cette application. Essayez un autre mode de connexion.",
+        "default": "La connexion n'a pas pu aboutir. Veuillez réessayer."
+      },
+      "oauth": {
+        "google": "Continuer avec Google",
+        "microsoft": "Continuer avec Microsoft",
+        "other": "Continuer avec {provider}"
+      },
+      "or": "ou",
+      "submit": {
+        "working": "Traitement…",
+        "login": "Se connecter",
+        "register": "Créer un compte"
+      },
+      "switch": {
+        "newHere": "Nouveau ici ?",
+        "createAccount": "Créer un compte",
+        "haveAccount": "Vous avez déjà un compte ?",
+        "signIn": "Se connecter"
+      },
+      "noMethods": "Aucun mode de connexion n'est configuré. Contactez votre administrateur.",
+      "errors": {
+        "invalidCredentials": "Cet e-mail et ce mot de passe ne correspondent à aucun compte.",
+        "emailTaken": "Cet e-mail est déjà enregistré. Connectez-vous plutôt."
+      },
+      "magicLink": {
+        "label": "M'envoyer un lien de connexion",
+        "sending": "Envoi…",
+        "send": "Envoyer le lien de connexion"
+      }
+    },
+    "checkEmail": {
+      "title": "Consultez vos e-mails",
+      "description": "Si cette adresse peut se connecter, un lien est en route.",
+      "body": "Le lien de connexion expire dans {minutes} minutes et ne peut servir qu'une fois. Si vous ne voyez pas l'e-mail, vérifiez vos courriers indésirables, puis réessayez.",
+      "back": "Retour à la connexion"
+    },
+    "verify": {
+      "signingIn": "Connexion en cours…",
+      "signedIn": "Connecté.",
+      "oneMoment": "Un instant.",
+      "missing": {
+        "title": "Aucun lien de connexion trouvé",
+        "description": "Ouvrez le lien reçu par e-mail ou demandez-en un nouveau ci-dessous."
+      },
+      "refused": {
+        "title": "Ce lien ne peut plus être utilisé",
+        "description": "Les liens de connexion expirent {minutes} minutes après leur envoi et ne servent qu'une fois. Demandez-en un nouveau ci-dessous."
+      },
+      "resent": {
+        "title": "Consultez vos e-mails",
+        "description": "Si cette adresse peut se connecter, un lien est en route.",
+        "body": "Le lien de connexion expire dans {minutes} minutes et ne peut servir qu'une fois."
+      },
+      "sending": "Envoi…",
+      "send": "Envoyer un nouveau lien"
+    },
+    "account": {
+      "title": "Compte",
+      "subtitle": "Réglages et préférences personnels.",
+      "profile": {
+        "title": "Profil",
+        "subtitle": "Votre identité dans Sane.",
+        "avatarAlt": "Photo de profil",
+        "changeAvatar": "Changer de photo",
+        "changeAvatarSoon": "L'envoi de photo arrivera avec le service de profils.",
+        "gravatarNote": "Votre Gravatar est affiché par défaut. L'envoi arrive bientôt.",
+        "emailHelp": "Utilisé pour la connexion et les notifications."
+      },
+      "language": {
+        "title": "Langue",
+        "subtitle": "La langue que Sane utilise pour vous, et l'affichage des dates et des nombres.",
+        "label": "Langue",
+        "browserDefault": "Celle de mon navigateur",
+        "saving": "Enregistrement…",
+        "saveFailed": "Impossible d'enregistrer votre langue. Réessayez.",
+        "machineTranslated": "Cette langue a été traduite par une machine et est encore en cours de relecture.",
+        "example": "Exemple : {date} · {number}"
+      },
+      "appearance": {
+        "title": "Apparence",
+        "subtitle": "Choisissez l'apparence de Sane.",
+        "colorMode": "Mode de couleur",
+        "colorModeHelp": "Système suit la préférence de votre système d'exploitation."
+      }
+    },
+    "theme": {
+      "light": "Clair",
+      "dark": "Sombre",
+      "system": "Système"
+    },
+    "settings": {
+      "nav": "Sections des réglages",
+      "sections": {
+        "modules": "Modules",
+        "connections": "Connexions",
+        "domains": "Domaines",
+        "appearance": "Apparence",
+        "security": "Sécurité",
+        "system": "Système",
+        "devTools": "Outils de développement"
+      },
+      "modules": {
+        "subtitle": "Activez ou désactivez des modules. Les modules de base ne peuvent pas être désactivés."
+      },
+      "connections": {
+        "subtitle": "Identifiants et intégrations.",
+        "soon": "La gestion des connexions arrivera avec le module Connexions."
+      },
+      "domains": {
+        "subtitle": "Contextes de travail de cette instance Sane. Seuls les administrateurs Sane peuvent créer des domaines.",
+        "modules": "Modules : {list}"
+      },
+      "appearance": {
+        "subtitle": "Apparence par défaut pour tous les utilisateurs.",
+        "soon": "La personnalisation du thème et des couleurs des modules arrive bientôt."
+      },
+      "security": {
+        "subtitle": "Configuration des sessions et de l'authentification.",
+        "soon": "Les réglages de sécurité arriveront avec les améliorations de l'authentification."
+      },
+      "system": {
+        "subtitle": "Informations et diagnostics de l'instance.",
+        "version": "Version",
+        "stack": "Technologies",
+        "database": "Base de données"
+      },
+      "devTools": {
+        "intro": "Expose des routes réservées aux administrateurs : travail avec des agents, usurpation, inspection du schéma et lecture des journaux. Tous les appels sont audités. Désactivez-les une fois terminé. (ADR-0008)",
+        "loadFailed": "Impossible de charger l'état des outils de développement.",
+        "updateFailed": "Impossible de mettre à jour l'état.",
+        "enable": "Activer les outils de développement",
+        "enabledBy": "Activés par {who} le {when}.",
+        "unknownUser": "inconnu",
+        "auditAlert": "Le journal d'audit compte {rows, number} lignes (seuil {threshold, number}). Pensez à l'archiver et à le vider.",
+        "tokenTitle": "Jeton d'automatisation",
+        "tokenHelp": "Créez un jeton de session d'une heure pour automatiser le navigateur. Affiché une seule fois.",
+        "generating": "Génération…",
+        "generateNew": "Générer un nouveau jeton",
+        "generate": "Générer un jeton d'automatisation",
+        "generateFailed": "Impossible de générer le jeton.",
+        "clipboardFailed": "Presse-papiers indisponible : copiez manuellement.",
+        "onlyChance": "C'est votre seule occasion de copier ce jeton. Il disparaîtra si vous rechargez la page.",
+        "expires": "Expire le {when}.",
+        "auditRows": "Journal d'audit : {count, plural, one {# ligne} other {# lignes}}."
+      }
+    }
+  }
+}
