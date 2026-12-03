@@ -4,8 +4,9 @@ A single, structurally-enforced choke point for untrusted markup and CSS on
 their way into an HTTP response. Closes the SEC forms-pass findings:
 
 * **F1** (``body_html`` stored-XSS): :class:`SafeHtml` — a str subclass that
-  sanitizes on construction (``nh3`` allowlist). Any response field typed
-  ``SafeHtml`` re-sanitizes on every model validation.
+  sanitizes on construction with the ``POST_BODY`` profile of
+  :mod:`sane_core.security.html`, Sane's one HTML sanitizer. Any response
+  field typed ``SafeHtml`` re-sanitizes on every model validation.
 * **F3** (theme token injection): :data:`SafeCssTokens` — a validated
   ``dict[str, str]`` that rejects every CSS-injection primitive.
 * **CSP absent → present**: :class:`SecurityHeadersMiddleware` +
