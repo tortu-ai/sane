@@ -2,6 +2,8 @@
 
 > This document establishes the security baseline for Sane. All changes touching auth, credentials, session management, or public API surfaces require SEC + QAE review and open a HITL gate (see `AGENTS.md`).
 
+How Sane's code measures up against OWASP ASVS 5.0 Level 1, requirement by requirement, with evidence and gaps: [`ASVS_L1.md`](./ASVS_L1.md).
+
 ---
 
 ## Security Baseline
