@@ -6,11 +6,13 @@ import logging
 from pathlib import Path
 
 import pytest
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, HTTPException
 from httpx import ASGITransport, AsyncClient
 
+from sane_core.errors import SaneError
 from sane_core.plugins import loader, registry
 from sane_core.plugins.loader import PluginState
+from sane_core.security.ratelimit import RateLimitedError
 from tests.plugins.fixtures import (
     CORE_DIST,
     FailsWithRouterPlugin,
@@ -151,6 +153,25 @@ async def test_validation_error_passes_through_boundary_as_422(tmp_path: Path) -
     async with await _client_for(api_router) as client:
         response = await client.post("/api/v1/plugins/fixture-routes/echo", json={"prompt": ""})
     assert response.status_code == 422
+
+
+async def test_core_4xx_error_passes_through_boundary() -> None:
+    """A core error with a 4xx status (a rate limit) keeps its status."""
+    with pytest.raises(RateLimitedError):
+        async with loader.route_error_boundary("fixture-routes"):
+            raise RateLimitedError(30)
+
+
+async def test_core_5xx_error_is_still_wrapped(caplog: pytest.LogCaptureFixture) -> None:
+    with (
+        caplog.at_level(logging.ERROR, logger="sane_core.plugins.loader"),
+        pytest.raises(HTTPException) as err,
+    ):
+        async with loader.route_error_boundary("fixture-routes"):
+            raise SaneError(SECRET)
+    assert err.value.status_code == 500
+    assert SECRET not in str(err.value.detail)
+    assert "plugin.route_error id=fixture-routes" in caplog.text
 
 
 async def test_failed_plugin_router_is_never_mounted(tmp_path: Path) -> None:

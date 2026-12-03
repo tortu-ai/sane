@@ -36,6 +36,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from sane_core.config import get_settings
+from sane_core.errors import SaneError
 from sane_core.plugins import registry
 from sane_core.plugins.base import BasePlugin, PluginManifest
 from sane_core.plugins.sockets import host
@@ -222,6 +223,17 @@ async def route_error_boundary(plugin_id: str) -> AsyncIterator[None]:
     except RequestValidationError:
         # FastAPI's own handler turns this into a 422 — not a plugin bug.
         raise
+    except SaneError as exc:
+        # A core error with a 4xx status (a rate limit, a not-found) is an
+        # answer, not a plugin bug: the app's error handler gives it its own
+        # status and envelope. A 5xx SaneError is still wrapped below.
+        if exc.status < 500:
+            raise
+        logger.exception("plugin.route_error id=%s", plugin_id)
+        raise HTTPException(
+            status_code=500,
+            detail=f"Plugin '{plugin_id}' failed to handle the request",
+        ) from exc
     except Exception as exc:
         # Full traceback server-side, attributed to the plugin id.
         logger.exception("plugin.route_error id=%s", plugin_id)
