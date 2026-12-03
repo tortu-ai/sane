@@ -824,6 +824,7 @@ class Settings(BaseSettings):
         Rules:
         - At least one method MUST be effectively enabled (FR-002 + spec
           Assumptions: "at least one method enabled" is config-validated).
+          A demo site's one-click demo sign-in (``DEMO``) counts as one.
         - In production, a method whose flag is True but whose credentials
           are missing is a hard error (fail loudly).
         - In development/test, the same situation downgrades to a warning
@@ -896,13 +897,14 @@ class Settings(BaseSettings):
             or self.google_effectively_enabled
             or self.microsoft_effectively_enabled
             or self.magic_link_effectively_enabled
+            or self.demo
         )
         if not any_enabled:
             msg = (
                 "No auth methods are effectively enabled. Enable at least one of "
                 "AUTH_PASSWORD_ENABLED, AUTH_GOOGLE_ENABLED (+ credentials), "
                 "AUTH_MICROSOFT_ENABLED (+ credentials), or "
-                "AUTH_MAGIC_LINK_ENABLED (+ provider credentials)."
+                "AUTH_MAGIC_LINK_ENABLED (+ provider credentials), or DEMO."
             )
             raise ValueError(msg)
 
