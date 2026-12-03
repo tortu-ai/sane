@@ -30,7 +30,7 @@ How Sane's code measures up against OWASP ASVS 5.0 Level 1, requirement by requi
 | Security headers | Built with `secure` in `SecurityHeadersMiddleware`: strict CSP (relaxed only on dev docs), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Cross-Origin-Opener-Policy: same-origin`, a deny-all `Permissions-Policy` for camera/mic/geolocation/payment/usb, `X-Permitted-Cross-Domain-Policies: none`, and HSTS (1 year) in production. A header a handler set itself wins | 1 |
 | User-typed links | `sane_core.net.validate_link` / the `SafeLink` field type: http(s) only, a host, no user name or password, no spaces or control characters, at most 2048 characters. `check_outbound_url` runs the same checks before its private-address check | 1 |
 | Group isolation | A group's rows are read through `scope_to_tenant` (firewall routes) or a `/groups/{group_id}` permission check; someone outside a group gets `group_not_found` (404), the same as for a group that doesn't exist. A signed-in session's group is server-side (the session's active group); a session request naming another group in `X-Sane-Group` is refused (`group_forbidden`). A group's service key works only in its own group. Checked by the "Tenant isolation" CI job (below) | 1 |
-| XSS | React escapes by default. User HTML is sanitized on write with `sane_core.security.html.sanitize_html` (nh3 allowlist) and rendered only through the `SafeHtml` component. ESLint (`core/frontend/eslint.config.mjs`) fails on `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML` assignment, `insertAdjacentHTML`, `document.write` and `javascript:` URLs; Semgrep rules in `.semgrep/xss.yml` cover the same plus Python HTML sinks. See User HTML below | 1 |
+| XSS | React escapes by default. User HTML is sanitized on write with `sane_core.security.html.sanitize_html` (nh3 allowlist) and rendered only through the `SafeHtml` component. Post bodies use the same sanitizer with a wider profile (`sane_core.render.SafeHtml`); every allowlist is defined in `sane_core/security/html.py`. ESLint (`core/frontend/eslint.config.mjs`) fails on `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML` assignment, `insertAdjacentHTML`, `document.write` and `javascript:` URLs; Semgrep rules in `.semgrep/xss.yml` cover the same plus Python HTML sinks. See User HTML below | 1 |
 | SQL injection | SQLAlchemy ORM only, no raw SQL strings | All |
 | Error responses | `HTTPException` with `{"detail": "..."}` — never expose stack traces | 1 |
 | Dependency audit | `pip-audit` (Python) + `pnpm audit` (Node, high or critical) on every PR and push to main + weekly scheduled run (`sec-continuous.yml`) | 1 |
@@ -83,10 +83,26 @@ follows one path:
    `dangerouslySetInnerHTML`, through an `eslint-disable` comment that says
    why. Everywhere else the XSS lint rules fail the build.
 
-`sane_core.render.SafeHtml` is the older gate for post bodies
-(`/api/v1/sane/content`), with a wider allowlist (images, tables,
-`div`/`span`); it sanitizes on every model validation. New user-HTML fields
-use `sanitize_html`.
+There is one sanitizer, `sane_core.security.html.sanitize`, and every
+allowlist is defined in that module as a named profile:
+
+- `USER_HTML` (`sanitize_html`, above; `USER_HTML_WITH_IMAGES` with
+  `allow_images=True`) for HTML a user typed.
+- `POST_BODY` for post bodies (`/api/v1/sane/content`), used by
+  `sane_core.render.SafeHtml` and `sane_core.render.sanitize_html`.
+  `SafeHtml` sanitizes on every model validation. On top of `USER_HTML` it
+  keeps images (`http`, `https`, `mailto` and relative sources, as before), tables with
+  `colspan`/`rowspan`/`scope`, `figure`/`figcaption`,
+  `div`/`span`/`mark`/`small`/`abbr`, and relative links (`/path`, `?q`,
+  `#id`).
+
+Both profiles keep `title` and `lang` on every allowed tag (nh3 does this
+and has no switch for it), drop comments, set
+`rel="noopener noreferrer nofollow"` on every link, and drop a link or image
+URL that starts with two slashes or backslashes (`//host`, `/\host`), which
+a browser follows to another site although it reads as relative. New
+user-HTML fields use `sanitize_html`; a new kind of HTML gets a new profile
+in `sane_core/security/html.py`, never its own `nh3.clean` call.
 
 ### The gates
 
