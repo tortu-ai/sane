@@ -1,0 +1,348 @@
+"""End-to-end tests for /api/v1/auth routes.
+
+Covers the happy path plus every documented failure mode of /register,
+/login, /logout, /me — including cookie attribute assertions and session
+expiry behavior.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from httpx import AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from sane_core.auth.deps import SESSION_COOKIE_NAME
+from sane_core.auth.models import Session, User
+from sane_core.auth.service import hash_session_token
+
+VALID_EMAIL = "operator@example.com"
+VALID_PASSWORD = "correct-horse-battery-staple"
+
+
+# ---------------------------------------------------------------------------
+# /register
+# ---------------------------------------------------------------------------
+
+
+async def test_register_success_returns_user_and_sets_cookie(client: AsyncClient) -> None:
+    response = await client.post(
+        "/api/v1/auth/register",
+        json={"email": VALID_EMAIL, "password": VALID_PASSWORD},
+    )
+    assert response.status_code == 201
+    body = response.json()
+    assert body["email"] == VALID_EMAIL
+    assert "id" in body
+    assert "created_at" in body
+    assert "hashed_password" not in body
+
+    set_cookie = response.headers.get("set-cookie", "")
+    assert SESSION_COOKIE_NAME in set_cookie
+    assert "HttpOnly" in set_cookie
+    assert "SameSite=lax" in set_cookie
+    # Secure flag only set in production env; we're in test.
+    assert "Secure" not in set_cookie
+
+
+async def test_register_duplicate_email_returns_409(client: AsyncClient) -> None:
+    await client.post(
+        "/api/v1/auth/register",
+        json={"email": VALID_EMAIL, "password": VALID_PASSWORD},
+    )
+    response = await client.post(
+        "/api/v1/auth/register",
+        json={"email": VALID_EMAIL, "password": "a-different-password"},
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Email already registered"
+
+
+async def test_register_duplicate_email_case_insensitive(client: AsyncClient) -> None:
+    await client.post(
+        "/api/v1/auth/register",
+        json={"email": "mixed@example.com", "password": VALID_PASSWORD},
+    )
+    response = await client.post(
+        "/api/v1/auth/register",
+        json={"email": "MIXED@example.com", "password": VALID_PASSWORD},
+    )
+    assert response.status_code == 409
+
+
+async def test_register_rejects_short_password(client: AsyncClient) -> None:
+    response = await client.post(
+        "/api/v1/auth/register",
+        json={"email": VALID_EMAIL, "password": "short"},
+    )
+    assert response.status_code == 422
+
+
+async def test_register_rejects_invalid_email(client: AsyncClient) -> None:
+    response = await client.post(
+        "/api/v1/auth/register",
+        json={"email": "not-an-email", "password": VALID_PASSWORD},
+    )
+    assert response.status_code == 422
+
+
+async def test_register_stores_user_with_lowercase_email(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await client.post(
+        "/api/v1/auth/register",
+        json={"email": "Upper.Case@Example.Com", "password": VALID_PASSWORD},
+    )
+    stmt = select(User).where(User.email == "upper.case@example.com")
+    result = await db_session.execute(stmt)
+    user = result.scalar_one()
+    assert user.email == "upper.case@example.com"
+
+
+async def test_register_does_not_store_plaintext_password(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await client.post(
+        "/api/v1/auth/register",
+        json={"email": VALID_EMAIL, "password": VALID_PASSWORD},
+    )
+    stmt = select(User).where(User.email == VALID_EMAIL)
+    result = await db_session.execute(stmt)
+    user = result.scalar_one()
+    assert user.hashed_password != VALID_PASSWORD
+    assert user.hashed_password.startswith("$2b$")  # bcrypt prefix
+    # Cost factor 12 encoded as "$2b$12$..."
+    assert "$12$" in user.hashed_password
+
+
+async def test_register_creates_session_record(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    response = await client.post(
+        "/api/v1/auth/register",
+        json={"email": VALID_EMAIL, "password": VALID_PASSWORD},
+    )
+    set_cookie = response.headers.get("set-cookie", "")
+    # Extract cookie value
+    raw_token = _extract_cookie_value(set_cookie, SESSION_COOKIE_NAME)
+    token_hash = hash_session_token(raw_token)
+    stmt = select(Session).where(Session.token_hash == token_hash)
+    result = await db_session.execute(stmt)
+    session = result.scalar_one()
+    assert session.token_hash == token_hash
+    assert session.token_hash != raw_token  # raw token never stored
+
+
+# ---------------------------------------------------------------------------
+# /login
+# ---------------------------------------------------------------------------
+
+
+async def test_login_success_returns_user_and_sets_cookie(client: AsyncClient) -> None:
+    await client.post(
+        "/api/v1/auth/register",
+        json={"email": VALID_EMAIL, "password": VALID_PASSWORD},
+    )
+    response = await client.post(
+        "/api/v1/auth/login",
+        json={"email": VALID_EMAIL, "password": VALID_PASSWORD},
+    )
+    assert response.status_code == 200
+    assert response.json()["email"] == VALID_EMAIL
+    assert SESSION_COOKIE_NAME in response.headers.get("set-cookie", "")
+
+
+async def test_login_wrong_password_returns_401(client: AsyncClient) -> None:
+    await client.post(
+        "/api/v1/auth/register",
+        json={"email": VALID_EMAIL, "password": VALID_PASSWORD},
+    )
+    response = await client.post(
+        "/api/v1/auth/login",
+        json={"email": VALID_EMAIL, "password": "wrong-password"},
+    )
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid credentials"
+
+
+async def test_login_nonexistent_user_returns_401(client: AsyncClient) -> None:
+    response = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "does-not-exist@example.com", "password": VALID_PASSWORD},
+    )
+    assert response.status_code == 401
+    # Same message as wrong-password — no user enumeration
+    assert response.json()["detail"] == "Invalid credentials"
+
+
+async def test_login_case_insensitive_email(client: AsyncClient) -> None:
+    await client.post(
+        "/api/v1/auth/register",
+        json={"email": "Case@Example.Com", "password": VALID_PASSWORD},
+    )
+    response = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "case@example.com", "password": VALID_PASSWORD},
+    )
+    assert response.status_code == 200
+
+
+async def test_login_creates_new_session_each_time(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await client.post(
+        "/api/v1/auth/register",
+        json={"email": VALID_EMAIL, "password": VALID_PASSWORD},
+    )
+    login1 = await client.post(
+        "/api/v1/auth/login",
+        json={"email": VALID_EMAIL, "password": VALID_PASSWORD},
+    )
+    login2 = await client.post(
+        "/api/v1/auth/login",
+        json={"email": VALID_EMAIL, "password": VALID_PASSWORD},
+    )
+    token1 = _extract_cookie_value(login1.headers["set-cookie"], SESSION_COOKIE_NAME)
+    token2 = _extract_cookie_value(login2.headers["set-cookie"], SESSION_COOKIE_NAME)
+    assert token1 != token2
+
+    result = await db_session.execute(select(Session))
+    sessions = result.scalars().all()
+    # 1 from register, 2 from logins = 3
+    assert len(sessions) >= 3
+
+
+# ---------------------------------------------------------------------------
+# /me
+# ---------------------------------------------------------------------------
+
+
+async def test_me_returns_current_user(client: AsyncClient) -> None:
+    register_resp = await client.post(
+        "/api/v1/auth/register",
+        json={"email": VALID_EMAIL, "password": VALID_PASSWORD},
+    )
+    user_id = register_resp.json()["id"]
+
+    me_resp = await client.get("/api/v1/auth/me")
+    assert me_resp.status_code == 200
+    body = me_resp.json()
+    assert body["id"] == user_id
+    assert body["email"] == VALID_EMAIL
+
+
+async def test_me_without_cookie_returns_401(client: AsyncClient) -> None:
+    response = await client.get("/api/v1/auth/me")
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Not authenticated"
+
+
+async def test_me_with_invalid_cookie_returns_401(client: AsyncClient) -> None:
+    client.cookies.set(SESSION_COOKIE_NAME, "deadbeef" * 8)
+    response = await client.get("/api/v1/auth/me")
+    assert response.status_code == 401
+
+
+async def test_me_with_expired_session_returns_401(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await client.post(
+        "/api/v1/auth/register",
+        json={"email": VALID_EMAIL, "password": VALID_PASSWORD},
+    )
+    # Force expiry by manually updating the session row.
+    result = await db_session.execute(select(Session))
+    session = result.scalars().first()
+    assert session is not None
+    session.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    await db_session.commit()
+
+    me_resp = await client.get("/api/v1/auth/me")
+    assert me_resp.status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# /logout
+# ---------------------------------------------------------------------------
+
+
+async def test_logout_invalidates_session(client: AsyncClient, db_session: AsyncSession) -> None:
+    register_resp = await client.post(
+        "/api/v1/auth/register",
+        json={"email": VALID_EMAIL, "password": VALID_PASSWORD},
+    )
+    raw_token = _extract_cookie_value(register_resp.headers["set-cookie"], SESSION_COOKIE_NAME)
+
+    logout_resp = await client.post("/api/v1/auth/logout")
+    assert logout_resp.status_code == 204
+
+    # Session should be gone from DB
+    token_hash = hash_session_token(raw_token)
+    stmt = select(Session).where(Session.token_hash == token_hash)
+    result = await db_session.execute(stmt)
+    assert result.scalar_one_or_none() is None
+
+    # /me should now return 401 (cookie cleared + session deleted)
+    client.cookies.clear()
+    me_resp = await client.get("/api/v1/auth/me")
+    assert me_resp.status_code == 401
+
+
+async def test_logout_idempotent_without_cookie(client: AsyncClient) -> None:
+    response = await client.post("/api/v1/auth/logout")
+    assert response.status_code == 204
+
+
+async def test_logout_idempotent_with_invalid_cookie(client: AsyncClient) -> None:
+    client.cookies.set(SESSION_COOKIE_NAME, "deadbeef" * 8)
+    response = await client.post("/api/v1/auth/logout")
+    assert response.status_code == 204
+
+
+# ---------------------------------------------------------------------------
+# Defensive edge cases
+# ---------------------------------------------------------------------------
+
+
+async def test_me_returns_401_when_user_deleted_after_session_created(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """If the user record is gone but the session cookie is live, return 401.
+
+    FK cascade would normally delete the session when the user is deleted,
+    so this path is defensive. We simulate it by patching the user lookup
+    to return None even though the session exists.
+    """
+    await client.post(
+        "/api/v1/auth/register",
+        json={"email": VALID_EMAIL, "password": VALID_PASSWORD},
+    )
+
+    # Patch the module-level symbol used by get_current_user.
+    async def _return_none(*_args: object, **_kwargs: object) -> None:
+        return None
+
+    monkeypatch.setattr("sane_core.auth.deps.get_user_by_email", _return_none)
+
+    response = await client.get("/api/v1/auth/me")
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Not authenticated"
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _extract_cookie_value(set_cookie_header: str, name: str) -> str:
+    """Pull the raw value for ``name`` out of a Set-Cookie header string."""
+    # Simple split — Set-Cookie headers don't contain commas inside values
+    # without quoting in our usage.
+    for raw_part in set_cookie_header.split(";"):
+        part = raw_part.strip()
+        if part.startswith(f"{name}="):
+            return part[len(name) + 1 :]
+    msg = f"Cookie {name!r} not found in header: {set_cookie_header!r}"
+    raise AssertionError(msg)

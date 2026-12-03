@@ -1,0 +1,14 @@
+# Changelog — {{ dist_name }}
+
+All notable changes to this plugin are documented here. Per-plugin SemVer,
+per-plugin git tags in the monorepo (`{{ plugin_id }}-vX.Y.Z`).
+
+## [0.1.0] — {{ scaffolded_at }}
+
+### Added
+
+- Scaffolded by `sane new-plugin` against sane-core {{ sane_core_version }}.
+- Registered `sane.plugins` entry point `{{ plugin_id }}` →
+  `{{ import_pkg }}.plugin:{{ class_name }}`.
+- Stub `core/publish` fulfiller (`{{ adapter_class }}`) with a green
+  `assert_fulfills` conformance test. Replace it with your capability.

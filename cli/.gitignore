@@ -1,0 +1,15 @@
+.DS_Store
+*.log
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+dist/
+build/
+.env
+.env.local
+.coverage
+.coverage.*
+.pytest_cache/
+.ruff_cache/
+uv.lock.tmp

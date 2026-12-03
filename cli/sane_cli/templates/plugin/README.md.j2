@@ -1,0 +1,55 @@
+# {{ dist_name }}
+
+{{ title }} — a registered Sane plugin, scaffolded by
+[sane-cli](https://github.com/tortu-ai/sane/tree/main/cli) `new-plugin` against
+[sane-core](https://github.com/tortu-ai/sane/tree/main/core) {{ sane_core_version }}.
+
+| | |
+|---|---|
+| Plugin id | `{{ plugin_id }}` |
+| Distribution | `{{ dist_name }}` |
+| Import package | `{{ import_pkg }}` |
+| Entry point | `[sane.plugins] {{ plugin_id }} = {{ import_pkg }}.plugin:{{ class_name }}` |
+| Substrate pin | `sane-core>={{ sane_core_version }},<{{ sane_core_cap }}` |
+
+This package is **conformant by construction** — see [CONFORMANCE.md](./CONFORMANCE.md).
+
+## Layout
+
+```
+{{ import_pkg }}/
+  __init__.py     PUBLIC API surface — the only names consumers may import
+  plugin.py       the registered BasePlugin subclass (entry-point target)
+  adapters.py     the socket fulfiller(s) — verified by tests/test_conformance.py
+  _internal.py    PRIVATE internals — do NOT import from outside this package
+tests/
+  test_plugin.py       manifest-shape (instantiate the class directly)
+  test_conformance.py  assert_fulfills against the substrate socket
+```
+
+## Develop
+
+```bash
+# Inside the sane-plugins uv workspace (editable sane-core resolves from the
+# sibling checkout):
+uv sync
+uv run --package {{ dist_name }} pytest
+```
+
+## Consume (app operator)
+
+Two steps — installed ≠ active (ADR_S0013):
+
+```toml
+# app backend/pyproject.toml
+[tool.sane.plugins]
+"{{ dist_name }}" = "0.1.0"
+```
+
+```bash
+uv add {{ dist_name }}==0.1.0
+```
+
+---
+
+*A Sane Build.*

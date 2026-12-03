@@ -1,0 +1,26 @@
+# DELIBERATELY NON-CONFORMANT example plugin — the negative fixtures the
+# Crucible D conformance gate MUST flag RED. Every violation below is tagged
+# with a `# CONFORMANCE-VIOLATION: <clause>` marker. See ../README.md for the
+# full catalog + which detector each maps to. Do NOT "fix" this package — its
+# job is to stay broken so the gate has something to catch.
+[project]
+name = "sane-plugin-example-rogue"
+version = "0.1.0"
+description = "A deliberately non-conformant Sane plugin (negative fixtures for the D gate)."
+requires-python = ">=3.11,<3.13"
+license = "Apache-2.0"
+authors = [{ name = "Example Author" }]
+dependencies = ["sane-core>=1.0.0,<2"]
+
+# It IS registered (so it is a "plugin"), yet it violates the Contract inside —
+# proving that registration alone is necessary but not sufficient. A2 is
+# satisfied here; A1/A3/B2/B3 are not.
+[project.entry-points."sane.plugins"]
+example-rogue = "sane_plugin_example_rogue.plugin:ExampleRoguePlugin"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["sane_plugin_example_rogue"]

@@ -1,0 +1,53 @@
+"""FastAPI dependencies for the auth module.
+
+The primary dependency, :func:`get_current_user`, reads the session cookie,
+validates the token, and returns the authenticated User. Used on every
+protected route (including `/me`).
+"""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import Cookie, Depends, HTTPException, status
+
+from sane_core.auth.models import User
+from sane_core.auth.service import get_session_by_token, get_user_by_email
+from sane_core.deps import DbSession
+
+SESSION_COOKIE_NAME = "sane_session"
+
+
+async def get_current_user(
+    db: DbSession,
+    session_cookie: Annotated[str | None, Cookie(alias=SESSION_COOKIE_NAME)] = None,
+) -> User:
+    """Resolve the current authenticated user or raise 401.
+
+    Reads the session cookie, looks up the session by token hash, verifies
+    non-expiry, and loads the User. Any failure returns 401 with a generic
+    message — no information leakage about whether the cookie was missing,
+    the session expired, or the user was deleted.
+    """
+    credentials_error = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Not authenticated",
+    )
+    if not session_cookie:
+        raise credentials_error
+
+    session = await get_session_by_token(db, session_cookie)
+    if session is None:
+        raise credentials_error
+
+    # Use email lookup (loaded attr on session.user) to avoid a second query
+    # while keeping the logic tied to the user record being current.
+    user = await get_user_by_email(db, session.user.email)
+    if user is None:
+        raise credentials_error
+
+    return user
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
+"""Type alias for routes: ``async def route(user: CurrentUser): ...``"""
