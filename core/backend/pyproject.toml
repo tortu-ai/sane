@@ -57,6 +57,9 @@ dependencies = [
     "structlog>=26.1.0",
     "asgi-correlation-id>=5.0.1",
     "sentry-sdk>=2.30,<3",          # 2.x has send_default_pii; 3.x replaced it
+    # Translations: reads the .po string files and negotiates languages
+    # (sane_core.i18n). BSD-3-Clause.
+    "babel>=2.19.0",
 ]
 
 # Built-ins ride the same discovery path external plugins will use

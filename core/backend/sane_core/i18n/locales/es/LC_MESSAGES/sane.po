@@ -1,0 +1,203 @@
+# Spanish strings for Sane.
+# MACHINE-TRANSLATED: written by a machine from the English file, not yet checked by a person.
+# Remove this line once a Spanish speaker has reviewed every string.
+# Placeholders like {role} are filled in by Sane; keep them as they are.
+msgid ""
+msgstr ""
+"Project-Id-Version: Sane 1.0\n"
+"Report-Msgid-Bugs-To: Sane maintainers\n"
+"POT-Creation-Date: 2026-12-03 00:00+0000\n"
+"PO-Revision-Date: 2026-12-03 00:00+0000\n"
+"Last-Translator: Machine translation (not yet reviewed)\n"
+"Language: es\n"
+"Language-Team: Unassigned\n"
+"Plural-Forms: nplurals=3; plural=(n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "sane.error.account_deleted"
+msgstr "Esta cuenta ha sido eliminada."
+
+msgid "sane.error.admin_required"
+msgstr "Se necesita acceso de administrador."
+
+msgid "sane.error.already_member"
+msgstr "Esa persona ya es miembro."
+
+msgid "sane.error.auth_required"
+msgstr "Inicia sesión primero."
+
+msgid "sane.error.csrf_failed"
+msgstr "Esta solicitud vino de una página que no tiene permiso para hacerla."
+
+msgid "sane.error.group_admin_required"
+msgstr "Solo un administrador del grupo puede nombrar a otro administrador."
+
+msgid "sane.error.group_creation_admin_only"
+msgstr "Aquí solo un administrador de Sane puede crear grupos."
+
+msgid "sane.error.group_not_found"
+msgstr "Ese grupo no existe."
+
+msgid "sane.error.group_required"
+msgstr "Elige primero un grupo en el que trabajar."
+
+msgid "sane.error.group_required_hint"
+msgstr "Define el grupo activo de la sesión."
+
+msgid "sane.error.group_slug_taken"
+msgstr "Ya existe un grupo llamado '{slug}'."
+
+msgid "sane.error.internal_error"
+msgstr "Algo salió mal de nuestro lado."
+
+msgid "sane.error.invalid_email"
+msgstr "Eso no es una dirección de correo electrónico."
+
+msgid "sane.error.invalid_slug"
+msgstr ""
+"El identificador de un grupo usa letras minúsculas, dígitos y guiones, y empieza y termina con "
+"una letra o un dígito."
+
+msgid "sane.error.invite_account_deleted"
+msgstr "Esa cuenta ha sido eliminada y no se puede invitar."
+
+msgid "sane.error.invite_email_mismatch"
+msgstr ""
+"Esta invitación se envió a otra dirección de correo electrónico. Inicia sesión con esa dirección "
+"para aceptarla."
+
+msgid "sane.error.invite_invalid"
+msgstr "Este enlace de invitación ya no es válido."
+
+msgid "sane.error.invite_not_found"
+msgstr "Esa invitación no existe."
+
+msgid "sane.error.last_admin"
+msgstr "Un grupo necesita al menos un administrador."
+
+msgid "sane.error.not_a_member"
+msgstr "Esa persona no es miembro de este grupo."
+
+msgid "sane.error.not_a_member_self"
+msgstr "No eres miembro de ese grupo."
+
+msgid "sane.error.not_allowed"
+msgstr "No tienes permiso para hacer esto."
+
+msgid "sane.error.not_authenticated"
+msgstr "No has iniciado sesión."
+
+msgid "sane.error.not_found"
+msgstr "No se encontró."
+
+msgid "sane.error.not_implemented"
+msgstr "Esto aún no está disponible."
+
+msgid "sane.error.permission_denied"
+msgstr "No tienes permiso para hacer esto ({permission})."
+
+msgid "sane.error.persona_forbidden"
+msgstr "No puedes usar ese perfil."
+
+msgid "sane.error.persona_inactive"
+msgstr "Ese perfil está inactivo."
+
+msgid "sane.error.persona_missing"
+msgstr "El perfil activo '{persona}' no existe."
+
+msgid "sane.error.persona_no_principal"
+msgstr "No hay una identidad autenticada para una ruta que depende del grupo."
+
+msgid "sane.error.persona_none_active"
+msgstr "No hay un perfil activo para quien hace la solicitud."
+
+msgid "sane.error.persona_none_active_hint"
+msgstr "Activa un perfil (cabecera o fila user_active_persona)."
+
+msgid "sane.error.persona_not_found"
+msgstr "Ese perfil no existe."
+
+msgid "sane.error.persona_other_tenant"
+msgstr "El perfil solicitado pertenece a otro grupo."
+
+msgid "sane.error.persona_requested_inactive"
+msgstr "El perfil solicitado está inactivo."
+
+msgid "sane.error.persona_required"
+msgstr "Elige primero un perfil con el que trabajar."
+
+msgid "sane.error.persona_switch_inactive"
+msgstr "No se puede cambiar a un perfil inactivo."
+
+msgid "sane.error.rate_limited"
+msgstr "Demasiadas solicitudes. Inténtalo de nuevo más tarde."
+
+msgid "sane.error.service_key_app_id_required"
+msgstr "Una clave de una aplicación necesita el identificador de la aplicación."
+
+msgid "sane.error.service_key_expiry_naive"
+msgstr "expires_at debe indicar la zona horaria."
+
+msgid "sane.error.service_key_invalid"
+msgstr "Se necesita una clave de servicio válida."
+
+msgid "sane.error.service_key_missing_permission"
+msgstr "Esta clave no tiene el permiso '{permission}'."
+
+msgid "sane.error.service_key_name_required"
+msgstr "Una clave de servicio necesita un nombre."
+
+msgid "sane.error.service_key_not_found"
+msgstr "Esa clave de servicio no existe."
+
+msgid "sane.error.service_key_other_group"
+msgstr "Esta clave pertenece a otro grupo."
+
+msgid "sane.error.service_key_permissions_required"
+msgstr "Una clave de servicio necesita al menos un permiso."
+
+msgid "sane.error.translation_key_invalid"
+msgstr "'{key}' no es una clave de texto como 'sane.login.title'."
+
+msgid "sane.error.translation_language_unsupported"
+msgstr "Sane no tiene textos para '{language}'. Elige uno de: {languages}."
+
+msgid "sane.error.translation_override_not_found"
+msgstr "No hay una corrección para ese texto en ese idioma."
+
+msgid "sane.error.translation_placeholders"
+msgstr "El texto usa marcadores que el original no tiene: {names}."
+
+msgid "sane.error.unknown_role"
+msgstr "El rol '{role}' no está registrado."
+
+msgid "sane.error.validation_error"
+msgstr "Parte de lo que enviaste no es válido."
+
+msgid "sane.permission.group.edit"
+msgstr "Cambiar el nombre y los ajustes del grupo"
+
+msgid "sane.permission.group.view"
+msgstr "Ver el grupo"
+
+msgid "sane.permission.members.invite"
+msgstr "Invitar a personas"
+
+msgid "sane.permission.members.manage"
+msgstr "Cambiar roles y quitar miembros"
+
+msgid "sane.permission.members.view"
+msgstr "Ver quién está en el grupo"
+
+msgid "sane.role.admin"
+msgstr "Administrador"
+
+msgid "sane.role.member"
+msgstr "Miembro"
+
+msgid "sane.role.viewer"
+msgstr "Lector"
+
