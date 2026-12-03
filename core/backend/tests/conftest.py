@@ -70,6 +70,7 @@ from collections.abc import AsyncGenerator, Iterator
 import asyncpg
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
@@ -79,7 +80,7 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.pool import NullPool
 
 from sane_core.config import get_settings
-from sane_core.database import Base, get_db, reset_engine
+from sane_core.database import SANE_SCHEMA, Base, get_db, reset_engine
 from sane_core.main import create_app
 from sane_core.security import reset_rate_limits
 
@@ -152,6 +153,7 @@ async def _build_template() -> None:
     engine = create_async_engine(database_url(_TEMPLATE_NAME), poolclass=NullPool)
     try:
         async with engine.begin() as conn:
+            await conn.execute(text(f'CREATE SCHEMA "{SANE_SCHEMA}"'))
             await conn.run_sync(Base.metadata.create_all)
     finally:
         await engine.dispose()

@@ -302,7 +302,7 @@ async def test_a_group_with_rows_cannot_be_deleted(db: AsyncSession) -> None:
     db.add(Persona(persona_id="p", tenant_id=group.id, display_name="p", provenance="x"))
     await db.flush()
     with pytest.raises(IntegrityError):
-        await db.execute(text("DELETE FROM tenants WHERE id = :id"), {"id": group.id})
+        await db.execute(text("DELETE FROM sane.tenants WHERE id = :id"), {"id": group.id})
 
 
 async def test_invite_rows_hold_no_raw_token(db: AsyncSession) -> None:
