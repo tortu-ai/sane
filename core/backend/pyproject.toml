@@ -51,11 +51,14 @@ dependencies = [
 
 # Built-ins ride the same discovery path external plugins will use
 # (ADR_S0013 §2). Built-ins are implicitly pin-allowed by distribution
-# identity (ep.dist.name == "sane-core"). Since 0.5.0 the only built-in is
-# design-agent — the blog target fulfillers ship from sane-plugins as
+# identity (ep.dist.name == "sane-core"). The built-ins are design-agent and
+# oauth-connect — the blog target fulfillers ship from sane-plugins as
 # sane-plugin-publish / sane-plugin-aggregate (spec 003, Extraction Wave 1).
 [project.entry-points."sane.plugins"]
 design-agent = "sane_core.plugins.builtin.design_agent:DesignAgentPlugin"
+# Sign-in (Google, Microsoft, magic link). A built-in so it is on by default:
+# every app needs sign-in, and built-ins load without a pin.
+oauth-connect = "sane_core.plugins.builtin.oauth_connect.plugin:OAuthConnectPlugin"
 
 # ---------------------------------------------------------------------------
 # Dependency groups (uv-native; spec 003 research R6)

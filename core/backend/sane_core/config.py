@@ -10,6 +10,7 @@ import warnings
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet
 from pydantic import Field, field_validator, model_validator
@@ -137,6 +138,30 @@ class Settings(BaseSettings):
     magic_link_rate_limit_per_email: int = Field(default=5, ge=1, le=1000)
     magic_link_rate_limit_per_ip: int = Field(default=20, ge=1, le=10000)
     magic_link_rate_window_minutes: int = Field(default=60, ge=1, le=1440)
+
+    # --- oauth-connect plugin ---------------------------------------------
+    # The public origin people reach the app at (scheme + host, no path).
+    # OAuth redirect URIs are built from it, never from the request's Host
+    # header. Empty means the first ALLOWED_ORIGINS entry (the frontend,
+    # which proxies /api/* to the backend).
+    app_base_url: str = Field(
+        default="",
+        description="Public origin for OAuth redirect URIs, e.g. https://app.example.com.",
+    )
+    # Connecting outside accounts (Google). Off unless turned on. Empty
+    # client id/secret fall back to the Google sign-in client
+    # (AUTH_GOOGLE_CLIENT_ID/SECRET), which needs the connect callback
+    # registered as a second redirect URI.
+    oauth_connect_google_enabled: bool = Field(default=False)
+    oauth_connect_google_client_id: str = Field(default="")
+    oauth_connect_google_client_secret: str = Field(default="")
+    oauth_connect_google_scopes: str = Field(
+        default="openid email",
+        description=(
+            "Space-separated Google scopes asked for when connecting an account, "
+            "e.g. 'openid email https://www.googleapis.com/auth/drive.readonly'."
+        ),
+    )
 
     # --- Registry health polling (Phase 2 Commit 5) -----------------------
     # Interval between health polls per registered app, in seconds. 0 disables
@@ -270,6 +295,19 @@ class Settings(BaseSettings):
         return [p.strip() for p in self.tenancy_exempt_prefixes.split(",") if p.strip()]
 
     @property
+    def public_base_url(self) -> str:
+        """The origin OAuth redirect URIs are built on (no trailing slash).
+
+        ``APP_BASE_URL`` when set, else the first ``ALLOWED_ORIGINS`` entry.
+        Raises ``RuntimeError`` when neither names an origin.
+        """
+        base = self.app_base_url or next(iter(self.cors_origins), "")
+        if not base:
+            msg = "Set APP_BASE_URL (or ALLOWED_ORIGINS) to build OAuth redirect URIs"
+            raise RuntimeError(msg)
+        return base.rstrip("/")
+
+    @property
     def is_production(self) -> bool:
         return self.env == "production"
 
@@ -306,6 +344,22 @@ class Settings(BaseSettings):
         if isinstance(v, str) and not v.strip():
             return None
         return v
+
+    @field_validator("app_base_url")
+    @classmethod
+    def _validate_app_base_url(cls, v: str) -> str:
+        """APP_BASE_URL must be a bare http(s) origin: no path, query or fragment."""
+        value = v.strip().rstrip("/")
+        if not value:
+            return ""
+        parts = urlsplit(value)
+        if parts.scheme not in ("http", "https") or not parts.netloc:
+            msg = "APP_BASE_URL must start with http:// or https:// and name a host"
+            raise ValueError(msg)
+        if parts.path or parts.query or parts.fragment or "@" in parts.netloc:
+            msg = "APP_BASE_URL must be an origin only (no path, query, fragment or user info)"
+            raise ValueError(msg)
+        return value
 
     @field_validator("allowed_origins")
     @classmethod
@@ -390,6 +444,25 @@ class Settings(BaseSettings):
         )
 
     @property
+    def google_connect_client_id(self) -> str:
+        """Client id for connecting Google accounts (falls back to sign-in's)."""
+        return self.oauth_connect_google_client_id or self.auth_google_client_id
+
+    @property
+    def google_connect_client_secret(self) -> str:
+        """Client secret for connecting Google accounts (falls back to sign-in's)."""
+        return self.oauth_connect_google_client_secret or self.auth_google_client_secret
+
+    @property
+    def google_connect_effectively_enabled(self) -> bool:
+        """True iff connecting Google is on AND a client id + secret resolve."""
+        return bool(
+            self.oauth_connect_google_enabled
+            and self.google_connect_client_id
+            and self.google_connect_client_secret
+        )
+
+    @property
     def magic_link_effectively_enabled(self) -> bool:
         """True iff magic-link flag is on AND provider config is complete.
 
@@ -453,6 +526,18 @@ class Settings(BaseSettings):
             msg = (
                 "AUTH_MICROSOFT_ENABLED is true but AUTH_MICROSOFT_CLIENT_ID/"
                 "AUTH_MICROSOFT_CLIENT_SECRET are not set."
+            )
+            if prod:
+                raise ValueError(msg)
+            warnings.warn(msg, RuntimeWarning, stacklevel=2)
+
+        if self.oauth_connect_google_enabled and not (
+            self.google_connect_client_id and self.google_connect_client_secret
+        ):
+            msg = (
+                "OAUTH_CONNECT_GOOGLE_ENABLED is true but no client is set: set "
+                "OAUTH_CONNECT_GOOGLE_CLIENT_ID/OAUTH_CONNECT_GOOGLE_CLIENT_SECRET "
+                "(or the AUTH_GOOGLE_* pair they fall back to)."
             )
             if prod:
                 raise ValueError(msg)
