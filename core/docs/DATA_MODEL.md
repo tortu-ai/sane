@@ -102,6 +102,11 @@ migration of their own.
   from before rule 3.
 - `personas.persona_id` is an app-chosen `String(100)` key, not a UUID.
 - `sane_config` is a single-row table keyed by the integer `1`.
+- The job queue's tables (`procrastinate_jobs` and three more) are
+  procrastinate's own design (integer ids, its own enum types). They sit in
+  a `procrastinate` Postgres schema of their own, are created from
+  procrastinate's schema SQL by migration `d24ca4ea7cc2`, and are never
+  changed by hand. See `JOBS.md`.
 
 ## Users (`users`)
 

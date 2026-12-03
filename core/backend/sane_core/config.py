@@ -270,6 +270,16 @@ class Settings(BaseSettings):
         ),
     )
 
+    # --- Background jobs (sane_core.jobs) ---------------------------------
+    jobs_modules: str = Field(
+        default="",
+        description=(
+            "Comma-separated Python modules the job worker imports before it starts "
+            "(env JOBS_MODULES), so an app's tasks are known: each module registers "
+            "its blueprint with sane_core.jobs.register_jobs. Plugins need no entry."
+        ),
+    )
+
     # --- Tenancy / isolation (feature 533-tenancy, opt-in) ----------------
     # OFF by default: bare sane-core and existing distributions stay
     # single-tenant. When true, ``create_sane_app`` mounts ``TenancyMiddleware``
@@ -376,6 +386,11 @@ class Settings(BaseSettings):
     def plugins_disabled(self) -> list[str]:
         """Parse ``sane_plugins_disabled`` into a clean id list."""
         return [p.strip() for p in self.sane_plugins_disabled.split(",") if p.strip()]
+
+    @property
+    def jobs_module_list(self) -> list[str]:
+        """Parse ``jobs_modules`` into a clean module-path list."""
+        return [m.strip() for m in self.jobs_modules.split(",") if m.strip()]
 
     @property
     def tenancy_scoped_prefix_list(self) -> list[str]:

@@ -2,6 +2,7 @@
 #
 # Usage:
 #     scripts/dev.sh          # starts backend + frontend with file watching
+#     docker compose up -d worker   # the background job worker (docs/JOBS.md)
 #     docker compose down     # stops + removes containers
 #
 # Secrets come through scripts/with-secrets.sh, from the values in .env or
@@ -40,7 +41,7 @@ services:
       context: ..
       dockerfile: core/deploy/docker/Dockerfile.backend
     container_name: sane_backend
-    environment:
+    environment: &backend_environment
       ENV: development
       DEBUG: "true"
       # Composed from the postgres service, as in docker-compose.prod.yml.
@@ -86,6 +87,30 @@ services:
       postgres:
         condition: service_healthy
     command: ["uvicorn", "sane_core.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/sane_core"]
+
+  # Background jobs and periodic tasks (docs/JOBS.md). Same image and
+  # settings as the backend; it starts once the backend is healthy, so the
+  # backend's entrypoint has applied the migrations (the procrastinate schema
+  # included). No hot reload: restart it after changing a task.
+  worker:
+    build:
+      context: ..
+      dockerfile: core/deploy/docker/Dockerfile.backend
+    container_name: sane_worker
+    environment:
+      <<: *backend_environment
+      # Modules that register an app's tasks (sane_core.jobs.register_jobs).
+      JOBS_MODULES: ${JOBS_MODULES:-}
+    volumes:
+      - ./backend/sane_core:/app/sane_core:cached
+      - ./backend/alembic:/app/alembic:cached
+    depends_on:
+      backend:
+        condition: service_healthy
+    command: ["python", "-m", "sane_core.cli", "jobs", "worker"]
+    # The image's healthcheck polls the API, which the worker doesn't serve.
+    healthcheck:
+      disable: true
 
   frontend:
     build:
