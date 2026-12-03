@@ -13,103 +13,39 @@ sanitizer:
   ``__init__``. A route returning such a model therefore emits sanitized HTML
   whether or not the author remembered to sanitize.
 
-Sanitization is delegated to ``nh3`` (Rust ``ammonia`` bindings) — a vetted
-allowlist sanitizer. We never hand-roll regex stripping.
+Sanitization is :func:`sane_core.security.html.sanitize` with the
+``POST_BODY`` profile, so post bodies and user HTML share one sanitizer and
+one set of allowlists (``sane_core/security/html.py``). The names below are
+kept for existing imports.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
-import nh3
 from pydantic import GetCoreSchemaHandler
 from pydantic_core import CoreSchema, core_schema
 
-# ---------------------------------------------------------------------------
-# Allowlist — formatting/structure tags only. No <script>, <style>, <iframe>,
-# <object>, <embed>, <form>, event-handler attributes, or non-http(s) URLs.
-# ---------------------------------------------------------------------------
+from sane_core.security.html import POST_BODY, sanitize
 
-ALLOWED_TAGS: frozenset[str] = frozenset(
-    {
-        "a",
-        "abbr",
-        "b",
-        "blockquote",
-        "br",
-        "code",
-        "del",
-        "div",
-        "em",
-        "figcaption",
-        "figure",
-        "h1",
-        "h2",
-        "h3",
-        "h4",
-        "h5",
-        "h6",
-        "hr",
-        "i",
-        "img",
-        "li",
-        "mark",
-        "ol",
-        "p",
-        "pre",
-        "s",
-        "small",
-        "span",
-        "strong",
-        "sub",
-        "sup",
-        "table",
-        "tbody",
-        "td",
-        "th",
-        "thead",
-        "tr",
-        "u",
-        "ul",
-    }
-)
+#: Tags a post body keeps (``POST_BODY.tags``).
+ALLOWED_TAGS: frozenset[str] = POST_BODY.tags
 
-# Per-tag attribute allowlist. Everything not listed is dropped — including
-# every ``on*`` event handler and ``style`` (blocks inline-CSS injection).
-ALLOWED_ATTRIBUTES: dict[str, set[str]] = {
-    # NB: no "rel" here — nh3 manages the rel attribute itself because
-    # ``link_rel`` is set below (listing it too is a hard nh3 error).
-    "a": {"href", "title"},
-    "img": {"src", "alt", "title", "width", "height"},
-    "td": {"colspan", "rowspan"},
-    "th": {"colspan", "rowspan", "scope"},
-}
+#: Per-tag attributes a post body keeps (``POST_BODY.attributes``).
+ALLOWED_ATTRIBUTES: Mapping[str, frozenset[str]] = POST_BODY.attributes
 
-# Only these URL schemes survive on href/src. Kills javascript:, data:,
-# vbscript:, file:, etc. (audit F2 is the frontend twin of this rule).
-ALLOWED_URL_SCHEMES: frozenset[str] = frozenset({"http", "https", "mailto"})
-
-# rel forced onto every surviving <a> so sanitized links can't reach back
-# into the opener context.
-_LINK_REL = "noopener noreferrer nofollow"
+#: Every scheme a post body's links and images may use.
+ALLOWED_URL_SCHEMES: frozenset[str] = POST_BODY.link_schemes | POST_BODY.image_schemes
 
 
 def sanitize_html(raw: str) -> str:
-    """Return ``raw`` with everything outside the allowlist removed.
+    """Return post-body HTML with everything outside ``POST_BODY`` removed.
 
-    Idempotent: sanitizing already-sanitized HTML is a no-op. Delegates to
-    ``nh3.clean`` (ammonia) — a vetted allowlist sanitizer, not regex.
+    Idempotent: sanitizing already-sanitized HTML is a no-op. For HTML a user
+    typed, use :func:`sane_core.security.html.sanitize_html` (stricter).
     """
-    if not raw:
-        return ""
-    return nh3.clean(
-        raw,
-        tags=set(ALLOWED_TAGS),
-        attributes={tag: set(attrs) for tag, attrs in ALLOWED_ATTRIBUTES.items()},
-        url_schemes=set(ALLOWED_URL_SCHEMES),
-        link_rel=_LINK_REL,
-        strip_comments=True,
-    )
+    return sanitize(raw, POST_BODY)
 
 
 class SafeHtml(str):
