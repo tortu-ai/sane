@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 
+import { DemoBanner } from "@/components/demo/Demo_Banner";
 import { ThemeProvider } from "@/components/Theme_Provider";
 
 import "./globals.css";
@@ -38,6 +39,7 @@ export default function RootLayout({
           enableSystem
           disableTransitionOnChange
         >
+          <DemoBanner />
           {children}
         </ThemeProvider>
       </body>

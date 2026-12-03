@@ -317,7 +317,27 @@ looks like a secret and refuses details over 2000 characters.
 Sane records these today: `user.profile.update`, `user.delete`,
 `connection.create`, `connection.update`, `connection.delete`,
 `connections.rotate_keys`, `service_key.issue`, `service_key.revoke`,
-`membership.request`, `membership.approve`, `membership.decline`.
+`membership.request`, `membership.approve`, `membership.decline`,
+`demo.seed`, `demo.wipe`.
+
+## Demo marks (`demo_marks`)
+
+Which users and groups are demo data (`sane_core.demo`, see `DEMO.md`). The
+demo seed marks each user and group it makes; the demo reset deletes exactly
+the marked ones, plus groups only demo users belong to, and what hangs off
+them. Nothing else in the database is touched.
+
+| Column | Type | Notes |
+|---|---|---|
+| `kind` | `String(16)` | `user` or `group` |
+| `target_id` | `String(36)` | a `users.id` or a `tenants.id`; unique with `kind` |
+| `created_at` | timestamp | |
+
+`target_id` points at a different table for each kind, so it has no foreign
+key (like `connections.owner_id`). Demo users are deleted outright on a
+reset, not soft-deleted (an exception to rule 9), so their `@example.com`
+addresses are free for the next seed; their audit rows stay. The reset
+writes `demo.wipe` and the seed `demo.seed` to the audit log.
 
 ## Sign-up gate (no table)
 

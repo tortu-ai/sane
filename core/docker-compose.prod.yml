@@ -113,6 +113,10 @@ services:
       - SANE_PLUGINS_DISABLED
       - SANE_PYPROJECT_PATH
       - JOBS_MODULES
+      # Demo sites only (docs/DEMO.md).
+      - DEMO
+      - DEMO_RESET_CRON
+      - DEMO_ALLOW_PRODUCTION_RESET
     volumes:
       - ./keys:/app/keys:ro
     depends_on:

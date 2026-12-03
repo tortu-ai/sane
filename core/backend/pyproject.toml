@@ -68,6 +68,10 @@ dependencies = [
     # (see docs/JOBS.md).
     "procrastinate==3.12.0",
     "psycopg[binary]>=3.3.9",
+
+    # Demo mode (sane_core.demo): fake values for demo data, seeded so runs
+    # repeat. polyfactory (MIT), with Faker (MIT).
+    "polyfactory>=3.5.0",
 ]
 
 # Built-ins ride the same discovery path external plugins will use
