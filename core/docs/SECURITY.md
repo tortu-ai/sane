@@ -29,7 +29,10 @@
 | XSS | React escapes by default. User HTML is sanitized on write with `sane_core.security.html.sanitize_html` (nh3 allowlist) and rendered only through the `SafeHtml` component. ESLint (`core/frontend/eslint.config.mjs`) fails on `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML` assignment, `insertAdjacentHTML`, `document.write` and `javascript:` URLs; Semgrep rules in `.semgrep/xss.yml` cover the same plus Python HTML sinks. See User HTML below | 1 |
 | SQL injection | SQLAlchemy ORM only, no raw SQL strings | All |
 | Error responses | `HTTPException` with `{"detail": "..."}` — never expose stack traces | 1 |
-| Dependency audit | `pip-audit` (Python) + `pnpm audit` (Node) in CI + weekly scheduled run | 1 |
+| Dependency audit | `pip-audit` (Python) + `pnpm audit` (Node, high or critical) on every PR and push to main + weekly scheduled run (`sec-continuous.yml`) | 1 |
+| Secrets in git | gitleaks on every PR (its commits) and push (the pushed commits); the whole history on the weekly run and before a release. Made-up values in test code are allowed by `.gitleaks.toml` (test folders and the exact fake values), so a full-history scan stays green; other reviewed false positives are listed in `.gitleaksignore` | 1 |
+| Static analysis | Semgrep with the community rules (github.com/semgrep/semgrep-rules at a pinned commit, no account) plus the repo's own `.semgrep/` rules, on every PR and push; ERROR-severity security rules that are not audit rules, and every ERROR-severity rule of the repo's own, fail the build, the rest are listed in the job summary | 1 |
+| Image scan | Trivy on the backend and frontend images before a release (`sec-release.yml`, called by `core-release.yml`), failing on HIGH or CRITICAL vulnerabilities that have a fix | 1 |
 | Plugin isolation | Plugins declare required connections; Sane enforces scope at delegation time | 4 |
 | Secrets in logs | Never log tokens, passwords, cookie values, or decrypted credentials, and no emails at INFO. The structlog pipeline (`sane_core.observability`) also redacts structured keys that look like secrets (password, token, secret, cookie, authorization, api key, DSN) and `email` at INFO and above. uvicorn's access log is off (it prints query strings, e.g. an OAuth `code`); Sane's own access line logs method, route template, status and duration only. httpx request lines are raised to WARNING | All |
 | Error tracking | sentry-sdk to GlitchTip only when `SENTRY_DSN` is set: `send_default_pii=False`, no local variables, no request bodies, and query strings and cookies dropped in `before_send` | 1 |
@@ -98,7 +101,9 @@ use `sanitize_html`.
   A finding that is safe gets a `nosemgrep: <rule-id>` comment with the
   reason next to it (the CLI scaffold renderer is one: it writes source
   files, not HTML). `core/backend/tests/test_semgrep_rules.py` checks that
-  the file parses.
+  the file parses. The Semgrep job in `sec-continuous.yml` loads `.semgrep/`
+  beside the pinned community rules on every PR and push, and any
+  ERROR-severity finding from it fails the job.
 
 ---
 

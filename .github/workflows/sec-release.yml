@@ -1,0 +1,181 @@
+name: sec-release
+
+# Reusable security gate to run before a release, for sane-core and for app
+# repos built on Sane: everything in sec-continuous.yml, plus a Trivy scan of
+# each Docker image the release ships, failing on HIGH or CRITICAL
+# vulnerabilities. Nothing here needs an account, a token or a secret.
+#
+# By default Trivy skips vulnerabilities that have no fixed version yet
+# (ignore-unfixed): those cannot be fixed by rebuilding, and a slim Debian
+# base image carries dozens of them. A fixed version that the image does not
+# have yet fails the gate; rebuild on a newer base image or upgrade the
+# package.
+#
+# From an app repo (pin to a sane tag or commit, never a branch):
+#
+#   jobs:
+#     security:
+#       uses: tortu-ai/sane/.github/workflows/sec-release.yml@<tag or sha>
+#       with:
+#         python-directory: backend
+#         node-directories: frontend
+#         images: >-
+#           [{"name": "backend", "context": "backend", "file": "backend/Dockerfile"},
+#            {"name": "frontend", "context": "frontend", "file": "frontend/Dockerfile"}]
+#     release:
+#       needs: security
+#       ...
+
+on:
+  workflow_call:
+    inputs:
+      # --- passed to sec-continuous.yml (see that file) ---
+      ref:
+        type: string
+        default: ""
+      python-directory:
+        type: string
+        default: backend
+      sync-args:
+        type: string
+        default: "--frozen"
+      python-version:
+        type: string
+        default: "3.12"
+      uv-version:
+        type: string
+        default: "0.11.7"
+      pip-audit-version:
+        type: string
+        default: "2.10.1"
+      node-directories:
+        type: string
+        default: frontend
+      node-version:
+        type: string
+        default: "20"
+      pnpm-version:
+        type: string
+        default: "10.33.0"
+      pnpm-audit-level:
+        type: string
+        default: high
+      gitleaks-version:
+        type: string
+        default: "8.30.1"
+      gitleaks-sha256:
+        type: string
+        default: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      semgrep-version:
+        type: string
+        default: "1.186.0"
+      semgrep-rules-ref:
+        type: string
+        default: a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2
+      semgrep-rule-paths:
+        type: string
+        default: |
+          python
+          javascript
+          typescript
+          dockerfile
+          yaml/github-actions
+          generic/secrets
+          generic/nginx
+      # --- image scans ---
+      images:
+        description: >-
+          JSON list of images to build and scan, each
+          {"name": ..., "context": ..., "file": ...} with paths from the repo
+          root. "[]" skips the image scans.
+        type: string
+        default: "[]"
+      trivy-version:
+        type: string
+        default: "0.76.2"
+      trivy-sha256:
+        description: SHA-256 of trivy_<version>_Linux-64bit.tar.gz (from the release's checksums file).
+        type: string
+        default: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+      trivy-severity:
+        type: string
+        default: HIGH,CRITICAL
+      ignore-unfixed:
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+
+  continuous:
+    name: Continuous checks
+    uses: ./.github/workflows/sec-continuous.yml
+    with:
+      ref: ${{ inputs.ref }}
+      python-directory: ${{ inputs.python-directory }}
+      sync-args: ${{ inputs.sync-args }}
+      python-version: ${{ inputs.python-version }}
+      uv-version: ${{ inputs.uv-version }}
+      pip-audit-version: ${{ inputs.pip-audit-version }}
+      node-directories: ${{ inputs.node-directories }}
+      node-version: ${{ inputs.node-version }}
+      pnpm-version: ${{ inputs.pnpm-version }}
+      pnpm-audit-level: ${{ inputs.pnpm-audit-level }}
+      gitleaks-version: ${{ inputs.gitleaks-version }}
+      gitleaks-sha256: ${{ inputs.gitleaks-sha256 }}
+      semgrep-version: ${{ inputs.semgrep-version }}
+      semgrep-rules-ref: ${{ inputs.semgrep-rules-ref }}
+      semgrep-rule-paths: ${{ inputs.semgrep-rule-paths }}
+
+  images:
+    name: Trivy (${{ matrix.image.name }} image)
+    if: inputs.images != '' && inputs.images != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(inputs.images) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f  # v3
+
+      - name: Build the image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8  # v6
+        with:
+          context: ${{ matrix.image.context }}
+          file: ${{ matrix.image.file }}
+          push: false
+          load: true
+          tags: sec-release/${{ matrix.image.name }}:scan
+          cache-from: type=gha,scope=${{ matrix.image.name }}
+
+      - name: Install Trivy
+        env:
+          VERSION: ${{ inputs.trivy-version }}
+          SHA256: ${{ inputs.trivy-sha256 }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o trivy.tar.gz \
+            "https://github.com/aquasecurity/trivy/releases/download/v${VERSION}/trivy_${VERSION}_Linux-64bit.tar.gz"
+          echo "${SHA256}  trivy.tar.gz" | sha256sum -c -
+          tar -xzf trivy.tar.gz trivy
+          ./trivy --version
+
+      - name: Scan (fail on ${{ inputs.trivy-severity }})
+        env:
+          IMAGE: sec-release/${{ matrix.image.name }}:scan
+          SEVERITY: ${{ inputs.trivy-severity }}
+          IGNORE_UNFIXED: ${{ inputs.ignore-unfixed }}
+        run: |
+          args=(image "--scanners=vuln,secret" --severity "$SEVERITY" --exit-code 1 --no-progress)
+          if [ "$IGNORE_UNFIXED" = "true" ]; then
+            args+=(--ignore-unfixed)
+          fi
+          "$RUNNER_TEMP/trivy" "${args[@]}" "$IMAGE"
