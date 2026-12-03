@@ -91,9 +91,12 @@ dependencies = [
 # BSD-3-Clause, but its binary wheels are GPL-2.0 as a whole (they bundle the
 # x265 encoder) and Sane ships no GPL code, so it is opt-in: an app that
 # wants HEIC depends on `sane-core[heic]` and accepts that licence for its
-# own build. Without it, a HEIC upload is refused as unreadable. ADR_S0020.
+# own build (or builds it from source, decode only, as Sane's Docker image
+# does: deploy/docker/Dockerfile.backend). Without it, a HEIC upload is
+# refused as unreadable. 1.9.0 needs libheif 1.23.7, which has no open
+# decode advisory. ADR_S0020.
 heic = [
-    "pillow-heif>=1.0",
+    "pillow-heif>=1.9.0",
 ]
 
 # Built-ins ride the same discovery path external plugins will use
@@ -120,7 +123,7 @@ dev = [
     "pip-audit>=2.7.0",
     "pip-licenses>=6.0.0",
     # The tests decode HEIC too; dev tools are never shipped (see `heic`).
-    "pillow-heif>=1.0",
+    "pillow-heif>=1.9.0",
 ]
 # Transition coverage: the extracted plugin packages, installed back into the
 # dev environment so the suite exercises the real packaged fulfillers.
