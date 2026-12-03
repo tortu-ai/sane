@@ -1,0 +1,100 @@
+{
+  "name": "@tortu-ai/sane-ui",
+  "version": "0.1.0",
+  "description": "Sane's look and shell for React/Next.js apps: theme tokens, shadcn-style primitives, the shell frame and an opt-in PWA shell on Serwist.",
+  "license": "Apache-2.0",
+  "author": "Tortu",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tortu-ai/sane.git",
+    "directory": "core/ui"
+  },
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./ui/*": {
+      "types": "./dist/components/ui/*.d.ts",
+      "default": "./dist/components/ui/*.js"
+    },
+    "./utils": {
+      "types": "./dist/lib/utils.d.ts",
+      "default": "./dist/lib/utils.js"
+    },
+    "./theme": {
+      "types": "./dist/theme/index.d.ts",
+      "default": "./dist/theme/index.js"
+    },
+    "./shell": {
+      "types": "./dist/shell/index.d.ts",
+      "default": "./dist/shell/index.js"
+    },
+    "./pwa": {
+      "types": "./dist/pwa/config.d.ts",
+      "default": "./dist/pwa/config.js"
+    },
+    "./pwa/manifest": {
+      "types": "./dist/pwa/manifest.d.ts",
+      "default": "./dist/pwa/manifest.js"
+    },
+    "./pwa/worker": {
+      "types": "./dist/pwa/worker.d.ts",
+      "default": "./dist/pwa/worker.js"
+    },
+    "./styles.css": "./styles/sane.css",
+    "./tokens.css": "./styles/tokens.css",
+    "./themes.css": "./styles/themes.css",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "styles",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch",
+    "prepare": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.9.0",
+    "@serwist/next": "9.5.14",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.86.0",
+    "serwist": "9.5.14",
+    "tailwind-merge": "^3.7.3"
+  },
+  "peerDependencies": {
+    "next": ">=15.5.0",
+    "next-themes": "^0.4.6",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwindcss": "^4.0.0"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3.3.7",
+    "@types/node": "^20.19.43",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "15.5.29",
+    "next": "15.5.29",
+    "next-themes": "^0.4.6",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

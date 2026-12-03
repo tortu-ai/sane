@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { useAuthStore } from "@/lib/stores/auth";
-import { ThemeToggle } from "@/components/Theme_Toggle";
+import { ThemeToggle } from "@tortu-ai/sane-ui/theme";
 
 /**
  * User account / settings page.

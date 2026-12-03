@@ -34,7 +34,7 @@
 - **Runtime:** React 19
 - **Language:** TypeScript strict mode
 - **Styling:** Tailwind 4 with `@theme` block consuming LCH tokens
-- **Primitives:** shadcn/ui (owned source in `components/ui/`, on Radix UI)
+- **Primitives:** shadcn/ui (owned source in `ui/src/components/ui/`, the `@tortu-ai/sane-ui` package, on Base UI)
 - **State:** Zustand (client) + TanStack Query (server)
 - **Forms:** React Hook Form + Zod
 - **Theming:** next-themes
@@ -148,7 +148,7 @@ See `AGENTS.md` for the full Tortu agent roster (COS, BLD, PMX, QAE, UID, OPS, R
 | `backend/alembic/` | Database migrations |
 | `backend/tests/` | pytest suites |
 | `frontend/app/` | Next.js App Router routes |
-| `frontend/components/ui/` | shadcn primitives (owned source) |
+| `ui/` | `@tortu-ai/sane-ui`: theme tokens, shadcn primitives, shell frame, opt-in PWA shell (pnpm workspace package) |
 | `frontend/components/layout/` | Shell, Sidebar, TopBar, etc. |
 | `frontend/lib/api/` | API client + per-module fetchers |
 | `frontend/lib/stores/` | Zustand stores |
