@@ -7,7 +7,8 @@ Every upload goes through :func:`process_picture`, and only what it returns is
 stored. The original bytes are never kept or served:
 
 * The bytes are decoded with Pillow (and pillow-heif for HEIC, when the
-  ``heic`` extra is installed), whatever the file name or content type said.
+  ``heic`` extra is installed, as it is in Sane's Docker image), whatever the
+  file name or content type said.
   Only JPEG, PNG, WebP, GIF, AVIF and HEIC are tried, so no other decoder
   (and nothing that shells out, such as EPS) ever sees the bytes.
 * The size is checked from the header before any pixel is decoded:
@@ -53,7 +54,9 @@ from sane_core.storage import MediaStorePort, get_media_store
 
 logger = logging.getLogger(__name__)
 
-try:  # The `heic` extra (pillow-heif): see ADR_S0020 for why it is opt-in.
+# The `heic` extra (pillow-heif): opt-in for a pip install, on in Sane's Docker
+# image, where it is built from source, decode only. ADR_S0020 says why.
+try:
     from pillow_heif import register_heif_opener
 except ImportError:  # pragma: no cover - the dev environment installs it
     HEIC_SUPPORTED = False

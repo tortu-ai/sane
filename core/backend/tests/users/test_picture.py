@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import io
+import os
 from pathlib import Path
 
 import pytest
@@ -33,6 +34,20 @@ from sane_core.users.picture import (
 PASSWORD = "correct-horse-battery-staple"
 ME = "/api/v1/auth/me"
 PICTURE = "/api/v1/auth/me/picture"
+
+#: A real HEIC file, 300x200, half red and half blue, with EXIF orientation 6
+#: (rotate 90 clockwise), a camera make, a description and a GPS position.
+#: Made once with pillow-heif's wheel (its x265 encoder), since Sane's Docker
+#: image decodes HEIC but can't encode it. 792 bytes.
+HEIC_PHOTO = Path(__file__).parent / "fixtures" / "phone.heic"
+
+# Where HEIC must work (the backend CI job, the Docker image check), a missing
+# decoder fails these tests instead of skipping them.
+REQUIRE_HEIC = os.environ.get("SANE_REQUIRE_HEIC") == "1"
+needs_heic = pytest.mark.skipif(
+    not HEIC_SUPPORTED and not REQUIRE_HEIC,
+    reason="the heic extra (pillow-heif) isn't installed",
+)
 GPS_LATITUDE = (47.0, 39.0, 30.5)  # Spokane-ish: must never come back out
 
 
@@ -213,17 +228,19 @@ def test_an_animation_keeps_its_first_frame_only() -> None:
         assert pixel[0] > 180 and pixel[2] < 60
 
 
-@pytest.mark.skipif(not HEIC_SUPPORTED, reason="the heic extra (pillow-heif) isn't installed")
+@needs_heic
 def test_heic_from_a_phone_is_read() -> None:
-    out = io.BytesIO()
-    _half_and_half().save(out, "HEIF", exif=_exif_with_gps(orientation=6).tobytes(), quality=90)
-    assert out.getvalue()[4:12] in {b"ftypheic", b"ftypmif1", b"ftypheix"}
+    assert HEIC_SUPPORTED, "SANE_REQUIRE_HEIC=1 but pillow-heif isn't installed"
+    data = HEIC_PHOTO.read_bytes()
+    assert data[4:12] == b"ftypheic"
+    assert b"SecretCam" in data  # the metadata the output must lose
 
-    processed = process_picture(out.getvalue())
+    processed = process_picture(data)
 
     large = _assert_clean_webp(processed.large, LARGE_SIDE)
     top = large.getpixel((256, 40))
     assert top[0] > 150 and top[2] < 100  # turned upright, like the JPEG
+    _assert_clean_webp(processed.small, SMALL_SIDE)
 
 
 def test_a_big_jpeg_is_shrunk() -> None:
@@ -338,6 +355,27 @@ async def test_upload_then_fetch_both_sizes(
         )
     ).scalar_one()
     assert (event.actor_id, event.target_id) == (user.id, user.id)
+
+
+@needs_heic
+async def test_heic_upload_comes_back_as_webp(client: AsyncClient) -> None:
+    assert HEIC_SUPPORTED, "SANE_REQUIRE_HEIC=1 but pillow-heif isn't installed"
+    await _register(client)
+
+    response = await _upload(
+        client, HEIC_PHOTO.read_bytes(), name="IMG_0001.HEIC", content_type="image/heic"
+    )
+
+    assert response.status_code == 200, response.text
+    large = await client.get(response.json()["picture_url"])
+    assert large.status_code == 200
+    assert large.headers["content-type"] == "image/webp"
+    image = _assert_clean_webp(large.content, LARGE_SIDE)
+    top = image.getpixel((256, 40))
+    assert top[0] > 150 and top[2] < 100  # upright
+    small = await client.get(response.json()["picture_small_url"])
+    assert small.headers["content-type"] == "image/webp"
+    _assert_clean_webp(small.content, SMALL_SIDE)
 
 
 async def test_png_upload_with_a_lying_name_and_type(client: AsyncClient) -> None:
