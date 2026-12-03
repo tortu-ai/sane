@@ -2,18 +2,13 @@
 
 from __future__ import annotations
 
-import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from sane_core.auth.models import User
-from sane_core.database import Base, timestamp_column
-
-
-def _new_uuid() -> str:
-    return str(uuid.uuid4())
+from sane_core.database import Base, new_uuid, timestamp_column
 
 
 class Theme(Base):
@@ -27,7 +22,7 @@ class Theme(Base):
     __tablename__ = "themes"
     __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_themes_owner_name"),)
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     owner_id: Mapped[str] = mapped_column(
         String(36),
         ForeignKey("users.id", ondelete="CASCADE"),
