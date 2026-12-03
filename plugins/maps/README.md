@@ -13,8 +13,10 @@ An opt-in map plugin for Sane apps. It gives an app:
   more). Apps can also hand over features directly (`InlineSource`).
 - **A cache**: each feed is fetched at most once per interval, through one
   async function, `refresh(layer)`. Reads fetch lazily when data is missing or
-  stale. Sane has no job scheduler yet; when it has one, a job can call
-  `refresh(layer)` on a timer and nothing else changes.
+  stale.
+- **A refresh timer** (optional): with `MAPS_FEED_REFRESH_CRON` set, Sane's
+  job worker runs `maps:refresh_feeds` on that schedule (see
+  [Refresh on a timer](#refresh-on-a-timer)).
 - **Checks** on shapely: which features contain a point, and whether a route
   crosses or comes within a distance of any feature.
 - **Read-only HTTP routes** under `/api/v1/plugins/maps`.
@@ -47,6 +49,7 @@ Backend (environment):
 - `MAPS_TILE_URL`
 - `MAPS_TILE_ATTRIBUTION`
 - `MAPS_FEED_REFRESH_SECONDS`
+- `MAPS_FEED_REFRESH_CRON` (empty by default: no timer)
 - `MAPS_FEED_RETRY_SECONDS`
 - `MAPS_FEED_TIMEOUT_SECONDS`
 - `MAPS_FEED_MAX_BYTES`
@@ -160,10 +163,28 @@ const layers = await listMapLayers();
          onMapClick={({ lon, lat }) => checkPoint(lon, lat)} />
 ```
 
+## Refresh on a timer
+
+Set `MAPS_FEED_REFRESH_CRON` to a cron expression (`*/5 * * * *` is every
+five minutes; a sixth field adds seconds) and run Sane's job worker
+(`python -m sane_core.cli jobs worker`, see sane-core's `docs/JOBS.md`). The
+plugin then registers one periodic task, `maps:refresh_feeds`, which fetches
+every registered layer's feed on that schedule, whether or not it is stale.
+A bad expression stops the worker at startup. Unset, nothing is registered.
+
+The worker needs the app's layers: list the module that registers them in
+`JOBS_MODULES`, or the task finds no layers to refresh.
+
+The feed cache lives in process memory, so today the timer keeps the
+**worker's** copy warm, not the web process's: reads in the web process
+still fetch on their own when their copy is stale. The timer pays off once
+the cache is shared between processes (or the worker runs inside the web
+process), which this version does not do.
+
 ## Limits in this version
 
-- The cache is in process memory: each worker keeps its own copy, and a
-  restart starts empty.
+- The cache is in process memory: each process keeps its own copy, and a
+  restart starts empty. The refresh timer warms only the job worker's copy.
 - Layers are app-wide, not per group.
 - Distances are measured on a flat projection centred on the route: accurate
   for routes of tens of kilometres, not for continent-wide lines.

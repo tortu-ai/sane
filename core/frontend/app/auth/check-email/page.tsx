@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 
 import {
   Card,
@@ -16,28 +17,26 @@ import {
  * unknown" outcomes — the backend returns a byte-identical 202 in either
  * case, and the UI must not contradict it (FR-009).
  */
+// Mirrors MAGIC_LINK_EXPIRE_MINUTES' default on the backend.
+const LINK_MINUTES = 15;
+
 export default function CheckEmailPage() {
+  const t = useTranslations("sane.checkEmail");
   return (
     <main className="flex min-h-screen items-center justify-center p-6 bg-surface-0">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle role="heading" aria-level={1} className="text-2xl">Check your email</CardTitle>
-          <CardDescription>
-            If that address can sign in, a link is on its way.
-          </CardDescription>
+          <CardTitle role="heading" aria-level={1} className="text-2xl">{t("title")}</CardTitle>
+          <CardDescription>{t("description")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4 text-sm text-muted-foreground">
-          <p>
-            The sign-in link expires in 15 minutes and can only be used once.
-            If you do not see the email, check your spam folder, then try
-            again.
-          </p>
+          <p>{t("body", { minutes: LINK_MINUTES })}</p>
           <p>
             <Link
               href="/login"
               className="underline underline-offset-4 hover:text-foreground"
             >
-              Back to sign in
+              {t("back")}
             </Link>
           </p>
         </CardContent>

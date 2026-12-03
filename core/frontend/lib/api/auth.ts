@@ -14,6 +14,15 @@ export interface UserPublic {
   email: string;
   created_at: string;
   is_sane_admin: boolean;
+  display_name?: string | null;
+  /** BCP-47 tag the user chose (`es-MX`); null means "same as my browser". */
+  preferred_language?: string | null;
+}
+
+/** PATCH /me body: send only what changes; `null` clears a field. */
+export interface ProfileUpdate {
+  display_name?: string | null;
+  preferred_language?: string | null;
 }
 
 export interface RegisterInput {
@@ -39,6 +48,17 @@ export interface ProvidersResponse {
   password: boolean;
   magic_link: boolean;
   oauth: string[];
+  /** Present only on a demo site (backend DEMO on): the banner's facts, and
+   * the login page offers the one-click demo sign-in. */
+  demo?: DemoInfo | null;
+}
+
+/** Demo-site facts from `/auth/providers` (backend `sane_core.demo.DemoInfo`). */
+export interface DemoInfo {
+  /** Minutes between demo data resets (from DEMO_RESET_CRON). */
+  reset_every_minutes: number;
+  /** When the next reset is due, ISO 8601 UTC. */
+  next_reset_at: string;
 }
 
 export function register(input: RegisterInput): Promise<UserPublic> {
@@ -63,8 +83,20 @@ export function me(): Promise<UserPublic> {
   return api<UserPublic>("/api/v1/auth/me");
 }
 
+export function updateProfile(input: ProfileUpdate): Promise<UserPublic> {
+  return api<UserPublic>("/api/v1/auth/me", { method: "PATCH", body: input });
+}
+
 export function getProviders(): Promise<ProvidersResponse> {
   return api<ProvidersResponse>("/api/v1/auth/providers");
+}
+
+/**
+ * One-click "try the demo" sign-in. Exists only on a demo site (the backend
+ * answers 404 otherwise); opens a session as the demo user.
+ */
+export function demoSignIn(): Promise<UserPublic> {
+  return api<UserPublic>("/api/v1/auth/demo", { method: "POST" });
 }
 
 /**
@@ -106,4 +138,50 @@ export function verifyMagicLink(
     method: "POST",
     body: input,
   });
+}
+
+/**
+ * "Export my data" — everything Sane and this app keep about the signed-in
+ * user, from every registered source, as one JSON document. Secrets
+ * (password hashes, session tokens, connection credentials, API key hashes)
+ * are never in it; each source lists what it left out.
+ */
+export interface UserDataExport {
+  format: string;
+  version: number;
+  exported_at: string;
+  user_id: string;
+  never_exported: string;
+  sources: Record<
+    string,
+    { rows: Record<string, unknown>[]; left_out: string[]; kept_on_delete?: string }
+  >;
+}
+
+export function exportMyData(): Promise<UserDataExport> {
+  return api<UserDataExport>("/api/v1/auth/me/export");
+}
+
+/** What "delete my data" did: rows erased per source, and the sources kept. */
+export interface DeleteMyDataResult {
+  deleted: boolean;
+  erased: Record<string, number>;
+  kept: string[];
+}
+
+/**
+ * "Delete my data" — erases the user's rows in every registered source,
+ * deletes the account and ends every session. `confirm` must be the
+ * account's email, typed again; anything else is a 422.
+ */
+export function deleteMyData(confirm: string): Promise<DeleteMyDataResult> {
+  return api<DeleteMyDataResult>("/api/v1/auth/me/delete", {
+    method: "POST",
+    body: { confirm },
+  });
+}
+
+/** File name for a downloaded export: `sane-data-YYYY-MM-DD.json`. */
+export function exportFileName(exportedAt: string): string {
+  return `sane-data-${exportedAt.slice(0, 10)}.json`;
 }

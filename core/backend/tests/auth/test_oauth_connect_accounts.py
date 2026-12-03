@@ -446,3 +446,19 @@ async def test_callback_logs_never_carry_tokens(
 async def test_callback_needs_a_session(client: AsyncClient) -> None:
     resp = await client.get(f"{CALLBACK_PATH}?code=c&state=s")
     assert resp.status_code == 401
+
+
+async def test_connect_start_and_callback_are_rate_limited(
+    monkeypatch: pytest.MonkeyPatch, client: AsyncClient
+) -> None:
+    """Start and callback share RATE_LIMIT_OAUTH_CONNECT, by client IP."""
+    await _sign_in(client)
+    monkeypatch.setenv("RATE_LIMIT_OAUTH_CONNECT", "2/minute")
+    get_settings.cache_clear()
+    await _start(client)
+    first = await client.get(CALLBACK_PATH, params={"state": "x", "code": "y"})
+    assert first.status_code == 302
+    second = await client.get(START, follow_redirects=False)
+    assert second.status_code == 429
+    assert second.json()["error"] == "rate_limited"
+    assert int(second.headers["retry-after"]) >= 1

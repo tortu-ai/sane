@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from typing import Annotated, Any
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Cookie, HTTPException, Query, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
@@ -47,6 +47,7 @@ from sane_core.connections.schemas import (
 )
 from sane_core.deps import DbSession
 from sane_core.plugins.builtin.oauth_connect import flows
+from sane_core.security.ratelimit import rate_limit
 
 logger = logging.getLogger(__name__)
 
@@ -208,6 +209,7 @@ async def connect_providers(_user: CurrentUser) -> list[ConnectProviderPublic]:
 @router.get(
     "/connect/{provider}/start",
     summary="Start connecting an outside account",
+    dependencies=[Depends(rate_limit("oauth_connect"))],
     response_class=RedirectResponse,
     status_code=302,
 )
@@ -260,6 +262,7 @@ async def connect_start(
 @router.get(
     "/connect/{provider}/callback",
     summary="Finish connecting an outside account",
+    dependencies=[Depends(rate_limit("oauth_connect"))],
     response_class=RedirectResponse,
     status_code=302,
 )
