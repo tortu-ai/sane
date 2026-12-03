@@ -9,5 +9,9 @@ admin grant <email> [--force]
 admin revoke <email>
     Demote a user from Sane admin.
 
+db upgrade [--app-config ALEMBIC_INI]
+    Run Sane's migration track from the installed package, then the app's
+    own track (its alembic.ini, given or found in the current folder).
+
 See ADR-0008 §2 for the admin-role model.
 """
