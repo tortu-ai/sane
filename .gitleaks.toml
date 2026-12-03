@@ -37,4 +37,6 @@ regexes = [
   '''ghp_route_secret_1234567890''',
   '''s3cr3t-share''',
   '''correct-horse-battery-staple''',
+  '''a11y-password-not-a-secret''',
+  '''a11y-secret-key-placeholder-not-used-in-production-0+''',
 ]

@@ -106,7 +106,7 @@ function LoginPageShell() {
     <main className="flex min-h-screen items-center justify-center p-6 bg-surface-0">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-2xl">{t("title.login")}</CardTitle>
+          <CardTitle role="heading" aria-level={1} className="text-2xl">{t("title.login")}</CardTitle>
           <CardDescription>{t("loadingOptions")}</CardDescription>
         </CardHeader>
       </Card>
@@ -213,7 +213,7 @@ function LoginPageInner() {
     <main className="flex min-h-screen items-center justify-center p-6 bg-surface-0">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-2xl">
+          <CardTitle role="heading" aria-level={1} className="text-2xl">
             {mode === "login" ? t("login.title.login") : t("login.title.register")}
           </CardTitle>
           <CardDescription>

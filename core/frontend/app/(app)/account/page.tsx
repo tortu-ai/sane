@@ -37,6 +37,9 @@ export default function AccountPage() {
     setAvatarOk(true);
   }
   const initial = (user?.email ?? "?").charAt(0).toUpperCase();
+  const emailId = useId();
+  const emailHintId = useId();
+  const colorModeId = useId();
 
   return (
     <div className="mx-auto max-w-2xl space-y-8">
@@ -81,18 +84,18 @@ export default function AccountPage() {
 
         <div className="space-y-4">
           <div>
-            <label htmlFor="account-email" className="mb-1 block text-xs font-medium">
+            <label htmlFor={emailId} className="mb-1 block text-xs font-medium">
               {t("common.email")}
             </label>
             <input
-              id="account-email"
+              id={emailId}
+              aria-describedby={emailHintId}
               type="email"
               readOnly
               value={user?.email ?? ""}
-              aria-describedby="account-email-help"
-              className="w-full rounded-md border border-input bg-surface-2 px-3 py-2 text-sm text-foreground outline-none"
+              className="w-full rounded-md border border-input bg-surface-2 px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             />
-            <p id="account-email-help" className="mt-1 text-xs text-muted-foreground">
+            <p id={emailHintId} className="mt-1 text-xs text-muted-foreground">
               {t("account.profile.emailHelp")}
             </p>
           </div>
@@ -106,11 +109,12 @@ export default function AccountPage() {
         <h2 className="text-base font-semibold">{t("account.appearance.title")}</h2>
         <p className="mb-4 text-xs text-muted-foreground">{t("account.appearance.subtitle")}</p>
         <div className="space-y-4">
-          <div role="group" aria-labelledby="account-color-mode">
-            <div id="account-color-mode" className="mb-2 block text-xs font-medium">
+          <div>
+            {/* Names the toggle's button group (not a form control). */}
+            <div id={colorModeId} className="mb-2 block text-xs font-medium">
               {t("account.appearance.colorMode")}
             </div>
-            <ThemeToggle />
+            <ThemeToggle labelledBy={colorModeId} />
             <p className="mt-2 text-xs text-muted-foreground">
               {t("account.appearance.colorModeHelp")}
             </p>

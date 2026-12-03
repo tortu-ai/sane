@@ -11,7 +11,7 @@ import { SidebarUser } from "./Sidebar_User";
  */
 export function Sidebar() {
   return (
-    <aside className="flex flex-col overflow-y-auto border-r border-border bg-background">
+    <aside aria-label="Sidebar" className="flex flex-col overflow-y-auto border-r border-border bg-background">
       <DomainSelector />
       <GroupSwitcher />
       <ModuleAccordion />
