@@ -61,16 +61,18 @@ async def _rows(url: str, sql: str, *args: object) -> list[tuple]:
         await conn.close()
 
 
-async def _tables(url: str) -> set[str]:
-    rows = await _rows(url, "SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+async def _tables(url: str, schema: str = "public") -> set[str]:
+    """Table names in ``schema``: ``public`` before Sane's tables moved, ``sane`` after."""
+    rows = await _rows(url, "SELECT tablename FROM pg_tables WHERE schemaname = $1", schema)
     return {name for (name,) in rows}
 
 
-async def _columns(url: str, table: str) -> set[str]:
+async def _columns(url: str, table: str, schema: str = "public") -> set[str]:
     rows = await _rows(
         url,
         "SELECT column_name FROM information_schema.columns "
-        "WHERE table_schema = 'public' AND table_name = $1",
+        "WHERE table_schema = $1 AND table_name = $2",
+        schema,
         table,
     )
     return {name for (name,) in rows}
@@ -145,4 +147,4 @@ async def test_upgrade_rewrites_helm_app_type(empty_database_url: str, stuck: bo
 
     _alembic(db, "upgrade", "head")
 
-    assert await _rows(db, "SELECT app_type FROM registered_apps") == [("SANE_APP",)]
+    assert await _rows(db, "SELECT app_type FROM sane.registered_apps") == [("SANE_APP",)]
