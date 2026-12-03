@@ -5,7 +5,9 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+from sane_core.users.languages import SUPPORTED_LANGUAGES, normalize_language_tag
 
 
 class RegisterRequest(BaseModel):
@@ -35,6 +37,34 @@ class UserPublic(BaseModel):
     email: EmailStr
     created_at: datetime
     is_sane_admin: bool = False
+    display_name: str | None = None
+    preferred_language: str | None = None
+
+
+class ProfileUpdate(BaseModel):
+    """PATCH /api/v1/auth/me body. Send only the fields to change; ``null`` clears one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: str | None = Field(
+        default=None,
+        max_length=200,
+        description="Name shown in the UI. Blank or null clears it (the email is shown).",
+    )
+    preferred_language: str | None = Field(
+        default=None,
+        max_length=35,
+        description=(
+            "BCP-47 tag such as 'en' or 'es-MX'. Its language must be one Sane ships: "
+            + ", ".join(SUPPORTED_LANGUAGES)
+            + ". Null clears it."
+        ),
+    )
+
+    @field_validator("preferred_language")
+    @classmethod
+    def _check_language(cls, value: str | None) -> str | None:
+        return None if value is None else normalize_language_tag(value)
 
 
 class MagicLinkRequest(BaseModel):

@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Authentication routes — /providers, /register, /login, /logout, /me.
 
+``PATCH /me`` changes the caller's own profile (display name, language).
+
 Cookie flow:
 - Login / register set ``sane_session`` as httpOnly, SameSite=Lax, Secure in prod
 - Logout deletes the cookie and invalidates the server-side session
@@ -24,7 +26,13 @@ from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, 
 from sqlalchemy.exc import IntegrityError
 
 from sane_core.auth.deps import SESSION_COOKIE_NAME, CurrentUser
-from sane_core.auth.schemas import LoginRequest, ProvidersResponse, RegisterRequest, UserPublic
+from sane_core.auth.schemas import (
+    LoginRequest,
+    ProfileUpdate,
+    ProvidersResponse,
+    RegisterRequest,
+    UserPublic,
+)
 from sane_core.auth.service import (
     create_session,
     create_user,
@@ -36,6 +44,7 @@ from sane_core.config import get_settings
 from sane_core.deps import DbSession
 from sane_core.plugins import registry as plugin_registry
 from sane_core.security.ratelimit import client_ip, rate_limit
+from sane_core.users.service import update_profile
 
 # The plugin that owns OAuth and magic-link sign-in (on by default).
 SIGN_IN_PLUGIN_ID = "oauth-connect"
@@ -177,7 +186,7 @@ async def login(
         detail="Invalid credentials",
     )
     user = await get_user_by_email(db, payload.email)
-    if user is None:
+    if user is None or user.deleted_at is not None:
         raise invalid
     ok, new_hash = verify_and_upgrade_password(payload.password, user.hashed_password)
     if not ok:
@@ -223,4 +232,20 @@ async def logout(
 )
 async def me(user: CurrentUser) -> UserPublic:
     """Return the current user. 401 if the session is missing or invalid."""
+    return UserPublic.model_validate(user)
+
+
+@router.patch(
+    "/me",
+    response_model=UserPublic,
+    summary="Update the authenticated user's own profile",
+)
+async def update_me(payload: ProfileUpdate, user: CurrentUser, db: DbSession) -> UserPublic:
+    """Change the caller's display name and/or preferred language.
+
+    Only the fields sent change; ``null`` clears one. An unknown field or a
+    language Sane doesn't ship is a 422.
+    """
+    changes = payload.model_dump(include=payload.model_fields_set)
+    await update_profile(db, user, **changes)
     return UserPublic.model_validate(user)
