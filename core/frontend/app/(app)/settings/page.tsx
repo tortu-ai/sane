@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { MODULES, DOMAINS } from "@/lib/modules/Registry";
 import { useAuthStore } from "@/lib/stores/auth";
 import { ApiError } from "@/lib/api/client";
-import { Switch } from "@/components/ui/switch";
+import { Switch } from "@tortu-ai/sane-ui/ui/switch";
 import { useDateTime } from "@/lib/i18n/format";
 import {
   createAutomationToken,

@@ -3,8 +3,8 @@
 import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { ThemeToggle } from "@tortu-ai/sane-ui/theme";
 
-import { ThemeToggle } from "@/components/Theme_Toggle";
 import { YourDataSection } from "@/components/account/Your_Data_Section";
 import { LANGUAGES, MACHINE_TRANSLATED_LANGUAGES, languageOf } from "@/i18n/config";
 import { updateProfile } from "@/lib/api/auth";
@@ -114,7 +114,15 @@ export default function AccountPage() {
             <div id={colorModeId} className="mb-2 block text-xs font-medium">
               {t("account.appearance.colorMode")}
             </div>
-            <ThemeToggle labelledBy={colorModeId} />
+            <ThemeToggle
+              labelledBy={colorModeId}
+              labels={{
+                light: t("theme.light"),
+                dark: t("theme.dark"),
+                system: t("theme.system"),
+                colorMode: t("account.appearance.colorMode"),
+              }}
+            />
             <p className="mt-2 text-xs text-muted-foreground">
               {t("account.appearance.colorModeHelp")}
             </p>

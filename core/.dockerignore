@@ -1,0 +1,15 @@
+# Build context for the frontend image (built from core/, the pnpm workspace
+# root). Dependencies and build output are made inside the image.
+**/node_modules
+**/.next
+ui/dist
+frontend/public/sw.js
+frontend/public/swe-worker-*.js
+frontend/test-results
+frontend/storybook-static
+**/.venv
+**/__pycache__
+.env
+**/.env
+**/.env.*
+!**/.env.example

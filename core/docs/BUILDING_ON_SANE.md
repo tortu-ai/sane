@@ -181,7 +181,8 @@ jobs:
   coverage floor and optional per-path floors, an optional PostgreSQL server,
   and `env` lines for test settings.
 - `ci-frontend.yml`: pnpm install from the lockfile, then typecheck, lint,
-  unit tests and build; each command is an input (empty skips it).
+  unit tests and build; each command is an input (empty skips it). In a
+  pnpm workspace, pass `lockfile` (the workspace root's `pnpm-lock.yaml`).
 - `ci-licenses.yml`: fails on a GPL or AGPL dependency (Python through
   pip-licenses, Node through `pnpm licenses list`); LGPL is allowed and
   listed.
@@ -206,7 +207,34 @@ Each file's header lists every input. sane is a private repo, so another
 repo can call these only once sane's Actions access setting allows repos in
 the organization (Settings > Actions > General > Access).
 
-## 6. Where to go next
+## 6. Sane's look in your frontend: `@tortu-ai/sane-ui`
+
+Your screens get Sane's look from the UI package in `core/ui`, the same one
+the Sane console uses: the theme tokens (light and dark, WCAG 2.1 AA), the
+shadcn-style primitives, `ThemeProvider` / `ThemeToggle`, the shell frame
+(`ShellFrame`, `DetailDrawer`) and an opt-in PWA shell.
+
+- **Install** it from the repository's `core/ui` folder until it is on npm
+  (pin a commit; pnpm 10 also needs it in `onlyBuiltDependencies` so it can
+  build itself):
+
+  ```bash
+  pnpm add "github:tortu-ai/sane#<commit>&path:/core/ui"
+  ```
+
+- **Styles:** in `app/globals.css`, after Tailwind, `tw-animate-css` and
+  `shadcn/tailwind.css`, add `@import "@tortu-ai/sane-ui/styles.css";`.
+- **Components:** `import { Button, Card } from "@tortu-ai/sane-ui";` or one
+  at a time from `@tortu-ai/sane-ui/ui/<name>`.
+- **PWA shell (optional):** wrap `next.config.ts` with
+  `withSanePwa({ enabled: true })`, add `app/sw.ts` and `app/manifest.ts`.
+  The worker caches build assets only, never an `/api` response, a page or
+  anything sent with credentials.
+
+The full guide, with every entry point and the caching table, is
+[`../ui/README.md`](../ui/README.md).
+
+## 7. Where to go next
 
 - **Build features via the spec-kit cycle in your app.** The scaffold ships
   `.specify/` with the Portfolio Constitution as the baseline — run your
