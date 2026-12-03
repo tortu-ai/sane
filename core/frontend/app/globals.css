@@ -117,7 +117,7 @@
   /* 0.50, not shadcn's 0.556: muted text sits on surface-1/2 here (sidebar,
    * settings rows, theme toggle), and 0.556 falls under WCAG AA's 4.5:1 there
    * (3.85:1 on surface-2). 0.50 gives 4.88:1 on surface-2. */
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: oklch(0.50 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
