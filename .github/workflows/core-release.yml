@@ -62,7 +62,10 @@ jobs:
 
       - name: Build wheel + sdist
         working-directory: core/backend
-        run: uv build
+        # core/backend is a uv workspace member, and uv writes a member's build
+        # to the workspace root's dist/ unless told otherwise; the next two
+        # steps read core/backend/dist/.
+        run: uv build --out-dir dist
 
       - name: List build artifacts
         run: ls -la core/backend/dist/
