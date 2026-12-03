@@ -111,6 +111,20 @@ class Settings(BaseSettings):
         default="",
         description="Public origin for OAuth redirect URIs, e.g. https://app.example.com.",
     )
+    # Connecting outside accounts (Google). Off unless turned on. Empty
+    # client id/secret fall back to the Google sign-in client
+    # (AUTH_GOOGLE_CLIENT_ID/SECRET), which needs the connect callback
+    # registered as a second redirect URI.
+    oauth_connect_google_enabled: bool = Field(default=False)
+    oauth_connect_google_client_id: str = Field(default="")
+    oauth_connect_google_client_secret: str = Field(default="")
+    oauth_connect_google_scopes: str = Field(
+        default="openid email",
+        description=(
+            "Space-separated Google scopes asked for when connecting an account, "
+            "e.g. 'openid email https://www.googleapis.com/auth/drive.readonly'."
+        ),
+    )
 
     # --- Registry health polling (Phase 2 Commit 5) -----------------------
     # Interval between health polls per registered app, in seconds. 0 disables
@@ -362,6 +376,25 @@ class Settings(BaseSettings):
         )
 
     @property
+    def google_connect_client_id(self) -> str:
+        """Client id for connecting Google accounts (falls back to sign-in's)."""
+        return self.oauth_connect_google_client_id or self.auth_google_client_id
+
+    @property
+    def google_connect_client_secret(self) -> str:
+        """Client secret for connecting Google accounts (falls back to sign-in's)."""
+        return self.oauth_connect_google_client_secret or self.auth_google_client_secret
+
+    @property
+    def google_connect_effectively_enabled(self) -> bool:
+        """True iff connecting Google is on AND a client id + secret resolve."""
+        return bool(
+            self.oauth_connect_google_enabled
+            and self.google_connect_client_id
+            and self.google_connect_client_secret
+        )
+
+    @property
     def magic_link_effectively_enabled(self) -> bool:
         """True iff magic-link flag is on AND provider config is complete.
 
@@ -413,6 +446,18 @@ class Settings(BaseSettings):
             msg = (
                 "AUTH_MICROSOFT_ENABLED is true but AUTH_MICROSOFT_CLIENT_ID/"
                 "AUTH_MICROSOFT_CLIENT_SECRET are not set."
+            )
+            if prod:
+                raise ValueError(msg)
+            warnings.warn(msg, RuntimeWarning, stacklevel=2)
+
+        if self.oauth_connect_google_enabled and not (
+            self.google_connect_client_id and self.google_connect_client_secret
+        ):
+            msg = (
+                "OAUTH_CONNECT_GOOGLE_ENABLED is true but no client is set: set "
+                "OAUTH_CONNECT_GOOGLE_CLIENT_ID/OAUTH_CONNECT_GOOGLE_CLIENT_SECRET "
+                "(or the AUTH_GOOGLE_* pair they fall back to)."
             )
             if prod:
                 raise ValueError(msg)

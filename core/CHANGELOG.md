@@ -25,6 +25,16 @@ which use the same procedure with elevated priority.
   URLs, cookies, notices, account linking and rate limits are unchanged.
 - **`APP_BASE_URL`** setting: the public origin OAuth redirect URIs are built
   on. Empty means the first `ALLOWED_ORIGINS` entry.
+- **Connecting outside accounts** (oauth-connect plugin). A signed-in user
+  connects a Google account through `GET /api/v1/auth/connect/google/start`;
+  the callback stores its refresh token in the Connections store (type
+  `google-oauth`, encrypted) and returns to an app path with `connected=` or
+  `connect_error=`. Same state, PKCE and config-built redirect URI as
+  sign-in, and the flow is bound to the user who started it.
+  `GET /api/v1/auth/connect/providers` lists what this install can connect.
+  Settings: `OAUTH_CONNECT_GOOGLE_ENABLED`, `OAUTH_CONNECT_GOOGLE_CLIENT_ID` /
+  `_SECRET` (falling back to the Google sign-in client) and
+  `OAUTH_CONNECT_GOOGLE_SCOPES`.
 - **Groups, memberships, roles and invites** (`sane_core.tenancy`). A group is a
   `tenants` row. People join through a `memberships` row (one per person per
   group, status `pending`, `approved` or `removed`) that carries their role.
