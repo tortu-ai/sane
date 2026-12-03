@@ -11,7 +11,7 @@ from starlette.routing import Route
 
 from sane_core.config import Settings, get_settings
 from sane_core.render import STRICT_CSP, SecurityHeadersMiddleware
-from sane_core.security import OriginCheckMiddleware
+from sane_core.security import SIGN_IN_CALLBACK_PATHS, OriginCheckMiddleware
 
 LOGIN = "/api/v1/auth/login"
 BAD_LOGIN = {"email": "nobody@example.com", "password": "wrong-password-123"}
@@ -78,6 +78,82 @@ async def test_origin_wins_over_referer(client: AsyncClient) -> None:
 
 async def _plain_app(scope, receive, send) -> None:
     await PlainTextResponse("ok")(scope, receive, send)
+
+
+# --- The exemption list: sign-in callbacks a provider POSTs back to ----------
+
+EVIL = {"Origin": "https://evil.example"}
+
+
+def test_the_exemption_list_is_exactly_the_sign_in_callback() -> None:
+    assert SIGN_IN_CALLBACK_PATHS == ("/api/v1/auth/oauth/{provider}/callback",)
+
+
+def test_the_exempt_path_is_a_real_route(app) -> None:
+    """The list names the sign-in callback route as the app serves it."""
+    assert set(SIGN_IN_CALLBACK_PATHS) <= set(app.openapi()["paths"])
+
+
+async def test_a_form_post_to_the_sign_in_callback_passes_the_check(
+    client: AsyncClient,
+) -> None:
+    """A provider's cross-site POST reaches the route instead of csrf_failed.
+
+    The callback answers GET only today, so the POST ends at 405: past CSRF.
+    """
+    resp = await client.post(
+        "/api/v1/auth/oauth/apple/callback",
+        data={"code": "c", "state": "s"},
+        headers={**EVIL, "Referer": "https://appleid.apple.com/"},
+    )
+    assert resp.status_code == 405
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("POST", "/api/v1/auth/connect/google/callback"),  # connect: not a sign-in
+        ("POST", "/api/v1/auth/oauth/google/callback/"),
+        ("POST", "/api/v1/auth/oauth/google/callback/extra"),
+        ("POST", "/api/v1/auth/oauth/a/b/callback"),
+        ("POST", "/api/v1/auth/oauth//callback"),
+        ("POST", "/prefix/api/v1/auth/oauth/google/callback"),
+        ("POST", "/api/v1/auth/oauth/google/authorize"),
+        ("PUT", "/api/v1/auth/oauth/google/callback"),
+        ("DELETE", "/api/v1/auth/oauth/google/callback"),
+        ("PATCH", "/api/v1/auth/oauth/google/callback"),
+        ("POST", LOGIN),
+    ],
+)
+def test_nothing_else_is_exempt(method: str, path: str) -> None:
+    mw = OriginCheckMiddleware(
+        _plain_app, allowed_origins=[FRONTEND], exempt_paths=SIGN_IN_CALLBACK_PATHS
+    )
+    assert not mw.is_exempt(method, path)
+
+
+def test_exempt_paths_match_one_segment_per_placeholder() -> None:
+    mw = OriginCheckMiddleware(
+        _plain_app, allowed_origins=[], exempt_paths=["/hooks/{a}/x/{b}", "/plain.path"]
+    )
+    assert mw.is_exempt("POST", "/hooks/1/x/2")
+    assert mw.is_exempt("POST", "/plain.path")
+    assert not mw.is_exempt("POST", "/plainxpath")  # dots are literal
+    assert not mw.is_exempt("POST", "/hooks/1/x/2/3")
+    assert not mw.is_exempt("POST", "/hooks/1/y/2")
+
+
+def test_no_exemptions_by_default() -> None:
+    mw = OriginCheckMiddleware(_plain_app, allowed_origins=[FRONTEND])
+    assert not mw.is_exempt("POST", "/api/v1/auth/oauth/google/callback")
+
+
+async def test_a_cross_site_post_elsewhere_under_auth_is_still_refused(
+    client: AsyncClient,
+) -> None:
+    resp = await client.post("/api/v1/auth/connect/google/callback", headers=EVIL)
+    assert resp.status_code == 403
+    assert resp.json()["error"] == "csrf_failed"
 
 
 async def test_request_without_host_header_still_checked() -> None:

@@ -175,14 +175,21 @@ class TenantScopedMixin:
     ``declared_attr`` ``__table_args__``), matching CF's per-table
     ``ix_<table>_tenant_id_persona_id`` index exactly.
 
-    ``tenant_id`` is a real foreign key to ``tenants.id``. Deleting a group
-    that still owns rows is refused (``RESTRICT``): data is kept, and removing
-    it is a separate, deliberate step.
+    ``tenant_id`` is a real foreign key to ``sane.tenants.id``. Deleting a
+    group that still owns rows is refused (``RESTRICT``): data is kept, and
+    removing it is a separate, deliberate step. The key names the ``tenants``
+    column itself, not a ``"tenants.id"`` string, so it resolves from an
+    app's or plugin's own metadata (its own schema) as well as from Sane's.
     """
 
-    tenant_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False
-    )
+    @declared_attr
+    def tenant_id(cls) -> Mapped[str]:
+        # Built per class (not copied from the mixin, which would turn the
+        # key back into a string that only resolves in Sane's own metadata).
+        return mapped_column(
+            String(36), ForeignKey(Tenant.__table__.c.id, ondelete="RESTRICT"), nullable=False
+        )
+
     persona_id: Mapped[str] = mapped_column(String(100), nullable=False)
 
     @declared_attr.directive

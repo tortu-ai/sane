@@ -117,6 +117,7 @@ async def test_group_creation_can_be_limited_to_sane_admins(
     assert (await ada.post(API, json={"slug": "home"})).status_code == 201
 
 
+@pytest.mark.isolation
 async def test_strangers_see_no_group(sign_up: SignUp) -> None:
     ada = await sign_up("ada@example.com")
     eve = await sign_up("eve@example.com")
@@ -158,10 +159,17 @@ async def test_super_admin_can_look_in_without_joining(
     assert len((await root.get(f"{API}/{gid}/members")).json()) == 1
     assert (await root.get(f"{API}/no-such-group")).json()["error"] == "group_not_found"
 
+    # A super admin may make any group active, and is told when one doesn't exist.
+    resp = await root.put(f"{API}/active", json={"group_id": gid})
+    assert resp.json()["active_group_id"] == gid
+    resp = await root.put(f"{API}/active", json={"group_id": "no-such-group"})
+    assert resp.json()["error"] == "group_not_found"
+
 
 # -- active group ------------------------------------------------------------------
 
 
+@pytest.mark.isolation
 async def test_set_and_clear_the_active_group(sign_up: SignUp) -> None:
     ada = await sign_up("ada@example.com")
     eve = await sign_up("eve@example.com")
@@ -176,8 +184,10 @@ async def test_set_and_clear_the_active_group(sign_up: SignUp) -> None:
     assert resp.status_code == 404
     assert resp.json()["error"] == "not_a_member"
 
+    # An unknown id gets the same answer as someone else's group.
     resp = await ada.put(f"{API}/active", json={"group_id": "no-such-group"})
-    assert resp.json()["error"] == "group_not_found"
+    assert resp.status_code == 404
+    assert resp.json()["error"] == "not_a_member"
 
     resp = await ada.put(f"{API}/active", json={"group_id": None})
     assert resp.json()["active_group_id"] is None
