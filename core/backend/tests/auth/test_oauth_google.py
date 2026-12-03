@@ -2,7 +2,7 @@
 """Tests for Google OAuth (T013, feature 001-auth-providers).
 
 Covers the authorize + callback round trip with the provider mocked at
-``sane_core.auth.oauth._fetch_jwks`` and ``sane_core.auth.oauth._exchange_code`` —
+``sane_core.plugins.builtin.oauth_connect.oauth._fetch_jwks`` and ``sane_core.plugins.builtin.oauth_connect.oauth._exchange_code`` —
 the network is never touched. Signed JWTs are minted in-process with a
 test RSA key whose public half is returned as the mocked JWKS.
 
@@ -31,14 +31,14 @@ from joserfc.jwk import RSAKey
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from sane_core.auth import oauth as oauth_mod
 from sane_core.auth.deps import SESSION_COOKIE_NAME
 from sane_core.auth.models import ExternalIdentity, Session, User
-from sane_core.auth.oauth import _seal_state, _unseal_state
 from sane_core.auth.service import create_user
 from sane_core.config import get_settings
 from sane_core.database import get_db, reset_engine
 from sane_core.main import create_app
+from sane_core.plugins.builtin.oauth_connect import oauth as oauth_mod
+from sane_core.plugins.builtin.oauth_connect.oauth import _seal_state, _unseal_state
 
 # A test RSA key reused across cases — minted once to keep tests fast.
 _TEST_KEY = RSAKey.generate_key(2048, parameters={"kid": "test-key-1"})
@@ -120,7 +120,7 @@ def _patch_provider(
     token_resp: dict[str, Any] | None = None,
     jwks: dict[str, Any] | None = None,
 ) -> None:
-    """Patch the network-touching helpers in ``sane_core.auth.oauth``."""
+    """Patch the network-touching helpers in ``sane_core.plugins.builtin.oauth_connect.oauth``."""
     chosen_jwks = jwks if jwks is not None else _TEST_JWKS
     chosen_token_resp = (
         token_resp

@@ -1,0 +1,52 @@
+# Changelog fragments for sane-core (towncrier, MIT).
+# Each PR adds files under core/changes/ instead of editing CHANGELOG.md, so
+# open PRs never conflict there. A release runs `towncrier build`, which
+# writes the fragments into core/CHANGELOG.md and deletes them.
+# How to write one: core/changes/README.md. How to release: core/docs/RELEASING.md.
+
+[tool.towncrier]
+name = "sane-core"
+directory = "core/changes"
+filename = "core/CHANGELOG.md"
+start_string = "<!-- towncrier release notes start -->\n"
+title_format = "## [{version}] — {project_date}"
+issue_format = "[#{issue}](https://github.com/tortu-ai/sane/pull/{issue})"
+underlines = ["", "", ""]
+wrap = false
+all_bullets = true
+orphan_prefix = "+"
+
+[[tool.towncrier.type]]
+directory = "breaking"
+name = "BREAKING"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "security"
+name = "Security"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "added"
+name = "Added"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "changed"
+name = "Changed"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "deprecated"
+name = "Deprecated"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "removed"
+name = "Removed"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "fixed"
+name = "Fixed"
+showcontent = true
