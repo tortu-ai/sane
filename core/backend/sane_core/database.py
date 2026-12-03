@@ -9,9 +9,9 @@ from __future__ import annotations
 import uuid
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
-from typing import NoReturn
+from typing import Any, NoReturn, TypeVar
 
-from sqlalchemy import JSON, DateTime, MetaData, String
+from sqlalchemy import JSON, DateTime, MetaData, Select, String
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, QueryableAttribute, mapped_column
 from sqlalchemy.orm.properties import MappedColumn
 from sqlalchemy.pool import StaticPool
 
@@ -97,11 +97,50 @@ class TimestampMixin:
 
 
 class SoftDeleteMixin:
-    """A nullable ``deleted_at`` marker — a row is live while it is ``None``."""
+    """Sane's one soft-delete rule: a nullable ``deleted_at`` marker.
+
+    A row is live while ``deleted_at`` is ``None``. Deleting it sets
+    ``deleted_at`` (:meth:`soft_delete`) and keeps the row, so whatever points
+    at it stays attributable. Reads leave deleted rows out:
+    :func:`sane_core.tenancy.filter.scope_to_tenant` does it for group-owned
+    tables, and :func:`exclude_deleted` does it for any other query. See the
+    table rules in ``docs/DATA_MODEL.md``.
+    """
 
     deleted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, default=None
     )
+
+    @property
+    def is_deleted(self) -> bool:
+        """True once the row has been soft-deleted."""
+        return self.deleted_at is not None
+
+    def soft_delete(self, *, now: datetime | None = None) -> bool:
+        """Mark the row deleted; returns False (and changes nothing) if it already was."""
+        if self.deleted_at is not None:
+            return False
+        self.deleted_at = now or datetime.now(UTC)
+        return True
+
+
+_S = TypeVar("_S", bound=Select[Any])
+
+
+def is_soft_deletable(model: type) -> bool:
+    """True if ``model`` follows the soft-delete rule (it has a ``deleted_at`` column)."""
+    return isinstance(getattr(model, "deleted_at", None), QueryableAttribute)
+
+
+def exclude_deleted(stmt: _S, model: type) -> _S:
+    """Leave soft-deleted rows of ``model`` out of ``stmt``.
+
+    A no-op for a table without ``deleted_at``, so a shared query helper can
+    call it on any model.
+    """
+    if not is_soft_deletable(model):
+        return stmt
+    return stmt.where(model.deleted_at.is_(None))  # type: ignore[attr-defined]
 
 
 class ProvenanceMixin:
