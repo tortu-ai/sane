@@ -1,4 +1,8 @@
-Alembic migrations for Sane.
+Alembic migrations for Sane (its own track: the `sane` schema).
+
+They live inside the sane_core package so an installed sane-core ships them;
+an app runs them with `python -m sane_core.cli db upgrade`. Run the
+commands below from core/backend, whose alembic.ini points here.
 
 Generate a migration:
     uv run alembic revision --autogenerate -m "describe the change"
@@ -18,4 +22,4 @@ Show migration history:
 Never edit a migration after it has been applied to any database other than
 your own local dev DB. Write a new migration to correct.
 
-See alembic/env.py for async wiring and alembic.ini for configuration.
+See env.py (and sane_core/migrations.py) for async wiring and alembic.ini for configuration.

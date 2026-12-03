@@ -180,7 +180,7 @@ When backend models change:
 ```bash
 cd backend
 uv run alembic revision --autogenerate -m "describe the change"
-# review the generated file in alembic/versions/
+# review the generated file in sane_core/alembic/versions/
 uv run alembic upgrade head
 ```
 

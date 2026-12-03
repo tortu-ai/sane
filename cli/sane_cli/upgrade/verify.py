@@ -198,8 +198,14 @@ def run_verify_suites(
 
         candidate_versions = None
         if substrate_tests is not None:
-            candidate = substrate_tests.parent / "alembic" / "versions"
-            candidate_versions = candidate if candidate.is_dir() else None
+            # sane-core keeps its migrations in the package (sane_core/alembic);
+            # releases before that kept them beside it (backend/alembic).
+            root = substrate_tests.parent
+            candidates = (
+                root / "sane_core" / "alembic" / "versions",
+                root / "alembic" / "versions",
+            )
+            candidate_versions = next((path for path in candidates if path.is_dir()), None)
         migration_delta = collect_migration_delta(
             candidate_versions, app_root / "backend" / "alembic" / "versions"
         )

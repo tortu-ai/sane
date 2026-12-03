@@ -30,8 +30,11 @@ from sane_core.config import get_settings
 # Naming convention — consistent constraint names for predictable Alembic diffs
 # -----------------------------------------------------------------------------
 
+# ``ix`` names the table and column, not the column's label: a label carries
+# the schema (``sane_users_email``), and index names stay as they were before
+# Sane's tables moved into the ``sane`` schema.
 NAMING_CONVENTION = {
-    "ix": "ix_%(column_0_label)s",
+    "ix": "ix_%(table_name)s_%(column_0_name)s",
     "uq": "uq_%(table_name)s_%(column_0_name)s",
     "ck": "ck_%(table_name)s_%(constraint_name)s",
     "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
@@ -46,10 +49,22 @@ NAMING_CONVENTION = {
 JSONDocument = JSON().with_variant(JSONB(), "postgresql")
 
 
-class Base(DeclarativeBase):
-    """Declarative base for all ORM models."""
+# Sane's own tables live in this Postgres schema (docs/DATA_MODEL.md,
+# decision 1). An app's or plugin's tables live in a schema of their own and
+# are migrated as their own Alembic track (``sane_core.migrations``).
+SANE_SCHEMA = "sane"
 
-    metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+class Base(DeclarativeBase):
+    """Declarative base for Sane's own ORM models.
+
+    Its metadata puts every table, and every foreign key that names a table
+    without a schema, in the ``sane`` schema. Apps and plugins don't build on
+    this base: they use :func:`sane_core.migrations.schema_metadata` for a
+    metadata in their own schema.
+    """
+
+    metadata = MetaData(schema=SANE_SCHEMA, naming_convention=NAMING_CONVENTION)
 
 
 def timestamp_column(*, server_default_now: bool = True) -> MappedColumn[datetime]:

@@ -9,6 +9,9 @@ admin grant <email> [--force]
 admin revoke <email>
     Demote a user from Sane admin.
 
+db upgrade [--app-config ALEMBIC_INI]
+    Run Sane's migration track from the installed package, then the app's
+    own track (its alembic.ini, given or found in the current folder).
 jobs worker [--queue NAME] [--concurrency N] [--once]
     Run background tasks and periodic tasks (sane_core.jobs).
 
