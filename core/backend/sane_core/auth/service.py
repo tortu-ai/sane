@@ -3,7 +3,9 @@
 external-identity linking.
 
 Security notes:
-- bcrypt rounds=12 (per architecture doc §Security Baseline + §Implementation Rules)
+- Passwords hashed with Argon2id via pwdlib. Hashes from before the swap
+  (bcrypt, cost 12) still verify and are rehashed to Argon2id at the next
+  successful login (:func:`verify_and_upgrade_password`).
 - Session tokens generated via ``secrets.token_hex(32)`` (64 hex chars, 32 bytes)
 - Only SHA-256 of the token lives in the DB; the raw token lives only in the cookie
 - Never log passwords, raw tokens, or token_hash values
@@ -18,19 +20,19 @@ import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from passlib.context import CryptContext
+from pwdlib import PasswordHash
+from pwdlib.exceptions import UnknownHashError
+from pwdlib.hashers.argon2 import Argon2Hasher
+from pwdlib.hashers.bcrypt import BcryptHasher
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sane_core.auth.models import ExternalIdentity, Session, User
 from sane_core.config import get_settings
 
-# Passlib context — bcrypt with explicit cost factor.
-_PWD_CONTEXT = CryptContext(
-    schemes=["bcrypt"],
-    deprecated="auto",
-    bcrypt__rounds=12,
-)
+# First hasher hashes; the rest only verify. bcrypt verifies hashes written
+# by the old passlib context so existing users can still sign in.
+_PASSWORD_HASH = PasswordHash((Argon2Hasher(), BcryptHasher(rounds=12)))
 
 
 # ---------------------------------------------------------------------------
@@ -39,21 +41,34 @@ _PWD_CONTEXT = CryptContext(
 
 
 def hash_password(plain_password: str) -> str:
-    """Return a bcrypt hash of the plain password (cost=12)."""
-    return _PWD_CONTEXT.hash(plain_password)
+    """Return an Argon2id hash of the plain password."""
+    return _PASSWORD_HASH.hash(plain_password)
+
+
+def verify_and_upgrade_password(
+    plain_password: str, hashed_password: str | None
+) -> tuple[bool, str | None]:
+    """Check a password; return ``(ok, new_hash)``.
+
+    ``new_hash`` is set when the stored hash uses an older scheme (bcrypt)
+    and should be replaced. A ``hashed_password`` of ``None`` or ``""``
+    (OAuth/magic-link-born accounts with no password set), or one in an
+    unknown format, returns ``(False, None)``: the route layer raises the
+    standard neutral 401, so the password surface stays indistinguishable
+    from "wrong password" / "unknown user" (FR-009).
+    """
+    if not hashed_password:
+        return False, None
+    try:
+        return _PASSWORD_HASH.verify_and_update(plain_password, hashed_password)
+    except UnknownHashError:
+        return False, None
 
 
 def verify_password(plain_password: str, hashed_password: str | None) -> bool:
-    """Return True if the plain password matches the stored hash.
-
-    A ``hashed_password`` of ``None`` (OAuth/magic-link-born accounts with
-    no password set) returns False — the route layer raises the standard
-    neutral 401 in that case so the password surface stays indistinguishable
-    from "wrong password" / "unknown user" (FR-009).
-    """
-    if hashed_password is None:
-        return False
-    return _PWD_CONTEXT.verify(plain_password, hashed_password)
+    """Return True if the plain password matches the stored hash."""
+    ok, _ = verify_and_upgrade_password(plain_password, hashed_password)
+    return ok
 
 
 # ---------------------------------------------------------------------------
@@ -99,7 +114,7 @@ async def create_user(
 
     ``password`` is optional: OAuth- and magic-link-born accounts have no
     password at all, so ``hashed_password`` is stored as NULL. Password-
-    based registration still passes a value here and gets bcrypt-hashed
+    based registration still passes a value here and gets Argon2id-hashed
     before persisting.
 
     Caller is responsible for checking that no user with this email exists —

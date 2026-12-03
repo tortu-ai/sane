@@ -43,8 +43,9 @@ def test_encrypt_produces_different_ciphertext_each_call() -> None:
 
 def test_decrypt_raises_on_tampered_ciphertext() -> None:
     cipher = crypto.encrypt("secret")
-    # Flip a byte in the middle of the token.
-    tampered = cipher[:10] + "X" + cipher[11:]
+    # Change one character in the middle of the token (never to itself).
+    swap = "Y" if cipher[10] == "X" else "X"
+    tampered = cipher[:10] + swap + cipher[11:]
     with pytest.raises(crypto.CredentialTamperError):
         crypto.decrypt(tampered)
 

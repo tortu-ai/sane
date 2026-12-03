@@ -11,6 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from cryptography.fernet import Fernet
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -54,7 +55,7 @@ class Settings(BaseSettings):
         default="",
         description=(
             "32-byte urlsafe-base64 Fernet key. Encrypts stored Connection credentials. "
-            "Required in production; may be empty in development/test. "
+            "Required; Sane refuses to start without it (empty is allowed only with ENV=test). "
             'Generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"'
         ),
     )
@@ -273,15 +274,29 @@ class Settings(BaseSettings):
 
     @field_validator("connections_master_key")
     @classmethod
-    def _require_master_key_in_prod(cls, v: str, info) -> str:
-        """CONNECTIONS_MASTER_KEY is required in production."""
+    def _require_master_key(cls, v: str, info) -> str:
+        """CONNECTIONS_MASTER_KEY is required, and must be a real Fernet key.
+
+        Sane refuses to start without it outside ENV=test, so stored
+        credentials are never written in the clear or left unreadable by a
+        key that was never set. A malformed key fails here, at startup,
+        instead of at the first encrypt.
+        """
         env = info.data.get("env", "development")
-        if env == "production" and not v:
+        if not v:
+            if env == "test":
+                return v
             msg = (
-                "CONNECTIONS_MASTER_KEY is required in production. "
-                "Generate with: python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'"
+                f"CONNECTIONS_MASTER_KEY is required (ENV={env}). "
+                "Generate with: python -c 'from cryptography.fernet import Fernet; "
+                "print(Fernet.generate_key().decode())'"
             )
             raise ValueError(msg)
+        try:
+            Fernet(v.encode("utf-8"))
+        except (ValueError, TypeError) as exc:
+            msg = "CONNECTIONS_MASTER_KEY is not a valid Fernet key (32 bytes, urlsafe base64)."
+            raise ValueError(msg) from exc
         return v
 
     # ---------------------------------------------------------------------
