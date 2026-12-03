@@ -1,16 +1,28 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useAuthStore } from "@/lib/stores/auth";
+import { useEffect, useId, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
+
 import { ThemeToggle } from "@/components/Theme_Toggle";
+import { YourDataSection } from "@/components/account/Your_Data_Section";
+import { LANGUAGES, MACHINE_TRANSLATED_LANGUAGES, languageOf } from "@/i18n/config";
+import { updateProfile } from "@/lib/api/auth";
+import { ApiError } from "@/lib/api/client";
+import { browserTimeZone } from "@/lib/i18n/format";
+import { syncLocaleCookie } from "@/lib/i18n/locale-cookie";
+import { useAuthStore } from "@/lib/stores/auth";
 
 /**
  * User account / settings page.
  *
- * Houses personal preferences including profile avatar and appearance.
- * Platform-level settings (modules, connections, security) live on /settings.
+ * Houses personal preferences including profile avatar, language and
+ * appearance, and the user's own data (export it, or delete it with the
+ * account). Platform-level settings (modules, connections, security) live on
+ * /settings.
  */
 export default function AccountPage() {
+  const t = useTranslations("sane");
   const user = useAuthStore((s) => s.user);
   const gravatarUrl = useGravatarUrl(user?.email);
   // Track the gravatarUrl that ``avatarOk`` corresponds to. When the URL
@@ -29,18 +41,14 @@ export default function AccountPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-8">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Account</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Personal settings and preferences.
-        </p>
+        <h1 className="text-2xl font-bold tracking-tight">{t("account.title")}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{t("account.subtitle")}</p>
       </div>
 
       {/* Profile */}
       <section className="rounded-xl bg-card p-6 ring-1 ring-foreground/10">
-        <h2 className="text-base font-semibold">Profile</h2>
-        <p className="mb-4 text-xs text-muted-foreground">
-          Your identity within Sane.
-        </p>
+        <h2 className="text-base font-semibold">{t("account.profile.title")}</h2>
+        <p className="mb-4 text-xs text-muted-foreground">{t("account.profile.subtitle")}</p>
 
         <div className="mb-6 flex items-center gap-4">
           <div className="flex h-20 w-20 flex-shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary text-2xl font-semibold text-primary-foreground ring-1 ring-foreground/10">
@@ -48,7 +56,7 @@ export default function AccountPage() {
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={gravatarUrl}
-                alt="Profile avatar"
+                alt={t("account.profile.avatarAlt")}
                 className="h-full w-full object-cover"
                 onError={() => setAvatarOk(false)}
               />
@@ -60,52 +68,145 @@ export default function AccountPage() {
             <button
               type="button"
               disabled
-              title="Avatar upload is coming with the profile backend."
+              title={t("account.profile.changeAvatarSoon")}
               className="rounded-md border border-input bg-surface-2 px-3 py-1.5 text-xs font-medium text-muted-foreground opacity-60"
             >
-              Change avatar
+              {t("account.profile.changeAvatar")}
             </button>
             <p className="mt-2 text-xs text-muted-foreground">
-              Showing your Gravatar by default. Upload comes next.
+              {t("account.profile.gravatarNote")}
             </p>
           </div>
         </div>
 
         <div className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-medium">Email</label>
+            <label htmlFor="account-email" className="mb-1 block text-xs font-medium">
+              {t("common.email")}
+            </label>
             <input
+              id="account-email"
               type="email"
               readOnly
               value={user?.email ?? ""}
+              aria-describedby="account-email-help"
               className="w-full rounded-md border border-input bg-surface-2 px-3 py-2 text-sm text-foreground outline-none"
             />
-            <p className="mt-1 text-xs text-muted-foreground">
-              Used for login and notifications.
+            <p id="account-email-help" className="mt-1 text-xs text-muted-foreground">
+              {t("account.profile.emailHelp")}
             </p>
           </div>
         </div>
       </section>
 
+      <LanguageSection />
+
       {/* Appearance */}
       <section className="rounded-xl bg-card p-6 ring-1 ring-foreground/10">
-        <h2 className="text-base font-semibold">Appearance</h2>
-        <p className="mb-4 text-xs text-muted-foreground">
-          Choose how Sane looks for you.
-        </p>
+        <h2 className="text-base font-semibold">{t("account.appearance.title")}</h2>
+        <p className="mb-4 text-xs text-muted-foreground">{t("account.appearance.subtitle")}</p>
         <div className="space-y-4">
-          <div>
-            <label className="mb-2 block text-xs font-medium">
-              Color Mode
-            </label>
+          <div role="group" aria-labelledby="account-color-mode">
+            <div id="account-color-mode" className="mb-2 block text-xs font-medium">
+              {t("account.appearance.colorMode")}
+            </div>
             <ThemeToggle />
             <p className="mt-2 text-xs text-muted-foreground">
-              System follows your OS preference.
+              {t("account.appearance.colorModeHelp")}
             </p>
           </div>
         </div>
       </section>
+
+      <YourDataSection email={user?.email ?? ""} />
     </div>
+  );
+}
+
+/** The language the user picks for Sane; "" means "same as my browser". */
+function LanguageSection() {
+  const t = useTranslations("sane.account.language");
+  const format = useFormatter();
+  const locale = useLocale();
+  const router = useRouter();
+  const selectId = useId();
+  const user = useAuthStore((s) => s.user);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const current = user?.preferred_language ?? "";
+  // Each language named in itself ("Español"), which needs no strings.
+  const autonym = (code: string) => {
+    try {
+      return new Intl.DisplayNames([code], { type: "language" }).of(code) ?? code;
+    } catch {
+      return code;
+    }
+  };
+  const options = [
+    ...LANGUAGES.map((code) => ({ value: code, label: autonym(code) })),
+    // Keep a regional choice made elsewhere (es-MX) selectable as it is.
+    ...(current && !(LANGUAGES as readonly string[]).includes(current)
+      ? [{ value: current, label: autonym(current) }]
+      : []),
+  ];
+
+  const onChange = async (value: string) => {
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = await updateProfile({ preferred_language: value || null });
+      useAuthStore.setState({ user: updated });
+      syncLocaleCookie(updated.preferred_language);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : t("saveFailed"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="rounded-xl bg-card p-6 ring-1 ring-foreground/10">
+      <h2 className="text-base font-semibold">{t("title")}</h2>
+      <p className="mb-4 text-xs text-muted-foreground">{t("subtitle")}</p>
+      <label htmlFor={selectId} className="mb-1 block text-xs font-medium">
+        {t("label")}
+      </label>
+      <select
+        id={selectId}
+        value={current}
+        disabled={saving || !user}
+        aria-describedby={`${selectId}-help`}
+        onChange={(event) => void onChange(event.target.value)}
+        className="w-full rounded-md border border-input bg-surface-2 px-3 py-2 text-sm text-foreground"
+      >
+        <option value="">{t("browserDefault")}</option>
+        {options.map((option) => (
+          <option key={option.value} value={option.value} lang={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <p id={`${selectId}-help`} className="mt-2 text-xs text-muted-foreground">
+        {saving
+          ? t("saving")
+          : t("example", {
+              date: format.dateTime(new Date(), {
+                dateStyle: "long",
+                timeZone: browserTimeZone(),
+              }),
+              number: format.number(1234567.89),
+            })}
+      </p>
+      {MACHINE_TRANSLATED_LANGUAGES.includes(languageOf(locale)) ? (
+        <p className="mt-1 text-xs text-muted-foreground">{t("machineTranslated")}</p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="mt-2 text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </section>
   );
 }
 

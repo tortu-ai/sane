@@ -1,0 +1,5 @@
+Hello,
+
+$message
+
+You are getting this email because you have an account here.
