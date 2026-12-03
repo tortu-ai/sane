@@ -14,9 +14,9 @@ async def test_persona_slugs_become_tenant_ids(empty_database_url: str) -> None:
         await _insert_filled(db, "personas", {"persona_id": persona, "tenant_id": tenant})
 
     _alembic(db, "upgrade", "head")
-    tenants = dict(await _rows(db, "SELECT slug, id FROM tenants"))
-    personas = dict(await _rows(db, "SELECT persona_id, tenant_id FROM personas"))
-    roles = {key for (key,) in await _rows(db, "SELECT key FROM roles WHERE owner = 'sane'")}
+    tenants = dict(await _rows(db, "SELECT slug, id FROM sane.tenants"))
+    personas = dict(await _rows(db, "SELECT persona_id, tenant_id FROM sane.personas"))
+    roles = {key for (key,) in await _rows(db, "SELECT key FROM sane.roles WHERE owner = 'sane'")}
     assert personas == {"p1": "t-acme", "p2": tenants["solo"], "p3": "t-kept"}
     assert len(tenants["solo"]) == 36  # a new tenant was made for the unknown slug
     assert roles == {"admin", "member", "viewer"}
