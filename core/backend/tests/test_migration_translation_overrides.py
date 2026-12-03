@@ -2,36 +2,28 @@
 
 from __future__ import annotations
 
-import sqlite3
-from pathlib import Path
-
+import asyncpg
 import pytest
 
-from tests.test_migration_app_type import _alembic, _insert_filled
+from tests.test_migration_app_type import _alembic, _execute, _rows, _tables
 
 
-def _tables(db: Path) -> set[str]:
-    conn = sqlite3.connect(db)
-    names = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    conn.close()
-    return names
-
-
-def test_translation_overrides_upgrade_and_downgrade(tmp_path: Path) -> None:
-    db = tmp_path / "t.db"
+async def test_translation_overrides_upgrade_and_downgrade(empty_database_url: str) -> None:
+    db = empty_database_url
     _alembic(db, "upgrade", "f0a1b2c3d4e5")
-    conn = sqlite3.connect(db)
-    row = {"id": "o1", "language": "es", "key": "sane.login.title", "text": "Hola"}
-    _insert_filled(conn, "translation_overrides", row)
-    conn.commit()
-    assert conn.execute("SELECT language, key, text FROM translation_overrides").fetchall() == [
+    insert = (
+        "INSERT INTO sane.translation_overrides "
+        "(id, language, key, text, created_at, updated_at) "
+        "VALUES ($1, 'es', 'sane.login.title', 'Hola', now(), now())"
+    )
+    await _execute(db, insert, "o1")
+    assert await _rows(db, "SELECT language, key, text FROM sane.translation_overrides") == [
         ("es", "sane.login.title", "Hola")
     ]
     # One override per language and key.
-    with pytest.raises(sqlite3.IntegrityError):
-        _insert_filled(conn, "translation_overrides", {**row, "id": "o2"})
-    conn.close()
+    with pytest.raises(asyncpg.UniqueViolationError):
+        await _execute(db, insert, "o2")
 
-    _alembic(db, "downgrade", "e9f0a1b2c3d4")
-    assert "translation_overrides" not in _tables(db)
-    assert "audit_events" in _tables(db)
+    _alembic(db, "downgrade", "f1a2b3c4d5e6")
+    assert "translation_overrides" not in await _tables(db, "sane")
+    assert "audit_events" in await _tables(db, "sane")
