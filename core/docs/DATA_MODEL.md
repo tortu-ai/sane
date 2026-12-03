@@ -47,7 +47,6 @@ tier comes.
 The rules below already hold for Sane's tables except where this list says
 otherwise. Each gap is closed by its own pull request.
 
-- Ids are UUIDv4 strings today (rule 1), not UUIDv7.
 - Sane's tables sit in the default schema, and app tables are told to use a
   name prefix (rule 4), not a schema of their own.
 - Sane's tests and the default development setup run on SQLite.
@@ -64,9 +63,9 @@ that break one are listed under "Known exceptions" and are fixed only by a
 migration of their own.
 
 1. **Ids are UUIDs.** The primary key is `id`, a `String(36)` holding a UUID
-   (`sane_core.database.UUIDMixin`, or `new_uuid()` as the default); UUIDv7
-   once decision 5 lands. Ids are
-   never sequential integers, so they don't leak counts and can be made
+   (`sane_core.database.UUIDMixin`, or `new_uuid()` as the default). New ids
+   are UUIDv7 (decision 5); rows written before that keep their UUIDv4 ids,
+   which stay valid. Ids are never sequential integers, so they don't leak counts and can be made
    before the row is written. A foreign key to an id is also `String(36)`.
 2. **Times are time-zone aware, in UTC.** Every timestamp is
    `DateTime(timezone=True)` and is written as `datetime.now(UTC)`. Rows carry
