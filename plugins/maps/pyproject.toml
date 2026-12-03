@@ -1,0 +1,71 @@
+[project]
+name = "sane-plugin-maps"
+version = "0.1.0"
+description = "Opt-in Sane plugin: map layers, a legend, cached GeoJSON/ArcGIS feeds, and point-in-zone and route checks."
+requires-python = ">=3.11,<3.13"
+license = "Apache-2.0"
+authors = [{ name = "Tortu" }]
+dependencies = [
+    "sane-core",
+    "fastapi>=0.121.0",
+    "httpx>=0.28.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.6.0",
+    "shapely>=2.2.0",
+]
+
+# The plugin host discovers this entry point; an app turns the plugin on by
+# pinning the distribution in its [tool.sane.plugins] table.
+[project.entry-points."sane.plugins"]
+maps = "sane_plugin_maps.plugin:MapsPlugin"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.8.0",
+]
+
+[tool.uv.sources]
+sane-core = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["sane_plugin_maps"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "ASYNC", "S", "SIM", "RET", "PL", "RUF"]
+ignore = ["E501", "S101", "PLR2004", "PLR0913", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106", "PLR2004"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["sane_plugin_maps"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+addopts = ["-ra", "--strict-markers", "--strict-config", "--tb=short"]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+source = ["sane_plugin_maps"]
+branch = false
+
+[tool.coverage.report]
+exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:"]
+show_missing = true
