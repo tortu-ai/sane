@@ -25,6 +25,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Mapping
 
+from asgi_correlation_id import correlation_id
 from fastapi import FastAPI, Request
 from starlette.responses import JSONResponse
 
@@ -62,8 +63,14 @@ SLUG_STATUS: dict[str, int] = {
 
 
 def envelope(error: str, message: str, hint: str | None = None) -> dict:
-    """Build the error body, adding a fresh ``trace_id``."""
-    body: dict = {"error": error, "message": message, "trace_id": str(uuid.uuid4())}
+    """Build the error body with a ``trace_id``.
+
+    Inside a request the ``trace_id`` is the request id (the ``X-Request-ID``
+    response header, and the ``request_id`` on that request's log lines), so a
+    toast's id finds the logs. Outside one it is a fresh UUID.
+    """
+    trace_id = correlation_id.get() or str(uuid.uuid4())
+    body: dict = {"error": error, "message": message, "trace_id": trace_id}
     if hint is not None:
         body["hint"] = hint
     return body

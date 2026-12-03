@@ -29,7 +29,8 @@
 | Error responses | `HTTPException` with `{"detail": "..."}` — never expose stack traces | 1 |
 | Dependency audit | `pip-audit` (Python) + `pnpm audit` (Node) in CI + weekly scheduled run | 1 |
 | Plugin isolation | Plugins declare required connections; Sane enforces scope at delegation time | 4 |
-| Secrets in logs | Never log tokens, passwords, cookie values, or decrypted credentials | All |
+| Secrets in logs | Never log tokens, passwords, cookie values, or decrypted credentials, and no emails at INFO. The structlog pipeline (`sane_core.observability`) also redacts structured keys that look like secrets (password, token, secret, cookie, authorization, api key, DSN) and `email` at INFO and above. uvicorn's access log is off (it prints query strings, e.g. an OAuth `code`); Sane's own access line logs method, route template, status and duration only. httpx request lines are raised to WARNING | All |
+| Error tracking | sentry-sdk to GlitchTip only when `SENTRY_DSN` is set: `send_default_pii=False`, no local variables, no request bodies, and query strings and cookies dropped in `before_send` | 1 |
 
 ---
 
