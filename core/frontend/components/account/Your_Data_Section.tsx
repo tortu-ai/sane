@@ -2,6 +2,7 @@
 
 import { type FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -43,6 +44,7 @@ function errorText(err: unknown, fallback: string): string {
  * account's email again, in a dialog, before anything changes.
  */
 export function YourDataSection({ email }: { email: string }) {
+  const t = useTranslations("sane.account.yourData");
   const router = useRouter();
   const expireSession = useAuthStore((s) => s.expireSession);
 
@@ -65,9 +67,9 @@ export function YourDataSection({ email }: { email: string }) {
     try {
       const data = await exportMyData();
       saveJson(data, exportFileName(data.exported_at));
-      setExportStatus("Your data was downloaded.");
+      setExportStatus(t("export.done"));
     } catch (err) {
-      setExportError(errorText(err, "Couldn't export your data. Try again."));
+      setExportError(errorText(err, t("export.failed")));
     } finally {
       setExporting(false);
     }
@@ -92,7 +94,7 @@ export function YourDataSection({ email }: { email: string }) {
       await expireSession();
       router.replace("/login");
     } catch (err) {
-      setDeleteError(errorText(err, "Couldn't delete your data. Try again."));
+      setDeleteError(errorText(err, t("delete.failed")));
       setDeleting(false);
     }
   }
@@ -103,10 +105,10 @@ export function YourDataSection({ email }: { email: string }) {
       className="rounded-xl bg-card p-6 ring-1 ring-foreground/10"
     >
       <h2 id="your-data-heading" className="text-base font-semibold">
-        Your data
+        {t("title")}
       </h2>
       <p className="mb-4 text-xs text-muted-foreground">
-        Download what Sane and this app keep about you, or delete it.
+        {t("subtitle")}
       </p>
 
       <div className="space-y-6">
@@ -117,11 +119,10 @@ export function YourDataSection({ email }: { email: string }) {
             onClick={() => void handleExport()}
             disabled={exporting}
           >
-            {exporting ? "Preparing…" : "Export my data"}
+            {exporting ? t("export.preparing") : t("export.button")}
           </Button>
           <p className="mt-2 text-xs text-muted-foreground">
-            A JSON file. Passwords, sign-in tokens and stored credentials are
-            never in it.
+            {t("export.help")}
           </p>
           <p aria-live="polite" className="mt-1 text-xs text-muted-foreground">
             {exportStatus}
@@ -139,10 +140,10 @@ export function YourDataSection({ email }: { email: string }) {
             variant="destructive"
             onClick={() => setDialogOpen(true)}
           >
-            Delete my data
+            {t("delete.button")}
           </Button>
           <p className="mt-2 text-xs text-muted-foreground">
-            Deletes your account and your data, and signs you out everywhere.
+            {t("delete.help")}
           </p>
         </div>
       </div>
@@ -151,16 +152,12 @@ export function YourDataSection({ email }: { email: string }) {
         <DialogContent>
           <form onSubmit={(e) => void handleDelete(e)} className="grid gap-4">
             <DialogHeader>
-              <DialogTitle>Delete your data?</DialogTitle>
-              <DialogDescription>
-                Your account is deleted, your data in Sane and this app is
-                removed, and you are signed out everywhere. You can&apos;t
-                undo this. Export your data first if you want a copy.
-              </DialogDescription>
+              <DialogTitle>{t("delete.dialogTitle")}</DialogTitle>
+              <DialogDescription>{t("delete.dialogBody")}</DialogDescription>
             </DialogHeader>
             <div className="space-y-2">
               <Label htmlFor="delete-confirm">
-                Type your email ({email}) to confirm
+                {t("delete.confirmLabel", { email })}
               </Label>
               <Input
                 id="delete-confirm"
@@ -189,14 +186,14 @@ export function YourDataSection({ email }: { email: string }) {
                 onClick={() => handleOpenChange(false)}
                 disabled={deleting}
               >
-                Cancel
+                {t("delete.cancel")}
               </Button>
               <Button
                 type="submit"
                 variant="destructive"
                 disabled={!confirmed || deleting}
               >
-                {deleting ? "Deleting…" : "Delete my data"}
+                {deleting ? t("delete.deleting") : t("delete.button")}
               </Button>
             </DialogFooter>
           </form>
