@@ -13,6 +13,11 @@ which use the same procedure with elevated priority.
 
 ---
 
+New entries go in `core/changes/` as fragments (see
+[`changes/README.md`](./changes/README.md)); a release writes them in here.
+
+<!-- towncrier release notes start -->
+
 ## [Unreleased]
 
 ### Added
