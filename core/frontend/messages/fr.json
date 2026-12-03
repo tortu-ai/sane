@@ -154,6 +154,7 @@
       "system": "Système"
     },
     "settings": {
+      "title": "Réglages",
       "nav": "Sections des réglages",
       "sections": {
         "modules": "Modules",
@@ -162,6 +163,7 @@
         "appearance": "Apparence",
         "security": "Sécurité",
         "system": "Système",
+        "administration": "Administration",
         "devTools": "Outils de développement"
       },
       "modules": {
@@ -207,6 +209,9 @@
         "onlyChance": "C'est votre seule occasion de copier ce jeton. Il disparaîtra si vous rechargez la page.",
         "expires": "Expire le {when}.",
         "auditRows": "Journal d'audit : {count, plural, one {# ligne} other {# lignes}}."
+      },
+      "administration": {
+        "subtitle": "Les pages d'administration que vous pouvez utiliser ici. Les pages de groupe suivent le groupe choisi dans la barre latérale."
       }
     },
     "demo": {
@@ -219,6 +224,63 @@
         "pending": "Ouverture de la démo…",
         "note": "Vous connecte en tant qu'utilisateur de démonstration. Tout ce que vous modifiez est réinitialisé.",
         "error": "Impossible d'ouvrir la démo. Veuillez réessayer."
+      }
+    },
+    "twoStep": {
+      "useRecovery": "Utiliser un code de récupération",
+      "useApp": "Utiliser un code de votre application d'authentification",
+      "checking": "Vérification…",
+      "field": {
+        "codeLabel": "Code de votre application d'authentification",
+        "recoveryLabel": "Code de récupération",
+        "codeHint": "Six chiffres. L'application en affiche un nouveau toutes les 30 secondes.",
+        "recoveryHint": "L'un des codes enregistrés lors de l'activation de la connexion en deux étapes. Chacun ne fonctionne qu'une fois."
+      },
+      "errors": {
+        "codeLength": "Saisissez les six chiffres de votre application d'authentification.",
+        "recoveryEmpty": "Saisissez l'un de vos codes de récupération.",
+        "tooMany": "Trop de tentatives. Patientez une minute, puis réessayez.",
+        "codeWrong": "Ce code n'a pas fonctionné. Attendez le suivant dans votre application et réessayez.",
+        "recoveryWrong": "Ce code de récupération n'a pas fonctionné. Vérifiez-le, ou utilisez-en un que vous n'avez pas encore utilisé."
+      },
+      "page": {
+        "title": "Connexion en deux étapes",
+        "description": "Saisissez le code de votre application d'authentification pour terminer la connexion.",
+        "continue": "Continuer",
+        "expired": "Cette connexion a pris trop de temps ou est terminée. Reconnectez-vous.",
+        "back": "Retour à la connexion",
+        "startOver": "Recommencer"
+      },
+      "section": {
+        "title": "Connexion en deux étapes",
+        "subtitle": "Après votre mot de passe ou votre lien de connexion, saisissez un code d'une application d'authentification.",
+        "mustTurnOn": "Les administrateurs doivent activer la connexion en deux étapes avant d'utiliser les pages d'administration. Vos autres pages fonctionnent toujours.",
+        "loadFailed": "Impossible de charger la connexion en deux étapes.",
+        "startFailed": "Impossible de commencer la configuration de la connexion en deux étapes.",
+        "off": "La connexion en deux étapes est désactivée.",
+        "starting": "Démarrage…",
+        "turnOn": "Activer la connexion en deux étapes",
+        "on": "La connexion en deux étapes est activée. Il vous reste {count, plural, one {# code de récupération inutilisé} other {# codes de récupération inutilisés}}.",
+        "newCodes": "Créer de nouveaux codes de récupération",
+        "turnOff": "Désactiver la connexion en deux étapes",
+        "regenerateIntro": "Les nouveaux codes remplacent tous les anciens. Saisissez un code de votre application d'authentification pour les créer.",
+        "regenerateSubmit": "Créer de nouveaux codes",
+        "disableIntro": "Saisissez un code de votre application d'authentification, ou un code de récupération, pour désactiver la connexion en deux étapes. Vos codes de récupération cesseront de fonctionner.",
+        "disableSubmit": "Désactiver",
+        "cancel": "Annuler"
+      },
+      "enroll": {
+        "openApp": "Ouvrez votre application d'authentification et ajoutez un compte. Sur ce téléphone, vous pouvez <link>l'ouvrir dans votre application d'authentification</link>. Sinon, saisissez cette clé de configuration :",
+        "setupKey": "Clé de configuration",
+        "noQr": "Pas de code QR ici : cette page affiche la clé sous forme de texte.",
+        "enterCode": "Saisissez le code à six chiffres affiché par l'application.",
+        "submit": "Activer"
+      },
+      "codes": {
+        "save": "Enregistrez ces codes de récupération maintenant. Ils ne s'affichent qu'une seule fois.",
+        "help": "Si vous perdez votre téléphone, chaque code vous connecte une fois. Conservez-les en lieu sûr, par exemple dans un gestionnaire de mots de passe.",
+        "label": "Codes de récupération",
+        "done": "Je les ai enregistrés"
       }
     }
   }

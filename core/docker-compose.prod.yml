@@ -22,6 +22,10 @@
 #     DOMAIN                    e.g. sane.example.com           (used by nginx TLS)
 #     LETSENCRYPT_EMAIL         contact email for Let's Encrypt
 #     plus any AUTH_* / RESEND_* settings you have enabled
+#
+# Backups: the `backup` service (restic) starts only with the "backup"
+# profile, COMPOSE_PROFILES=backup in .env, and needs RESTIC_REPOSITORY and
+# RESTIC_PASSWORD. See docs/BACKUPS.md.
 
 services:
 
@@ -65,6 +69,9 @@ services:
       - SECRET_KEY
       - CONNECTIONS_MASTER_KEY
       - CONNECTIONS_KEYS
+      - MEDIA_STORE_BACKEND
+      # Uploads live on the sane_media volume, which the backup reads.
+      - MEDIA_STORE_DIR=/app/data/media
       - MEDIA_STORE_KEY
       - SESSION_EXPIRE_HOURS
       - ALLOWED_ORIGINS
@@ -122,6 +129,7 @@ services:
       - DEMO_ALLOW_PRODUCTION_RESET
     volumes:
       - ./keys:/app/keys:ro
+      - sane_media:/app/data/media
     depends_on:
       postgres:
         condition: service_healthy
@@ -251,9 +259,60 @@ services:
         done
     restart: unless-stopped
 
+  # -----------------------------------------------------------------
+  # backup — restic sidecar (docs/BACKUPS.md). Once a day at BACKUP_TIME (UTC)
+  # it dumps the database (pg_dump, custom format), backs the dump up with
+  # the uploads into RESTIC_REPOSITORY, and prunes old snapshots. Off until
+  # the "backup" profile is on (COMPOSE_PROFILES=backup in .env). By hand:
+  #
+  #     docker compose -f docker-compose.prod.yml run --rm backup backup
+  #     docker compose -f docker-compose.prod.yml run --rm backup restore
+  #     docker compose -f docker-compose.prod.yml run --rm backup restic snapshots
+  # -----------------------------------------------------------------
+  backup:
+    profiles: ["backup"]
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.backup
+    container_name: sane_backup
+    environment:
+      - PGHOST=postgres
+      - PGUSER=${POSTGRES_USER:-sane}
+      - PGPASSWORD=${POSTGRES_PASSWORD}
+      - PGDATABASE=${POSTGRES_DB:-sane}
+      - RESTIC_REPOSITORY
+      - RESTIC_PASSWORD
+      # S3-compatible repositories (AWS, DO Spaces, Backblaze B2, MinIO).
+      # Another backend's keys go here by name too (see restic's docs).
+      - AWS_ACCESS_KEY_ID
+      - AWS_SECRET_ACCESS_KEY
+      - AWS_DEFAULT_REGION
+      - BACKUP_TIME
+      - BACKUP_ON_START
+      - BACKUP_KEEP_DAILY
+      - BACKUP_KEEP_WEEKLY
+      - BACKUP_KEEP_MONTHLY
+      - BACKUP_SAMPLE_FILES
+      - BACKUP_CHECK
+      - BACKUP_MAX_AGE_HOURS
+    volumes:
+      - sane_media:/backup/files:ro
+      - sane_backup_cache:/cache
+    depends_on:
+      postgres:
+        condition: service_healthy
+      # The backend mounts sane_media first, so a new volume gets its owner.
+      backend:
+        condition: service_started
+    restart: unless-stopped
+
 volumes:
   sane_postgres_data:
     name: sane_postgres_data
+  sane_media:
+    name: sane_media
+  sane_backup_cache:
+    name: sane_backup_cache
   sane_letsencrypt:
     name: sane_letsencrypt
   sane_certbot_webroot:

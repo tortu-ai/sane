@@ -8,17 +8,18 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tortu-ai/sane-ui/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+} from "@tortu-ai/sane-ui/ui/card";
+import { Input } from "@tortu-ai/sane-ui/ui/input";
+import { Label } from "@tortu-ai/sane-ui/ui/label";
 import { requestMagicLink, verifyMagicLink } from "@/lib/api/auth";
+import { isTwoStepChallenge, TWO_STEP_PATH } from "@/lib/auth/two-step";
 import { verifyFailure } from "@/lib/auth/verify-outcome";
 
 type State =
@@ -48,7 +49,7 @@ function VerifyShell({ titleKey }: { titleKey: "signingIn" | "signedIn" }) {
     <main className="flex min-h-screen items-center justify-center p-6 bg-surface-0">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-2xl">{t(titleKey)}</CardTitle>
+          <CardTitle role="heading" aria-level={1} className="text-2xl">{t(titleKey)}</CardTitle>
           <CardDescription>{t("oneMoment")}</CardDescription>
         </CardHeader>
       </Card>
@@ -70,10 +71,11 @@ function VerifyInner() {
     if (!token) return;
     let cancelled = false;
     verifyMagicLink({ token })
-      .then(() => {
+      .then((result) => {
         if (cancelled) return;
         setState({ kind: "success" });
-        router.replace("/dashboard");
+        // The link is the first step; two-step users enter their code next.
+        router.replace(isTwoStepChallenge(result) ? TWO_STEP_PATH : "/dashboard");
       })
       .catch((err) => {
         if (cancelled) return;
@@ -139,7 +141,7 @@ function RefusedView({
     <main className="flex min-h-screen items-center justify-center p-6 bg-surface-0">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-2xl">
+          <CardTitle role="heading" aria-level={1} className="text-2xl">
             {state.kind === "missing-token"
               ? t("verify.missing.title")
               : state.kind === "closed"

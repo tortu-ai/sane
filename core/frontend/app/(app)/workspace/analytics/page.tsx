@@ -9,7 +9,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
+} from "@tortu-ai/sane-ui/ui/card";
 import { ApiError } from "@/lib/api/client";
 import {
   analytics,

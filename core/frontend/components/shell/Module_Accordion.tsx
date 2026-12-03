@@ -30,7 +30,7 @@ export function ModuleAccordion() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto py-1">
+    <nav aria-label="Modules" className="flex-1 overflow-y-auto py-1">
       {visibleModules.map((mod) => {
         const isActive = mod.id === activeModuleId;
         const isExpanded = expandedIds.has(mod.id);
@@ -56,9 +56,11 @@ export function ModuleAccordion() {
                 type="button"
                 onClick={() => toggleExpansion(mod.id)}
                 aria-label={isExpanded ? `Collapse ${mod.name}` : `Expand ${mod.name}`}
+                aria-expanded={isExpanded}
                 className="flex items-center px-3 text-[10px] text-muted-foreground hover:text-foreground"
               >
                 <span
+                  aria-hidden="true"
                   className={`transition-transform ${isExpanded ? "rotate-90" : ""}`}
                 >
                   ▶
@@ -76,6 +78,7 @@ export function ModuleAccordion() {
                     <div key={item.viewId}>
                       <Link
                         href={item.href}
+                        aria-current={isItemActive ? "page" : undefined}
                         className={`block py-1 pl-7 pr-3 text-xs transition-colors ${
                           isItemActive
                             ? "bg-mod-wash font-medium text-mod-active"
@@ -88,7 +91,7 @@ export function ModuleAccordion() {
                         <Link
                           key={action.label}
                           href={action.href}
-                          className="block py-0.5 pl-10 pr-3 text-[11px] text-muted-foreground opacity-70 hover:bg-surface-1 hover:text-foreground hover:opacity-100"
+                          className="block py-0.5 pl-10 pr-3 text-[11px] text-muted-foreground hover:bg-surface-1 hover:text-foreground"
                         >
                           {action.label}
                         </Link>
@@ -101,6 +104,6 @@ export function ModuleAccordion() {
           </div>
         );
       })}
-    </div>
+    </nav>
   );
 }

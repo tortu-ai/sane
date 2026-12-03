@@ -51,6 +51,7 @@ their own Alembic tracks in their own schemas, an app's manifest names the
 Sane version it needs, and Sane runs only on Postgres (see
 [Schemas and migration tracks](#schemas-and-migration-tracks)).
 
+- Two-step sign-in takes an authenticator app only; passkeys come later.
 - `sane init` still copies Sane's first migrations into a new app's own
   Alembic history (ADR_S0001's snapshot); the app should run Sane's track
   from the installed package instead (`python -m sane_core.cli db upgrade`).
@@ -331,6 +332,44 @@ Sane's own sources:
 The audit log isn't exported or erased: it is Sane's record and names
 users only by id.
 
+## Two-step sign-in (`totp_authenticators`, `two_step_recovery_codes`)
+
+A user may turn on two-step sign-in with an authenticator app
+(`sane_core.auth.two_step`, TOTP through pyotp). Admins must
+(see [SECURITY.md](./SECURITY.md)).
+
+`totp_authenticators`, one row per user:
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `String(36)` | UUIDv7 |
+| `user_id` | FK `users.id`, unique | cascade on delete |
+| `encrypted_secret` | text | Fernet ciphertext of the base32 secret, made with the connections keys |
+| `key_version` | int | which configured key encrypted it (rotation as for connections) |
+| `confirmed_at` | timestamp, null | null while enrolling: two-step is on once a first code confirms it |
+| `last_used_step` | bigint, null | the 30-second step of the last accepted code; a code at or before it is refused (no replay) |
+| `created_at`, `updated_at` | timestamp | |
+
+`two_step_recovery_codes`, ten per user while two-step is on:
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `String(36)` | UUIDv7 |
+| `user_id` | FK `users.id`, indexed | cascade on delete |
+| `code_hash` | `String(64)`, unique | SHA-256 of the normalized code; the code itself is shown once and never stored |
+| `used_at` | timestamp, null | each code works once |
+| `created_at` | timestamp | |
+
+A recovery code has 80 bits of randomness, so a fast hash is enough (as for
+service keys). Making new codes deletes the old ones; turning two-step off
+deletes the authenticator and every code.
+
+**Pending sessions (`sessions.two_step_pending`).** For a user with two-step
+on, every sign-in method makes its session with `two_step_pending` true, for
+`TWO_STEP_PENDING_MINUTES`. Such a session signs nobody in: only
+`POST /api/v1/auth/two-step/verify` reads it. A right code clears the flag,
+gives the session a new token and its full lifetime.
+
 ## Connections (`connections`)
 
 A connection is a stored credential for an outside service (a GitHub token,
@@ -467,7 +506,9 @@ Sane records these today: `user.profile.update`, `user.delete`,
 `connections.rotate_keys`, `service_key.issue`, `service_key.revoke`,
 `membership.request`, `membership.approve`, `membership.decline`,
 `demo.seed`, `demo.wipe`, `translation_override.set`,
-`translation_override.delete`.
+`translation_override.delete`, `two_step.enable`, `two_step.disable`,
+`two_step.recovery_codes.regenerate`, `two_step.recovery_code.use`,
+`two_step.sign_in.fail`.
 
 ## Demo marks (`demo_marks`)
 
@@ -487,6 +528,52 @@ key (like `connections.owner_id`). Demo users are deleted outright on a
 reset, not soft-deleted (an exception to rule 9), so their `@example.com`
 addresses are free for the next seed; their audit rows stay. The reset
 writes `demo.wipe` and the seed `demo.seed` to the audit log.
+
+## Admin pages and API (no new table)
+
+Read and manage routes over the tables above (`sane_core.admin`), and the
+screens under `/admin` in `core/frontend` that use them. Two group
+permissions guard the group pages: `audit.view` and `service_keys.manage`.
+The `admin` role has both; `member` and `viewer` have neither. A Sane admin
+passes every check, as before.
+
+Every list is paged on the server: `limit` (1 to 100, default 25) and
+`offset`, answered as `{items, total, limit, offset}`.
+
+| Route | Who | What |
+|---|---|---|
+| `GET /api/v1/admin/access` | any signed-in user | whether they are a Sane admin, the active group, the permissions they hold there, and the registered permissions and roles; the screens use it to show only the pages a user may open |
+| `GET /api/v1/admin/users` | Sane admin | search (`q`, email or name), `status` (`active`, `deleted`, `all`), `sort` and `order` |
+| `GET /api/v1/admin/users/{id}` | Sane admin | one user and every group they belong to or asked to join |
+| `DELETE /api/v1/admin/users/{id}` | Sane admin | `soft_delete_user`, audited as `user.delete`; refuses the caller's own account (409 `cannot_delete_self`) |
+| `GET /api/v1/admin/audit` | Sane admin | every row, newest first; filters `group_id`, `action`, `actor`, `since`, `until` |
+| `GET /api/v1/admin/service-keys` | Sane admin | app keys |
+| `POST /api/v1/admin/service-keys` `{name, app_id, permissions, expires_at?}` | Sane admin | issues an app key; the answer holds the whole key once |
+| `POST /api/v1/admin/service-keys/{id}/revoke` | Sane admin | revokes an app key |
+| `GET /api/v1/groups/{id}/audit` | `audit.view` in that group | the group's rows only (`tenant_id` is the group), same filters |
+| `GET /api/v1/groups/{id}/service-keys` | `service_keys.manage` in that group | the group's keys only |
+| `POST /api/v1/groups/{id}/service-keys` `{name, permissions, expires_at?}` | `service_keys.manage` in that group | issues a group key; each permission must be one the caller holds in the group |
+| `POST /api/v1/groups/{id}/service-keys/{key_id}/revoke` | `service_keys.manage` in that group | revokes one of the group's keys; another group's key answers 404 |
+
+Others get 403 (`admin_required` or `not_allowed`), and an admin without
+two-step sign-in gets 403 `two_step_setup_required` (`audit.view` and
+`service_keys.manage` are admin-only permissions); someone outside the group
+gets 404 `group_not_found`, as with the other group routes. The audit
+`action` filter matches exactly, or as a prefix when it ends with a dot
+(`membership.`); `actor` matches a user's id or email; `since` counts and
+`until` doesn't. Issuing and revoking a key go through `issue_service_key`
+and `revoke_service_key`, so both are audited (`service_key.issue`,
+`service_key.revoke`). Members, invites and join requests keep their
+existing routes below.
+
+The screens: `/admin` lists the pages the user may open, and Settings links
+to the same list under Administration. Users is for Sane admins; Members,
+Audit log and Service keys follow the permissions above in the active group
+(a Sane admin also sees every audit row and the app keys). Users, Members
+and Audit log have a Print button and a print stylesheet that drops the
+shell and the paging controls and prints the rows on screen. The pages'
+text is plain English kept at the top of each page file for now; it moves
+to the translation catalog later.
 
 ## Sign-up gate (no table)
 

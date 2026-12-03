@@ -22,9 +22,9 @@ export default function DashboardPage() {
 
   return (
     <div>
-      <div className="mb-1 text-xl font-bold tracking-tight">
+      <h1 className="mb-1 text-xl font-bold tracking-tight">
         {greeting}, {user?.email?.split("@")[0] ?? "there"}
-      </div>
+      </h1>
       <p className="mb-5 text-[13px] text-muted-foreground">
         Here&apos;s what&apos;s happening across your workspace.
       </p>
@@ -40,7 +40,12 @@ export default function DashboardPage() {
               style={{ borderLeft: `3px solid ${colors?.accent}` }}
             >
               <div className="mb-2.5 flex items-center justify-between">
-                <span className="text-sm font-semibold" style={{ color: colors?.accent }}>
+                {/* --mod-<id>-text holds the hue at WCAG AA contrast in both
+                    themes; the raw accent is only a fallback. */}
+                <span
+                  className="text-sm font-semibold"
+                  style={{ color: `var(--mod-${mod.id}-text, ${colors?.accent ?? "inherit"})` }}
+                >
                   {mod.name}
                 </span>
               </div>
@@ -98,7 +103,7 @@ function ModuleCardContent({ moduleId }: { moduleId: string }) {
       <div className="flex flex-col gap-1 border-t border-border/50 pt-2.5">
         {d.items.map((item) => (
           <div key={item} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-            <span className="h-1.5 w-1.5 rounded-full bg-warning" />
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-warning" />
             {item}
           </div>
         ))}

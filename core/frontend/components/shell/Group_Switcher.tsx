@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { GROUP_CHANGED_EVENT } from "@/lib/admin/use-admin-access";
 import { ApiError } from "@/lib/api/client";
 import {
   groupLabel,
@@ -83,7 +84,7 @@ export function GroupSwitcherView({
 /**
  * Lists the signed-in user's groups (GET /api/v1/groups) and switches the
  * session's active group (PUT /api/v1/groups/active), then refreshes the
- * route so pages read the new group.
+ * route and fires GROUP_CHANGED_EVENT so pages read the new group.
  */
 export function GroupSwitcher() {
   const router = useRouter();
@@ -113,6 +114,8 @@ export function GroupSwitcher() {
         .then((mine) => {
           setData(mine);
           router.refresh();
+          // Client pages that read the active group (the admin pages) reload.
+          window.dispatchEvent(new Event(GROUP_CHANGED_EVENT));
         })
         .catch((err) => {
           setError(err instanceof ApiError ? err.detail : "Couldn't switch groups.");

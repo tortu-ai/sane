@@ -14,6 +14,11 @@ Rules:
 * A role may only be given permissions that are registered.
 * Registering the same thing twice with the same definition is a no-op, so an
   app's startup code can run more than once.
+* A permission registered with ``admin=True`` is admin-only: using it needs
+  two-step sign-in (:func:`sane_core.access.check_permission` enforces that
+  while ``TWO_STEP_REQUIRED_FOR_ADMINS`` is on). Sane's ``group.edit``,
+  ``members.invite``, ``members.manage``, ``audit.view`` and
+  ``service_keys.manage`` are admin-only.
 """
 
 from __future__ import annotations
@@ -32,6 +37,8 @@ class PermissionSpec:
     key: str
     owner: str
     label_key: str
+    #: Admin-only: using it needs two-step sign-in.
+    admin: bool = False
 
 
 @dataclass(frozen=True)
@@ -49,6 +56,13 @@ SANE_PERMISSIONS: tuple[str, ...] = (
     "members.view",  # see who is in the group
     "members.invite",  # invite people to join
     "members.manage",  # change roles, remove members
+    "audit.view",  # read the group's audit log
+    "service_keys.manage",  # list, issue and revoke the group's service keys
+)
+
+# Sane's admin-only permissions: using one needs two-step sign-in.
+SANE_ADMIN_PERMISSIONS: frozenset[str] = frozenset(
+    {"group.edit", "members.invite", "members.manage", "audit.view", "service_keys.manage"}
 )
 
 # Sane's roles, which every group has.
@@ -75,7 +89,7 @@ class AccessRegistry:
     def with_sane_defaults(cls, *, allow_group_overrides: bool = False) -> AccessRegistry:
         registry = cls(allow_group_overrides=allow_group_overrides)
         for key in SANE_PERMISSIONS:
-            registry.add_permission(key, owner=SANE)
+            registry.add_permission(key, owner=SANE, admin=key in SANE_ADMIN_PERMISSIONS)
         for key, permissions in SANE_ROLES.items():
             registry.add_role(key, owner=SANE, permissions=permissions)
         return registry
@@ -91,9 +105,12 @@ class AccessRegistry:
                 f"{kind} {key!r} from {owner!r} must start with {owner + '.'!r}."
             )
 
-    def add_permission(self, key: str, *, owner: str, label_key: str | None = None) -> None:
+    def add_permission(
+        self, key: str, *, owner: str, label_key: str | None = None, admin: bool = False
+    ) -> None:
+        """Register a permission. ``admin=True`` makes it admin-only (needs two-step)."""
         self._check_name("Permission", key, owner)
-        spec = PermissionSpec(key, owner, label_key or f"{owner}.permission.{key}")
+        spec = PermissionSpec(key, owner, label_key or f"{owner}.permission.{key}", admin)
         existing = self._permissions.get(key)
         if existing is not None and existing != spec:
             raise AccessClashError(f"Permission {key!r} is already defined by {existing.owner!r}.")
@@ -123,6 +140,11 @@ class AccessRegistry:
 
     def has_permission(self, key: str) -> bool:
         return key in self._permissions
+
+    def is_admin_permission(self, key: str) -> bool:
+        """True for a registered admin-only permission."""
+        spec = self._permissions.get(key)
+        return spec is not None and spec.admin
 
     def has_role(self, key: str) -> bool:
         return key in self._roles

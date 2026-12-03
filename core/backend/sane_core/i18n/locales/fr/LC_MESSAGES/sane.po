@@ -174,11 +174,38 @@ msgstr "Il n'y a pas de correction pour ce texte dans cette langue."
 msgid "sane.error.translation_placeholders"
 msgstr "Le texte utilise des espaces réservés absents de l'original : {names}."
 
+msgid "sane.error.two_step_already_enabled"
+msgstr "La connexion en deux étapes est déjà activée."
+
+msgid "sane.error.two_step_code_invalid"
+msgstr "Ce code n'a pas fonctionné. Vérifiez-le et réessayez."
+
+msgid "sane.error.two_step_demo_account"
+msgstr "Le compte de démonstration ne peut pas activer la connexion en deux étapes : tout le monde le partage."
+
+msgid "sane.error.two_step_not_enabled"
+msgstr "La connexion en deux étapes n'est pas activée."
+
+msgid "sane.error.two_step_not_started"
+msgstr "Commencez d'abord à configurer la connexion en deux étapes."
+
+msgid "sane.error.two_step_setup_required"
+msgstr "Les administrateurs doivent d'abord activer la connexion en deux étapes."
+
+msgid "sane.error.two_step_setup_required_hint"
+msgstr "Activez-la dans Compte, Connexion en deux étapes."
+
+msgid "sane.error.two_step_sign_in_expired"
+msgstr "Cette connexion a expiré. Reconnectez-vous."
+
 msgid "sane.error.unknown_role"
 msgstr "Le rôle '{role}' n'est pas enregistré."
 
 msgid "sane.error.validation_error"
 msgstr "Une partie de ce que vous avez envoyé n'est pas valide."
+
+msgid "sane.permission.audit.view"
+msgstr "Voir le journal d'audit du groupe"
 
 msgid "sane.permission.group.edit"
 msgstr "Modifier le nom et les réglages du groupe"
@@ -194,6 +221,9 @@ msgstr "Modifier les rôles et retirer des membres"
 
 msgid "sane.permission.members.view"
 msgstr "Voir qui fait partie du groupe"
+
+msgid "sane.permission.service_keys.manage"
+msgstr "Émettre et révoquer les clés de service du groupe"
 
 msgid "sane.role.admin"
 msgstr "Administrateur"

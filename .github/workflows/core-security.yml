@@ -32,7 +32,8 @@ jobs:
       sync-args: "--frozen --all-packages"
       python-version: "3.12"
       uv-version: "0.11.7"
-      node-directories: core/frontend
+      # The pnpm workspace root (console + UI package), where the lockfile is.
+      node-directories: core
       node-version: "20"
       pnpm-version: "10.33.0"
       pnpm-audit-level: high

@@ -10,6 +10,8 @@
  *     `{detail}` second)
  *   - reports a 401 from a non-auth endpoint to the registered
  *     unauthorized handler, so an expired session ends at /login
+ *   - reports a 403 `two_step_setup_required` to the registered two-step
+ *     handler, so an admin without two-step lands on the setup section
  *   - in the browser, asks for the screen's language (the `sane_locale`
  *     cookie) so error messages match the page
  *   - returns typed JSON payloads
@@ -119,6 +121,20 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): voi
   unauthorizedHandler = handler;
 }
 
+/** Error code of an admin-only route refusing an admin without two-step sign-in. */
+export const TWO_STEP_SETUP_REQUIRED = "two_step_setup_required";
+
+type TwoStepSetupHandler = (path: string) => void;
+let twoStepSetupHandler: TwoStepSetupHandler | null = null;
+
+/**
+ * Registers the callback run when an admin-only route answers
+ * `two_step_setup_required`: the screens send the admin to turn two-step on.
+ */
+export function setTwoStepSetupHandler(handler: TwoStepSetupHandler | null): void {
+  twoStepSetupHandler = handler;
+}
+
 function isAuthPath(path: string): boolean {
   const pathname = path.startsWith("http") ? new URL(path).pathname : path;
   return pathname.startsWith(AUTH_PATH_PREFIX);
@@ -157,6 +173,9 @@ export async function api<T = unknown>(
     const { detail, info } = parseErrorBody(payload, response.status, response.statusText);
     if (response.status === 401 && !isAuthPath(path)) {
       unauthorizedHandler?.(path);
+    }
+    if (response.status === 403 && info.code === TWO_STEP_SETUP_REQUIRED) {
+      twoStepSetupHandler?.(path);
     }
     throw new ApiError(response.status, detail, payload, info);
   }

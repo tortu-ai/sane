@@ -4,6 +4,14 @@
 :func:`check_permission` is the one call apps make. It answers yes for a Sane
 super admin, and otherwise asks the install's :class:`PermissionChecker`.
 
+It is also where admins must have two-step sign-in (while
+``TWO_STEP_REQUIRED_FOR_ADMINS`` is on): a super admin's "yes to everything"
+needs it, and so does any admin-only permission (registered with
+``admin=True``), whoever holds it. Without it the check raises
+:class:`~sane_core.auth.two_step.TwoStepSetupRequiredError` (403
+``two_step_setup_required``) rather than answering no, so the screens can
+send the person to turn it on.
+
 The default checker, :class:`TableChecker`, reads the user's approved
 membership, takes their role's permissions from the registry, and applies any
 per-group override when the registry allows them.
@@ -22,6 +30,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sane_core.access.registry import AccessClashError, AccessRegistry, get_access_registry
+from sane_core.auth.two_step import (
+    TwoStepSetupRequiredError,
+    require_admin_two_step,
+    two_step_satisfied,
+)
 from sane_core.tenancy.models import Membership, MembershipStatus, RolePermissionOverride
 
 
@@ -119,11 +132,23 @@ async def check_permission(
 
     An unregistered permission is a programming error and raises, so a typo
     can't silently deny (or, with a custom checker, allow) everything.
+
+    Raises :class:`TwoStepSetupRequiredError` when the answer would be yes
+    only through admin power the user may not use yet: a super admin without
+    two-step asking for something their own role doesn't give them, or
+    anyone without two-step using an admin-only permission.
     """
-    if not get_access_registry().has_permission(permission):
+    registry = get_access_registry()
+    if not registry.has_permission(permission):
         raise AccessClashError(f"Permission {permission!r} isn't registered.")
-    if is_sane_admin:
+    if is_sane_admin and await two_step_satisfied(session, user_id=user_id):
         return True
-    return await (checker or get_permission_checker()).allowed(
+    allowed = await (checker or get_permission_checker()).allowed(
         session, user_id=user_id, tenant_id=tenant_id, permission=permission
     )
+    if is_sane_admin and not allowed:
+        # Only the super-admin power would allow it, and that needs two-step.
+        raise TwoStepSetupRequiredError
+    if allowed and registry.is_admin_permission(permission):
+        await require_admin_two_step(session, user_id=user_id)
+    return allowed

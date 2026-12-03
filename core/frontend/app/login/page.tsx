@@ -8,17 +8,17 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
-import { DemoSignInView } from "@/components/demo/Demo_Sign_In";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@tortu-ai/sane-ui/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+} from "@tortu-ai/sane-ui/ui/card";
+import { Input } from "@tortu-ai/sane-ui/ui/input";
+import { Label } from "@tortu-ai/sane-ui/ui/label";
+import { DemoSignInView } from "@/components/demo/Demo_Sign_In";
 import { ApiError } from "@/lib/api/client";
 import {
   demoSignIn,
@@ -29,6 +29,7 @@ import {
 } from "@/lib/api/auth";
 import { syncLocaleCookie } from "@/lib/i18n/locale-cookie";
 import { useAuthStore } from "@/lib/stores/auth";
+import { isTwoStepChallenge, TWO_STEP_PATH } from "@/lib/auth/two-step";
 
 type Mode = "login" | "register";
 type T = ReturnType<typeof useTranslations<"sane">>;
@@ -106,7 +107,7 @@ function LoginPageShell() {
     <main className="flex min-h-screen items-center justify-center p-6 bg-surface-0">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-2xl">{t("title.login")}</CardTitle>
+          <CardTitle role="heading" aria-level={1} className="text-2xl">{t("title.login")}</CardTitle>
           <CardDescription>{t("loadingOptions")}</CardDescription>
         </CardHeader>
       </Card>
@@ -175,7 +176,19 @@ function LoginPageInner() {
   const onSubmit = async (values: FormValues) => {
     setSubmitError(null);
     try {
-      const user = mode === "login" ? await login(values) : await register(values);
+      let user;
+      if (mode === "login") {
+        // A user with two-step on gets a challenge instead of a session:
+        // the code comes next, on its own screen.
+        const result = await login(values);
+        if (isTwoStepChallenge(result)) {
+          router.push(TWO_STEP_PATH);
+          return;
+        }
+        user = result;
+      } else {
+        user = await register(values);
+      }
       // Switch the screens to the user's own language, if they chose one.
       if (syncLocaleCookie(user.preferred_language)) router.refresh();
       router.push("/dashboard");
@@ -213,7 +226,7 @@ function LoginPageInner() {
     <main className="flex min-h-screen items-center justify-center p-6 bg-surface-0">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-2xl">
+          <CardTitle role="heading" aria-level={1} className="text-2xl">
             {mode === "login" ? t("login.title.login") : t("login.title.register")}
           </CardTitle>
           <CardDescription>
