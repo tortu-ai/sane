@@ -107,3 +107,49 @@ export function verifyMagicLink(
     body: input,
   });
 }
+
+/**
+ * "Export my data" — everything Sane and this app keep about the signed-in
+ * user, from every registered source, as one JSON document. Secrets
+ * (password hashes, session tokens, connection credentials, API key hashes)
+ * are never in it; each source lists what it left out.
+ */
+export interface UserDataExport {
+  format: string;
+  version: number;
+  exported_at: string;
+  user_id: string;
+  never_exported: string;
+  sources: Record<
+    string,
+    { rows: Record<string, unknown>[]; left_out: string[]; kept_on_delete?: string }
+  >;
+}
+
+export function exportMyData(): Promise<UserDataExport> {
+  return api<UserDataExport>("/api/v1/auth/me/export");
+}
+
+/** What "delete my data" did: rows erased per source, and the sources kept. */
+export interface DeleteMyDataResult {
+  deleted: boolean;
+  erased: Record<string, number>;
+  kept: string[];
+}
+
+/**
+ * "Delete my data" — erases the user's rows in every registered source,
+ * deletes the account and ends every session. `confirm` must be the
+ * account's email, typed again; anything else is a 422.
+ */
+export function deleteMyData(confirm: string): Promise<DeleteMyDataResult> {
+  return api<DeleteMyDataResult>("/api/v1/auth/me/delete", {
+    method: "POST",
+    body: { confirm },
+  });
+}
+
+/** File name for a downloaded export: `sane-data-YYYY-MM-DD.json`. */
+export function exportFileName(exportedAt: string): string {
+  return `sane-data-${exportedAt.slice(0, 10)}.json`;
+}

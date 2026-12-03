@@ -3,11 +3,13 @@
 import { useEffect, useState } from "react";
 import { useAuthStore } from "@/lib/stores/auth";
 import { ThemeToggle } from "@/components/Theme_Toggle";
+import { YourDataSection } from "@/components/account/Your_Data_Section";
 
 /**
  * User account / settings page.
  *
- * Houses personal preferences including profile avatar and appearance.
+ * Houses personal preferences including profile avatar and appearance, and
+ * the user's own data (export it, or delete it with the account).
  * Platform-level settings (modules, connections, security) live on /settings.
  */
 export default function AccountPage() {
@@ -105,6 +107,8 @@ export default function AccountPage() {
           </div>
         </div>
       </section>
+
+      <YourDataSection email={user?.email ?? ""} />
     </div>
   );
 }
