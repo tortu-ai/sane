@@ -17,6 +17,14 @@ which use the same procedure with elevated priority.
 
 ### Added
 
+- **`oauth-connect` plugin** (`sane_core.plugins.builtin.oauth_connect`). Google,
+  Microsoft and magic-link sign-in moved out of `sane_core.auth` into a
+  built-in plugin that is on by default (built-ins load without a pin; every
+  app needs sign-in). `SANE_PLUGINS_DISABLED=oauth-connect` leaves password
+  sign-in only, and `GET /api/v1/auth/providers` then lists password alone.
+  URLs, cookies, notices, account linking and rate limits are unchanged.
+- **`APP_BASE_URL`** setting: the public origin OAuth redirect URIs are built
+  on. Empty means the first `ALLOWED_ORIGINS` entry.
 - **Groups, memberships, roles and invites** (`sane_core.tenancy`). A group is a
   `tenants` row. People join through a `memberships` row (one per person per
   group, status `pending`, `approved` or `removed`) that carries their role.
@@ -61,6 +69,11 @@ which use the same procedure with elevated priority.
   a valid Fernet key (it may be empty only with `ENV=test`); before, a missing
   key only failed when a stored credential was first used. `sane init`
   generates one. Upgrading: set the key before restarting on this version.
+- **OAuth redirect URIs come from configuration, not the Host header.** The
+  callback URI sent to Google or Microsoft was built from the request, so a
+  forged Host header could change it. It is now `APP_BASE_URL` (or the first
+  `ALLOWED_ORIGINS` entry) plus the route path, the same at authorize and at
+  the code exchange; the copy in the state cookie is no longer read.
 
 ### Changed
 
@@ -68,6 +81,10 @@ which use the same procedure with elevated priority.
   GitHub never ran them, to the repo root as `core.yml`, `core-security.yml`,
   `core-release.yml` (now on `core/v*` tags) and `core-deploy.yml` (manual only
   until its droplet steps are checked against the monorepo).
+- **OAuth sign-in runs on Authlib.** The state and PKCE verifier come from
+  Authlib, the authorization URL from its grant-URI builder, the code
+  exchange from its `AsyncOAuth2Client`, and ID-token claims are checked by
+  its `CodeIDToken`, replacing the hand-written httpx code.
 
 ### Next up
 

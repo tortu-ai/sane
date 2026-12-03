@@ -6,8 +6,8 @@
   opt-out flags, per-plugin crash boundaries, statuses, route mounting
 - ``sockets/`` — named/typed/versioned sockets (``core/publish`` +
   ``core/aggregate``), host resolution + fan-out dispatch
-- ``builtin/`` — plugins that ship with Sane core (Design Agent, Blog
-  Targets), discovered through the same entry-point path
+- ``builtin/`` — plugins that ship with Sane core (Design Agent,
+  oauth-connect), discovered through the same entry-point path
 
 Plugins declare: id, name, version, required_connections, nav entries,
 socket ``fulfills``, and ``targets``. The loader is the only writer to the

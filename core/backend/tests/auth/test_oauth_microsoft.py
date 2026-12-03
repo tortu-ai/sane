@@ -30,14 +30,14 @@ from joserfc.jwk import RSAKey
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from sane_core.auth import oauth as oauth_mod
 from sane_core.auth.deps import SESSION_COOKIE_NAME
 from sane_core.auth.models import ExternalIdentity, Session, User
-from sane_core.auth.oauth import MICROSOFT_CONSUMER_TID, _seal_state
 from sane_core.auth.service import create_user
 from sane_core.config import get_settings
 from sane_core.database import get_db, reset_engine
 from sane_core.main import create_app
+from sane_core.plugins.builtin.oauth_connect import oauth as oauth_mod
+from sane_core.plugins.builtin.oauth_connect.oauth import MICROSOFT_CONSUMER_TID, _seal_state
 
 # Single shared RSA key per module — JWKS is the public half.
 _TEST_KEY = RSAKey.generate_key(2048, parameters={"kid": "ms-test-key-1"})
