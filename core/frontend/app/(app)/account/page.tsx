@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 
 import { ThemeToggle } from "@/components/Theme_Toggle";
+import { YourDataSection } from "@/components/account/Your_Data_Section";
 import { LANGUAGES, MACHINE_TRANSLATED_LANGUAGES, languageOf } from "@/i18n/config";
 import { updateProfile } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
@@ -16,8 +17,9 @@ import { useAuthStore } from "@/lib/stores/auth";
  * User account / settings page.
  *
  * Houses personal preferences including profile avatar, language and
- * appearance. Platform-level settings (modules, connections, security) live
- * on /settings.
+ * appearance, and the user's own data (export it, or delete it with the
+ * account). Platform-level settings (modules, connections, security) live on
+ * /settings.
  */
 export default function AccountPage() {
   const t = useTranslations("sane");
@@ -115,6 +117,8 @@ export default function AccountPage() {
           </div>
         </div>
       </section>
+
+      <YourDataSection email={user?.email ?? ""} />
     </div>
   );
 }

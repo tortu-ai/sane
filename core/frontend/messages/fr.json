@@ -125,6 +125,27 @@
         "subtitle": "Choisissez l'apparence de Sane.",
         "colorMode": "Mode de couleur",
         "colorModeHelp": "Système suit la préférence de votre système d'exploitation."
+      },
+      "yourData": {
+        "title": "Vos données",
+        "subtitle": "Téléchargez ce que Sane et cette application conservent à votre sujet, ou supprimez-le.",
+        "export": {
+          "button": "Exporter mes données",
+          "preparing": "Préparation…",
+          "help": "Un fichier JSON. Il ne contient jamais de mots de passe, de jetons de connexion ni d'identifiants enregistrés.",
+          "done": "Vos données ont été téléchargées.",
+          "failed": "Impossible d'exporter vos données. Veuillez réessayer."
+        },
+        "delete": {
+          "button": "Supprimer mes données",
+          "help": "Supprime votre compte et vos données, et vous déconnecte partout.",
+          "dialogTitle": "Supprimer vos données ?",
+          "dialogBody": "Votre compte est supprimé, vos données dans Sane et dans cette application sont effacées, et vous êtes déconnecté partout. Cette action est irréversible. Exportez vos données d'abord si vous voulez en garder une copie.",
+          "confirmLabel": "Saisissez votre e-mail ({email}) pour confirmer",
+          "cancel": "Annuler",
+          "deleting": "Suppression…",
+          "failed": "Impossible de supprimer vos données. Veuillez réessayer."
+        }
       }
     },
     "theme": {

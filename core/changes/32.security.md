@@ -1,0 +1,1 @@
+`PUT /api/v1/groups/active` no longer tells a caller whether a group id exists: it used to answer `group_not_found` for an unknown id and `not_a_member` for someone else's group, so a signed-in user could test ids. Both now get `not_a_member` (404); no group's rows, names or members were exposed. Only a Sane super admin is still told `group_not_found`.

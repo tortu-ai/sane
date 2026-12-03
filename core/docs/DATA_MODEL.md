@@ -51,11 +51,12 @@ their own Alembic tracks in their own schemas, an app's manifest names the
 Sane version it needs, and Sane runs only on Postgres (see
 [Schemas and migration tracks](#schemas-and-migration-tracks)).
 
-- Soft delete exists for users only; there is no "delete my data" action
-  and no export yet.
 - `sane init` still copies Sane's first migrations into a new app's own
   Alembic history (ADR_S0001's snapshot); the app should run Sane's track
   from the installed package instead (`python -m sane_core.cli db upgrade`).
+- Sane's `posts`, `tags`, `media`, `themes` and `registered_apps` have no
+  `deleted_at` yet, so "delete my data" exports their rows but keeps them
+  (each says so in the export).
 
 ## Table rules
 
@@ -98,8 +99,28 @@ migration of their own.
 8. **Secrets are never stored in the clear.** A token or key Sane checks is
    stored as a hash; a credential Sane has to use again is encrypted
    (`sane_core.connections.crypto`).
-9. **Keep rows people point at.** Deleting a person or an account is a soft
-   delete (`deleted_at`), so what they did stays attributable.
+9. **One soft-delete rule.** A table whose rows people delete follows it:
+   - it has `deleted_at`, a nullable time-zone-aware timestamp, through
+     `sane_core.database.SoftDeleteMixin` (`row.soft_delete()`,
+     `row.is_deleted`); a row is live while `deleted_at` is null;
+   - deleting a row sets `deleted_at` and keeps the row, so whatever points
+     at it stays attributable;
+   - reads leave deleted rows out: `scope_to_tenant` does it for every
+     group-owned table (pass `include_deleted=True` for the rare read that
+     needs them), and `sane_core.database.exclude_deleted(stmt, Model)` does
+     it for any other query;
+   - only sign-in material and credentials that must stop working
+     (sessions, tokens, a user's connections) are removed outright.
+
+   Deleting a person or an account is this soft delete
+   (`soft_delete_user`). Sane's other tables don't carry `deleted_at`:
+   they never lose rows (`tenants`, `roles`, `audit_events`), record the end
+   in a column of their own (a membership's `removed` status, an invite's
+   `revoked_at`), or are listed under "Where the code stands".
+10. **Rows that belong to a user are registered.** Every table, in Sane or
+    in an app or plugin, whose rows belong to a user registers with the
+    user-data registry (see "Export and delete my data" below), so the
+    export and "delete my data" cover it.
 
 ### Known exceptions
 
@@ -231,18 +252,90 @@ email. After that:
 - no sign-in method opens a session for them: `create_session` and
   `get_or_create_user_by_verified_email` raise `AccountDeletedError`
   (`account_deleted`, 403), and password login answers its usual neutral 401;
+  an OAuth callback or a magic link sends them to
+  `/login?notice=account_deleted` instead;
 - a leftover session token no longer authenticates;
 - they can't be invited to a group (`account_deleted`);
 - their row and every row pointing at it (memberships, connections, content)
   are kept, and their email stays taken.
 
 The user reads and changes their own profile through `GET` and `PATCH`
-`/api/v1/auth/me` (`display_name`, `preferred_language`).
+`/api/v1/auth/me` (`display_name`, `preferred_language`), downloads their
+data from `GET /api/v1/auth/me/export` and deletes it, with the account,
+through `POST /api/v1/auth/me/delete` (see "Export and delete my data").
+
+## Export and delete my data
+
+Sane doesn't know an app's tables, so every module whose rows belong to a
+user registers a *source* with the user-data registry
+(`sane_core.users.data`): a key, an exporter that returns that user's rows
+and an eraser that removes them. Sane registers its own tables the same way.
+
+**Registering an app's or plugin's tables.** Once, at startup:
+
+```python
+from sane_core.users import register_user_data, register_user_table
+
+# A table keyed on a user id that follows the soft-delete rule: exported,
+# and soft-deleted when its user deletes their data.
+register_user_table(Landmark, owner="bugout", user_column="user_id")
+
+# Rows removed outright instead (nothing points at them):
+register_user_table(PushToken, owner="bugout", erase="delete", exclude=("token",))
+
+# Anything else: the two functions, async (db, user).
+register_user_data("bugout.alerts", owner="bugout", export=export_alerts, erase=erase_alerts)
+```
+
+- The key is `<owner>.<name>`; `register_user_table` takes the name from
+  the table, without the app's prefix (`bugout_landmarks` is
+  `bugout.landmarks`). Registering the same source twice is a no-op; a
+  different source under a taken key is refused.
+- `register_user_table` refuses a table without `deleted_at` unless you say
+  `erase="delete"`, or `erase=None` with a `kept_reason` (the rows are
+  exported but kept). `exclude` names columns never exported.
+- An exporter returns a list of dicts; an eraser returns how many rows it
+  removed or soft-deleted. Erasers run in one transaction: if one fails,
+  nothing is deleted.
+
+**The export** (`GET /api/v1/auth/me/export`, `RATE_LIMIT_ACCOUNT_EXPORT`)
+is a JSON download: `format` (`sane.user_data_export`), `version`,
+`exported_at`, `user_id`, `never_exported`, and `sources`, where each
+source has its `rows`, the fields it `left_out`, and, when its rows survive
+"delete my data", `kept_on_delete` with the reason. It includes the user's
+soft-deleted rows, since they are still kept. It never holds password
+hashes, session or sign-in tokens, connection credentials or API key
+hashes: each source leaves out its secret columns by name, and as a
+backstop any field whose name looks like a secret (`password`, `token`,
+`hash`, `credential`, `secret`, `*_key`) is dropped and listed under
+`left_out`. Records `user.data.export`.
+
+**Delete my data** (`POST /api/v1/auth/me/delete`,
+`RATE_LIMIT_ACCOUNT_DELETE`) takes `{"confirm": "<the account's email>"}`
+(any case; anything else is a 422 `confirmation_mismatch` and nothing
+changes). It runs every eraser, then `soft_delete_user` (every session
+ends, open invites are revoked), clears the session cookie, and records
+`user.data.delete` with the rows erased per source and the sources kept.
+
+Sane's own sources:
+
+| Source | Rows | On "delete my data" |
+|---|---|---|
+| `sane.account` | the `users` row, without `hashed_password` | display name, language and password cleared; the row is soft-deleted and the email stays taken |
+| `sane.sessions` | sessions, without `token_hash` | ended by the account delete |
+| `sane.sign_in_identities` | `external_identities` | kept, so the deleted account can't be signed in to again |
+| `sane.group_memberships` | `memberships` | kept: groups keep their member history |
+| `sane.connections` | the user's connections, without `encrypted_credentials` | deleted (each records `connection.delete`) |
+| `sane.posts`, `sane.tags`, `sane.media`, `sane.themes`, `sane.registered_apps` | rows they own | kept for now (no `deleted_at` yet) |
+
+The audit log isn't exported or erased: it is Sane's record and names
+users only by id.
 
 ## Connections (`connections`)
 
 A connection is a stored credential for an outside service (a GitHub token,
-an LLM key, a Google OAuth grant). It belongs to a user, a group or the app.
+an LLM key, a Google OAuth grant, an SMTP server). It belongs to a user, a group
+or the app.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -272,6 +365,53 @@ secret is decrypted with the version it records. To rotate:
 Sane refuses to start with no key at all (outside `ENV=test`), and a startup
 error never prints a key.
 
+## Email (`sane_core.email`, no table)
+
+An app sends email with `send_email`, through an email connection:
+
+```python
+from sane_core.email import send_email
+
+await send_email(db, to=user, template="notification",
+                 context={"title": "Fire nearby", "message": "..."})
+```
+
+| Connection type | Credentials |
+|---|---|
+| `smtp` | `host`, `port` (587), `username`, `password`, `from_address`, `security`: `starttls` (default) or `tls` |
+| `resend` | `api_key`, `from_address` |
+
+`from_address` is `a@example.com` or `Name <a@example.com>`.
+
+- **Which connection.** The app's (`owner_kind='app'`, `owner_id` =
+  `APP_ID`, or the `app_id` argument), or the group's when `group_id` is
+  given. There is no fallback from a group to the app. When the owner has
+  several email connections, `connection_name` picks one. None is
+  `email_connection_missing` (503); several and no name is
+  `email_connection_ambiguous` (409).
+- **Health.** Each send sets the connection's `last_used_at` and
+  `health_status` (`ok`, or `failed` when the send fails) and flushes; the
+  caller commits. A failed send raises `email_send_failed` (502), whose
+  message names the connection id and the exception type only, never the
+  secret.
+- **Templates.** `<dir>/<name>/<language>/subject.txt`, `body.txt` and
+  `body.html`, rendered with the standard library's `string.Template`
+  (`$name`; Jinja2 is not a sane-core dependency). Values are HTML-escaped
+  in `body.html`; the subject is folded onto one line. Lines starting `##`
+  are comments. An app passes its own folders as `template_dirs`; they are
+  searched before Sane's. Sane ships `notification` (`title`, `message`) in
+  `en`, `es` and `fr`; the Spanish and French are machine translations
+  awaiting review.
+- **Language.** The `language` argument, else the recipient user's
+  `preferred_language`, else English; `es-MX` tries `es-MX`, then `es`, then
+  `en`.
+- **Console.** `EMAIL_BACKEND=console` needs no connection and sends
+  nothing: it logs each message and keeps the last 100 in
+  `sane_core.email.console_outbox()`. Refused in production.
+
+Sign-in mail (magic links, group invites) still goes through
+`sane_core.auth.email` and the `MAGIC_LINK_PROVIDER` settings.
+
 ## Service keys (`service_keys`)
 
 API keys for Helm, app-to-app calls and devices
@@ -293,7 +433,11 @@ key with the `require_service_permission("<permission>")` dependency, which
 reads `Authorization: Bearer sane_...`, answers 401 (`service_key_invalid`)
 for a missing, unknown, revoked or expired key and 403 when the key lacks the
 permission. An app key may name the group it works in with the
-`X-Sane-Group` header; a group's key works only in its own group.
+`X-Sane-Group` header (any group that exists; one that doesn't is a 403); a
+group's key works only in its own group, and naming another is a 403. The
+header never picks a group for a signed-in session: behind the tenancy
+firewall, a session request that names a group other than the one it is
+working in is refused with `group_forbidden` (403).
 
 ## Audit log (`audit_events`)
 
@@ -318,6 +462,7 @@ update or delete a row. `record_audit` drops any `details` key whose name
 looks like a secret and refuses details over 2000 characters.
 
 Sane records these today: `user.profile.update`, `user.delete`,
+`user.data.export`, `user.data.delete`,
 `connection.create`, `connection.update`, `connection.delete`,
 `connections.rotate_keys`, `service_key.issue`, `service_key.revoke`,
 `membership.request`, `membership.approve`, `membership.decline`,
@@ -415,7 +560,10 @@ back to `pending`). Each request, approval and decline writes an audit row
 Each sign-in session remembers one active group. `GET /api/v1/groups` lists
 the caller's approved groups with `active_group_id`; `PUT
 /api/v1/groups/active` `{group_id}` switches it (`null` clears it) and
-refuses a group the caller isn't an approved member of (`not_a_member`).
+refuses a group the caller isn't an approved member of (`not_a_member`,
+404). A group id that doesn't exist gets the same answer, so the route can't
+be used to find out which ids exist; only a Sane super admin, who may pick
+any group, is told `group_not_found`.
 
 The console shows this as the group switcher in the sidebar
 (`components/shell/Group_Switcher.tsx`): a labelled select of the user's

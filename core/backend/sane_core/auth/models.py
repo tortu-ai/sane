@@ -16,13 +16,13 @@ import sqlalchemy as sa
 from sqlalchemy import Boolean, DateTime, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from sane_core.database import Base, new_uuid, timestamp_column
+from sane_core.database import Base, SoftDeleteMixin, new_uuid, timestamp_column
 
 if TYPE_CHECKING:
     pass
 
 
-class User(Base):
+class User(Base, SoftDeleteMixin):
     """An authenticated operator of this Sane instance.
 
     ``hashed_password`` is nullable because OAuth- and magic-link-born
@@ -56,10 +56,10 @@ class User(Base):
     # "no preference" (the browser's language wins). Validated in
     # :mod:`sane_core.users.languages`.
     preferred_language: Mapped[str | None] = mapped_column(String(35), nullable=True)
-    # Soft delete. A deleted user can't sign in by any method or be invited,
-    # and has no sessions; the row and everything pointing at it are kept.
-    # Set through :func:`sane_core.users.service.soft_delete_user`.
-    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Soft delete (``deleted_at`` and ``is_deleted`` come from SoftDeleteMixin).
+    # A deleted user can't sign in by any method or be invited, and has no
+    # sessions; the row and everything pointing at it are kept. Set through
+    # :func:`sane_core.users.service.soft_delete_user`, never directly.
 
     created_at: Mapped[datetime] = timestamp_column()
     updated_at: Mapped[datetime] = mapped_column(
@@ -81,11 +81,6 @@ class User(Base):
         cascade="all, delete-orphan",
         lazy="selectin",
     )
-
-    @property
-    def is_deleted(self) -> bool:
-        """True once the user has been soft-deleted."""
-        return self.deleted_at is not None
 
     def __repr__(self) -> str:
         return f"<User id={self.id!r} email={self.email!r}>"

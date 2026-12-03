@@ -125,6 +125,27 @@
         "subtitle": "Elige cómo se ve Sane para ti.",
         "colorMode": "Modo de color",
         "colorModeHelp": "Sistema sigue la preferencia de tu sistema operativo."
+      },
+      "yourData": {
+        "title": "Tus datos",
+        "subtitle": "Descarga lo que Sane y esta aplicación guardan sobre ti, o elimínalo.",
+        "export": {
+          "button": "Exportar mis datos",
+          "preparing": "Preparando…",
+          "help": "Un archivo JSON. Nunca incluye contraseñas, tokens de inicio de sesión ni credenciales guardadas.",
+          "done": "Se descargaron tus datos.",
+          "failed": "No se pudieron exportar tus datos. Inténtalo de nuevo."
+        },
+        "delete": {
+          "button": "Eliminar mis datos",
+          "help": "Elimina tu cuenta y tus datos, y cierra tu sesión en todas partes.",
+          "dialogTitle": "¿Eliminar tus datos?",
+          "dialogBody": "Se elimina tu cuenta, se borran tus datos en Sane y en esta aplicación, y se cierra tu sesión en todas partes. No se puede deshacer. Exporta tus datos antes si quieres una copia.",
+          "confirmLabel": "Escribe tu correo electrónico ({email}) para confirmar",
+          "cancel": "Cancelar",
+          "deleting": "Eliminando…",
+          "failed": "No se pudieron eliminar tus datos. Inténtalo de nuevo."
+        }
       }
     },
     "theme": {

@@ -1,0 +1,29 @@
+# gitleaks findings reviewed and accepted, one fingerprint per line
+# (commit:file:rule:line). All are made-up tokens and passwords in tests;
+# none is a real secret. Add a line only after checking the value is fake.
+
+44a167862aa51ee8f83947797659107bd40f8ddc:core/backend/tests/test_connections_router.py:generic-api-key:167
+44a167862aa51ee8f83947797659107bd40f8ddc:core/backend/tests/test_connections_router.py:generic-api-key:227
+44a167862aa51ee8f83947797659107bd40f8ddc:core/backend/tests/test_connections_router.py:generic-api-key:261
+44a167862aa51ee8f83947797659107bd40f8ddc:core/backend/tests/test_connections_router.py:generic-api-key:287
+44a167862aa51ee8f83947797659107bd40f8ddc:core/backend/tests/test_connections_router.py:generic-api-key:71
+44a167862aa51ee8f83947797659107bd40f8ddc:core/backend/tests/test_connections_router.py:generic-api-key:88
+44a167862aa51ee8f83947797659107bd40f8ddc:core/backend/tests/test_connections_service.py:generic-api-key:113
+44a167862aa51ee8f83947797659107bd40f8ddc:core/backend/tests/test_connections_service.py:generic-api-key:121
+44a167862aa51ee8f83947797659107bd40f8ddc:core/backend/tests/test_connections_service.py:generic-api-key:142
+44a167862aa51ee8f83947797659107bd40f8ddc:core/backend/tests/test_connections_service.py:generic-api-key:159
+44a167862aa51ee8f83947797659107bd40f8ddc:core/backend/tests/test_connections_service.py:generic-api-key:189
+44a167862aa51ee8f83947797659107bd40f8ddc:core/backend/tests/test_connections_service.py:generic-api-key:213
+44a167862aa51ee8f83947797659107bd40f8ddc:core/backend/tests/test_connections_service.py:generic-api-key:251
+44a167862aa51ee8f83947797659107bd40f8ddc:core/backend/tests/test_connections_service.py:generic-api-key:265
+44a167862aa51ee8f83947797659107bd40f8ddc:core/backend/tests/test_connections_service.py:generic-api-key:342
+44a167862aa51ee8f83947797659107bd40f8ddc:core/backend/tests/test_connections_service.py:generic-api-key:389
+44a167862aa51ee8f83947797659107bd40f8ddc:core/backend/tests/test_connections_service.py:generic-api-key:75
+44a167862aa51ee8f83947797659107bd40f8ddc:core/backend/tests/test_connections_tokens.py:generic-api-key:202
+44a167862aa51ee8f83947797659107bd40f8ddc:core/backend/tests/test_workspace_aggregator.py:generic-api-key:240
+44a167862aa51ee8f83947797659107bd40f8ddc:core/backend/tests/test_workspace_publisher.py:generic-api-key:301
+517e85940c2966875594ed4622e77cb10a656b81:core/backend/tests/users/test_account_routes.py:generic-api-key:22
+a3b40c53a7c967ff73eae5dcdf245eb9b152e384:core/backend/tests/test_observability.py:generic-api-key:55
+b0f596c32df17d27409aa4eda4021820ab3152e5:core/backend/tests/test_security_ratelimit.py:generic-api-key:47
+b0f596c32df17d27409aa4eda4021820ab3152e5:core/backend/tests/test_security_ratelimit.py:generic-api-key:49
+b0f596c32df17d27409aa4eda4021820ab3152e5:core/backend/tests/test_security_ratelimit.py:generic-api-key:82
