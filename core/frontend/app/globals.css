@@ -5,3 +5,52 @@
 /* Sane's tokens, theme catalog, @theme mapping and base layer come from the
  * shared UI package (core/ui, @tortu-ai/sane-ui). Edit them there. */
 @import "@tortu-ai/sane-ui/styles.css";
+
+/* Print: the admin pages (users, members, audit log) print as a plain,
+ * readable table. The shell's chrome (ribbon, sidebar, toolbars, footer,
+ * drawer) is dropped, the work area flows across pages, and controls marked
+ * `print:hidden` stay off the paper. Black on white whatever the theme. */
+@media print {
+  [data-active-module] {
+    display: block !important;
+    height: auto !important;
+  }
+  [data-active-module] > :not(main) {
+    display: none !important;
+  }
+  [data-active-module] > main {
+    overflow: visible !important;
+    padding: 0 !important;
+    background: none !important;
+  }
+  html,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  .admin-print,
+  .admin-print * {
+    color: #000 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  .admin-print table {
+    border-collapse: collapse;
+    font-size: 10pt;
+  }
+  .admin-print th,
+  .admin-print td {
+    border: 1px solid #888 !important;
+    white-space: normal !important;
+    padding: 2pt 4pt !important;
+  }
+  .admin-print thead {
+    display: table-header-group;
+  }
+  .admin-print tr {
+    break-inside: avoid;
+  }
+  .admin-print [data-slot="table-container"] {
+    overflow: visible !important;
+  }
+}

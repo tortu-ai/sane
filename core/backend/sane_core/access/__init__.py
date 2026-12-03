@@ -3,7 +3,8 @@
 
 * :mod:`~sane_core.access.registry`: which permissions and roles exist.
 * :mod:`~sane_core.access.checker`: whether a user may do something in a group.
-* :mod:`~sane_core.access.deps`: the same check as a FastAPI dependency.
+* :mod:`~sane_core.access.deps`: the same check as a FastAPI dependency, and
+  :func:`require_sane_admin` for install-wide admin routes.
 """
 
 from __future__ import annotations
@@ -17,7 +18,12 @@ from sane_core.access.checker import (
     get_permission_checker,
     set_permission_checker,
 )
-from sane_core.access.deps import require_permission
+from sane_core.access.deps import (
+    SaneAdmin,
+    SaneAdminRequiredError,
+    require_permission,
+    require_sane_admin,
+)
 from sane_core.access.registry import (
     ADMIN_ROLE,
     SANE,
@@ -42,12 +48,15 @@ __all__ = [
     "PermissionChecker",
     "PermissionSpec",
     "RoleSpec",
+    "SaneAdmin",
+    "SaneAdminRequiredError",
     "TableChecker",
     "approved_role",
     "check_permission",
     "get_access_registry",
     "get_permission_checker",
     "require_permission",
+    "require_sane_admin",
     "reset_access_registry",
     "set_permission_checker",
 ]
