@@ -165,6 +165,7 @@ Reference docs in this repo:
 | [`docs/APP_CONTRACT.md`](./docs/APP_CONTRACT.md) | Sane App Contract (manifest + API spec) for connecting apps |
 | [`docs/SECURITY.md`](./docs/SECURITY.md) | Security baseline + threat model |
 | [`docs/PLUGIN_DEV.md`](./docs/PLUGIN_DEV.md) | How to build a plugin |
+| [`docs/JOBS.md`](./docs/JOBS.md) | Background jobs and periodic tasks (procrastinate) and the worker |
 | `CLAUDE.md` / `AGENTS.md` | AI development context; agent roster and handoff protocol |
 
 External reference library:
