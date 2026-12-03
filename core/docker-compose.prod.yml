@@ -1,0 +1,203 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# sane-core production environment — nginx (TLS) + postgres + uvicorn + next.js
+#
+# Single-host Docker Compose stack intended for a Digital Ocean Droplet (or any
+# Linux VPS with Docker engine + the docker-compose plugin). For the operator
+# runbook see ``DEPLOY.md`` at the repo root.
+#
+# Usage (from core/, with .env set up from .env.example):
+#     scripts/with-secrets.sh docker compose -f docker-compose.prod.yml up -d --build
+#     docker compose -f docker-compose.prod.yml logs -f
+#     docker compose -f docker-compose.prod.yml down
+#
+# Secrets come through scripts/with-secrets.sh, from the values in .env or
+# from 1Password (SECRETS_PROVIDER in .env). Never commit .env. Required:
+#     APP_ENV=prod (this file fixes ENV=production and DEBUG=false itself)
+#     SECRET_KEY                64-char random hex
+#     CONNECTIONS_MASTER_KEY    Fernet key (32-byte urlsafe-base64)
+#     POSTGRES_PASSWORD         database password
+#     ALLOWED_ORIGINS           e.g. https://sane.example.com   (no wildcards in prod)
+#     DOMAIN                    e.g. sane.example.com           (used by nginx TLS)
+#     LETSENCRYPT_EMAIL         contact email for Let's Encrypt
+#     plus any AUTH_* / RESEND_* settings you have enabled
+
+services:
+
+  # -----------------------------------------------------------------
+  # Postgres — single-host MVP. Managed DB is a v0.2.0 question.
+  # -----------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: sane_postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sane}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      POSTGRES_DB: ${POSTGRES_DB:-sane}
+    volumes:
+      - sane_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sane} -d ${POSTGRES_DB:-sane}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # -----------------------------------------------------------------
+  # Backend — FastAPI behind uvicorn. Every key sane-core reads is passed
+  # through by name from the environment that scripts/with-secrets.sh builds
+  # (unset keys stay unset). Pydantic Settings validates them at startup.
+  # -----------------------------------------------------------------
+  backend:
+    build:
+      # Repo root: the backend image needs the uv workspace lockfile.
+      context: ..
+      dockerfile: core/deploy/docker/Dockerfile.backend
+    container_name: sane_backend
+    environment:
+      # The DB URL is composed from the postgres service hostname rather than
+      # carried in .env so the file can be copied between hosts.
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-sane}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sane}
+      # Fixed here so a production stack can never start in dev mode.
+      - ENV=production
+      - DEBUG=false
+      - SECRET_KEY
+      - CONNECTIONS_MASTER_KEY
+      - MEDIA_STORE_KEY
+      - SESSION_EXPIRE_HOURS
+      - ALLOWED_ORIGINS
+      - SSO_PRIVATE_KEY_PATH
+      - SSO_TOKEN_EXPIRE_MINUTES
+      - AUTH_PASSWORD_ENABLED
+      - AUTH_GOOGLE_ENABLED
+      - AUTH_GOOGLE_CLIENT_ID
+      - AUTH_GOOGLE_CLIENT_SECRET
+      - AUTH_MICROSOFT_ENABLED
+      - AUTH_MICROSOFT_CLIENT_ID
+      - AUTH_MICROSOFT_CLIENT_SECRET
+      - AUTH_MICROSOFT_ACCOUNT_TYPES
+      - AUTH_MAGIC_LINK_ENABLED
+      - MAGIC_LINK_PROVIDER
+      - RESEND_API_KEY
+      - EMAIL_FROM
+      - MAGIC_LINK_EXPIRE_MINUTES
+      - MAGIC_LINK_RATE_LIMIT_PER_EMAIL
+      - MAGIC_LINK_RATE_LIMIT_PER_IP
+      - MAGIC_LINK_RATE_WINDOW_MINUTES
+      - SANE_MODEL_PROVIDER
+      - SANE_MODEL_NAME
+      - ANTHROPIC_API_KEY
+      - OPENAI_API_KEY
+      - OLLAMA_BASE_URL
+      - REGISTRY_HEALTH_INTERVAL_SECONDS
+      - REGISTRY_HEALTH_TIMEOUT_SECONDS
+      - SANE_PLUGINS_DISABLED
+      - SANE_PYPROJECT_PATH
+    volumes:
+      - ./keys:/app/keys:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    # Single uvicorn worker for v0.1.0 (HITL Open-1 on the auth-providers gate).
+    # The magic-link rate limiter is per-worker in-process, so adding workers
+    # multiplies the effective cap. Revisit alongside a shared-store limiter
+    # (Redis) in v0.2.0.
+    command: ["uvicorn", "sane_core.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--proxy-headers", "--forwarded-allow-ips", "*"]
+    restart: unless-stopped
+
+  # -----------------------------------------------------------------
+  # Frontend — Next.js standalone server. Same-origin /api/* served by nginx.
+  # -----------------------------------------------------------------
+  frontend:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.frontend
+      args:
+        # Empty so Next.js bakes relative /api/... URLs, resolved same-origin by nginx.
+        NEXT_PUBLIC_API_URL: ""
+    container_name: sane_frontend
+    environment:
+      NODE_ENV: production
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    restart: unless-stopped
+
+  # -----------------------------------------------------------------
+  # nginx — TLS termination + reverse proxy for both backend and frontend.
+  #
+  # The configuration in deploy/docker/nginx.conf serves plaintext :80 only.
+  # For HTTPS we mount the certificate volume populated by the `certbot`
+  # sidecar below and a supplementary HTTPS server config from
+  # deploy/docker/nginx.https.conf (rendered with the DOMAIN at deploy time —
+  # see DEPLOY.md). When the cert volume is empty (first boot before certbot
+  # has issued anything), the HTTPS server block is conditionally included
+  # only if /etc/letsencrypt/live/${DOMAIN}/fullchain.pem exists.
+  # -----------------------------------------------------------------
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: sane_nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/docker/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./deploy/docker/nginx.https.conf:/etc/nginx/conf.d/https.conf:ro
+      - sane_letsencrypt:/etc/letsencrypt:ro
+      - sane_certbot_webroot:/var/www/certbot:ro
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN must be set (e.g. sane.example.com)}
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # -----------------------------------------------------------------
+  # certbot — Let's Encrypt sidecar (HTTP-01 challenge via shared webroot).
+  #
+  # Issues + renews certificates into the sane_letsencrypt volume. The
+  # renewal loop wakes every 12h and attempts a renewal; nginx picks up
+  # the rotated cert on its next reload. To pick up a renewed cert
+  # immediately, run:
+  #
+  #     docker compose -f docker-compose.prod.yml exec nginx nginx -s reload
+  #
+  # First-time issuance runs by hand per DEPLOY.md (see "TLS" section).
+  # -----------------------------------------------------------------
+  certbot:
+    image: certbot/certbot:latest
+    container_name: sane_certbot
+    volumes:
+      - sane_letsencrypt:/etc/letsencrypt
+      - sane_certbot_webroot:/var/www/certbot
+    entrypoint: "/bin/sh -c"
+    command:
+      - |
+        trap exit TERM
+        while :; do
+          certbot renew --webroot --webroot-path=/var/www/certbot --quiet || true
+          sleep 12h & wait $${!}
+        done
+    restart: unless-stopped
+
+volumes:
+  sane_postgres_data:
+    name: sane_postgres_data
+  sane_letsencrypt:
+    name: sane_letsencrypt
+  sane_certbot_webroot:
+    name: sane_certbot_webroot

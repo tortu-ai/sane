@@ -1,0 +1,52 @@
+# demo-app — development compose.
+# The app serves at demo.localhost (Constitution §III.4 dev-server pattern).
+#
+# Run it through the secrets runner, so every key in .env.example reaches
+# compose's environment (from .env itself or from 1Password):
+#
+#   scripts/with-secrets.sh docker compose -f deploy/docker-compose.dev.yml up
+#
+# Containers only see the keys listed under `environment:` below, so every key
+# the app reads from .env.example is listed: ${KEY:?} where the app can't run
+# without it, ${KEY:-} where it's optional. SECRETS_PROVIDER, SECRETS_APP,
+# APP_ENV and OP_VAULT only steer the runner and stay on the host.
+#
+# Persistence standard (sane-core docs/PERSISTENCE.md): app state MUST live on a
+# durable, container-external location. The dev-tier canonical is SQLite on a
+# named volume (demo_db) mounted at the absolute path /data, with an
+# absolute DATABASE_URL. In-container (relative) storage is non-conformant — it
+# is lost on every rebuild. The database URLs are therefore fixed here rather
+# than taken from .env.
+services:
+  backend:
+    build:
+      context: ../backend
+    environment:
+      DEMO_SECRET_KEY: ${DEMO_SECRET_KEY:?DEMO_SECRET_KEY is not set; run through scripts/with-secrets.sh}
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set; run through scripts/with-secrets.sh}
+      DEMO_DATABASE_URL: sqlite+aiosqlite:////data/demo.db
+      DATABASE_URL: sqlite+aiosqlite:////data/demo.db
+      DEMO_DEV_HOSTNAME: demo.localhost
+      DEMO_PRODUCTION_HOSTNAME: ${DEMO_PRODUCTION_HOSTNAME:-}
+      SANE_HUB_ENABLED: ${SANE_HUB_ENABLED:-false}
+      SANE_HUB_URL: ${SANE_HUB_URL:-}
+    ports:
+      - "8000:8000"
+    volumes:
+      # Durable app state — the named volume survives container rebuilds.
+      - demo_db:/data
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  frontend:
+    build:
+      context: ../frontend
+    environment:
+      - NEXT_PUBLIC_API_URL=http://demo.localhost:8000
+    ports:
+      - "3000:3000"
+    command: pnpm dev --port 3000
+
+volumes:
+  # Named volume — the durable home for demo-app's SQLite database.
+  demo_db:
+    name: demo_db

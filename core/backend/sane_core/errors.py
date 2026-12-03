@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Substrate-level error surface — the shared ``{error, message, hint?, trace_id}``
+envelope plus the core ``SaneError`` domain-exception hierarchy and its FastAPI
+handler wiring (roadmap P3, sibling of #535).
+
+Promoted from two proven designs:
+
+* CareerForge's ``cf/cf/errors.py`` — the toast-able envelope + slug→status map.
+  The tenancy keystone (#533) first promoted a firewall-scoped copy into
+  ``sane_core.tenancy.errors``; this hoists the envelope up to the substrate so
+  core routes — not just the tenancy firewall — share one shape.
+  ``sane_core.tenancy.errors`` now re-exports :func:`envelope` /
+  :func:`error_response` from here and keeps only its scoped ``SLUG_STATUS``.
+* mytheon's ``kernel/api/errors.py`` — ``register_exception_handlers(app)``
+  mapping domain exceptions to 404 / 403 / 422.
+
+Wired into ``create_sane_app`` so an unhandled :class:`SaneError` from a core
+route becomes a consistent enveloped response carrying a ``trace_id`` instead of
+FastAPI's bare ``{"detail": ...}`` or an untyped 500. Purely additive: existing
+successful responses and the plugin-route error boundary are untouched.
+"""
+
+from __future__ import annotations
+
+import uuid
+
+from fastapi import FastAPI, Request
+from starlette.responses import JSONResponse
+
+__all__ = [
+    "SLUG_STATUS",
+    "AuthzError",
+    "NotFoundError",
+    "SaneError",
+    "ValidationError",
+    "envelope",
+    "error_response",
+    "register_exception_handlers",
+]
+
+# Standard slug -> default HTTP status (promoted from CF's map). The tenancy
+# firewall's ``persona_*`` slugs resolve here too, so its ``error_response``
+# calls keep their statuses after the envelope was hoisted to the substrate.
+SLUG_STATUS: dict[str, int] = {
+    "auth_required": 401,
+    "not_authenticated": 401,
+    "persona_required": 403,
+    "persona_forbidden": 403,
+    "persona_inactive": 409,
+    "persona_not_found": 404,
+    "admin_required": 403,
+    "not_allowed": 403,
+    "not_found": 404,
+    "validation_error": 422,
+    "not_implemented": 501,
+    "internal_error": 500,
+}
+
+
+def envelope(error: str, message: str, hint: str | None = None) -> dict:
+    """Build the error body, adding a fresh ``trace_id``."""
+    body: dict = {"error": error, "message": message, "trace_id": str(uuid.uuid4())}
+    if hint is not None:
+        body["hint"] = hint
+    return body
+
+
+def error_response(
+    error: str, message: str, *, status: int | None = None, hint: str | None = None
+) -> JSONResponse:
+    """Build a ``JSONResponse`` carrying the shared error envelope.
+
+    ``status`` defaults from :data:`SLUG_STATUS` (400 for an unknown slug).
+    """
+    return JSONResponse(
+        status_code=status or SLUG_STATUS.get(error, 400),
+        content=envelope(error, message, hint),
+    )
+
+
+class SaneError(Exception):
+    """Base class for core domain errors that map to an HTTP response.
+
+    Subclasses declare an envelope ``slug`` and HTTP ``status``; the message is
+    ``str(exc)`` and an optional ``hint`` rides along in the envelope. A bare
+    :class:`SaneError` is a generic 500.
+    """
+
+    slug: str = "internal_error"
+    status: int = 500
+
+    def __init__(self, message: str = "", *, hint: str | None = None) -> None:
+        super().__init__(message)
+        self.hint = hint
+
+
+class NotFoundError(SaneError):
+    """The requested resource does not exist (or is outside the caller's scope)."""
+
+    slug = "not_found"
+    status = 404
+
+
+class AuthzError(SaneError):
+    """The caller may not perform this specific action."""
+
+    slug = "not_allowed"
+    status = 403
+
+
+class ValidationError(SaneError):
+    """A domain-level validation rule was violated — distinct from FastAPI /
+    Pydantic's own request-model 422 handling."""
+
+    slug = "validation_error"
+    status = 422
+
+
+def register_exception_handlers(app: FastAPI) -> None:
+    """Wire core domain errors onto ``app`` as enveloped JSON responses.
+
+    A raised :class:`SaneError` (or subclass — matched via the exception MRO)
+    becomes ``{error, message, hint?, trace_id}`` at its declared status:
+    :class:`NotFoundError` → 404, :class:`AuthzError` → 403,
+    :class:`ValidationError` → 422, bare :class:`SaneError` → 500. Idempotent
+    and additive: successful responses and the plugin-route boundary are
+    untouched.
+    """
+
+    @app.exception_handler(SaneError)
+    async def _sane_error(request: Request, exc: SaneError) -> JSONResponse:
+        message = str(exc) or exc.slug.replace("_", " ").capitalize()
+        return error_response(exc.slug, message, status=exc.status, hint=exc.hint)

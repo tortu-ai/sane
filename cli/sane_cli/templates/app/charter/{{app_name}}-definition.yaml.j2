@@ -1,0 +1,28 @@
+# FILE: {{ app_name }}-definition.yaml
+# VERSION: 0.1
+# STATUS: STUB — scaffolded by sane-cli {{ sane_cli_version }}; review the values
+#         below and ratify alongside your app's first constitution pass.
+#
+# Machine-actionable variables for this app. This file is the authoritative
+# source for these values; the constitution (.specify/memory/constitution.md)
+# defers to it. Consumers fail closed: an unset or unknown gate value blocks,
+# never passes.
+
+schema_version: "2.0"
+project_name: "{{ app_name }}"   # the sane-core pin lives in [tool.sane]
+                                 # (backend/pyproject.toml), not here.
+
+design_review: required          # the app ships a user-facing frontend;
+                                 # waive only on the record.
+release_certification: required  # every release is checked before it ships
+compliance_targets:              # [none] records "none apply"
+  product_org: [none]            # declare SOC2/GDPR/HIPAA/... if they apply
+  repo_release: [none]           # e.g. [OpenSSF, CodeQL, secrets-scanning]
+  infra_supply: [none]           # e.g. [SBOM, SLSA, CIS]
+delivery: manual                 # "continuous" auto-ships on merge
+autonomy_default: partial        # agents run, a human verifies
+stack: mixed                     # python-service backend + next-frontend
+data_classification: general     # raise to sensitive/restricted before handling
+                                 # health/financial/client data (local-first routing)
+platforms: [claude]
+license: Apache-2.0

@@ -1,0 +1,227 @@
+# Setup — Local Development
+
+> Local dev setup for working on **sane-core itself**. To build an app *on*
+> the substrate, start from [`BUILDING_ON_SANE.md`](./BUILDING_ON_SANE.md)
+> instead — `sane init` handles all of this for a scaffolded app.
+
+---
+
+## Prerequisites
+
+| Tool | Version | Purpose |
+|---|---|---|
+| Git | 2.40+ | Version control |
+| Docker | 25+ | Container runtime |
+| Docker Compose | v2 (built-in) | Multi-container orchestration |
+| Python | 3.11 | Backend runtime |
+| uv | latest | Python package/venv manager (Astral) |
+| Node | 20 LTS | Frontend runtime |
+| pnpm | 9+ | Node package manager |
+
+### Install uv
+
+```bash
+# macOS / Linux
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# verify
+uv --version
+```
+
+### Install pnpm
+
+```bash
+# corepack is the official way
+corepack enable
+corepack prepare pnpm@latest --activate
+
+# verify
+pnpm --version
+```
+
+---
+
+## Initial Setup
+
+```bash
+# Clone
+git clone https://github.com/Tortu-Sane/sane-core.git
+cd sane-core
+
+# Environment
+cp .env.example .env
+
+# Generate secrets (one per line; paste into .env)
+python3 -c "import secrets; print('SECRET_KEY=' + secrets.token_hex(32))"
+python3 -c "from cryptography.fernet import Fernet; print('CONNECTIONS_MASTER_KEY=' + Fernet.generate_key().decode())"
+```
+
+Choose where secrets live with `SECRETS_PROVIDER` in `.env`: `env` keeps the
+values in `.env` itself; `1password` leaves them empty and fetches them through
+the `op` CLI when a command starts (set `OP_VAULT` to the vault's ID). Commands
+that need secrets run through `scripts/with-secrets.sh`; `scripts/dev.sh` does
+this for you. Then edit `.env`:
+- Paste the generated values into `SECRET_KEY` and `CONNECTIONS_MASTER_KEY`
+- Keep `DATABASE_URL=sqlite+aiosqlite:///./sane.db` for dev
+- (Optional) Add `ANTHROPIC_API_KEY` to activate the Design Agent
+- (Optional) Plugin-host controls: `SANE_PLUGINS_DISABLED`, `SANE_PYPROJECT_PATH` — see `.env.example`
+
+---
+
+## Start Dev Environment
+
+```bash
+./scripts/dev.sh
+```
+
+This starts:
+- Backend (uvicorn with `--reload`) on port 8000
+- Frontend (Next.js dev server) on port 3000
+- SQLite database in `./sane.db`
+
+Open `http://localhost:3000`. Register → log in → dashboard.
+
+---
+
+## Manual Start (without Docker)
+
+### Backend
+
+```bash
+cd backend
+uv sync                     # create .venv, install deps
+uv run alembic upgrade head # apply migrations
+uv run uvicorn sane_core.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+### Frontend
+
+```bash
+cd frontend
+pnpm install
+pnpm dev
+```
+
+Open `http://localhost:3000`.
+
+---
+
+## Running Tests
+
+```bash
+# Full suite
+./scripts/test.sh
+
+# Backend only (with coverage)
+cd backend
+uv run pytest --cov=sane_core --cov-report=term-missing
+
+# Auth coverage must be 100% (enforced in CI)
+uv run pytest --cov=sane_core/auth --cov-fail-under=100
+
+# Frontend type check
+cd frontend
+pnpm tsc --noEmit
+
+# Frontend build
+cd frontend
+pnpm build
+```
+
+---
+
+## Running Security Audits
+
+```bash
+./scripts/security.sh
+```
+
+Runs:
+- `pip-audit` against `backend/uv.lock`
+- `pnpm audit` against `frontend/pnpm-lock.yaml`
+
+Fails on HIGH or CRITICAL findings.
+
+---
+
+## Creating a Database Migration
+
+When backend models change:
+
+```bash
+cd backend
+uv run alembic revision --autogenerate -m "describe the change"
+# review the generated file in alembic/versions/
+uv run alembic upgrade head
+```
+
+Never edit a migration after it's been applied to any database other than your own. Write a new migration to correct.
+
+---
+
+## Adding a shadcn Component
+
+```bash
+cd frontend
+pnpm dlx shadcn@latest add <component-name>
+# e.g.
+pnpm dlx shadcn@latest add button
+pnpm dlx shadcn@latest add form
+```
+
+Component source lands in `components/ui/<component-name>.tsx`. Edit freely.
+
+From extended registries:
+
+```bash
+# originui (batteries-included shadcn-style components)
+pnpm dlx shadcn@latest add https://originui.com/r/<component-name>.json
+
+# tremor (dashboards/charts)
+# see tremor.so for specific component URLs
+```
+
+---
+
+## Stopping the Dev Environment
+
+```bash
+# Docker
+docker compose down
+
+# Manual
+# Ctrl+C the uvicorn and pnpm dev processes
+```
+
+---
+
+## Troubleshooting
+
+### "Address already in use" on port 8000 or 3000
+
+Another process is holding the port. Find and kill:
+```bash
+lsof -ti:8000 | xargs kill -9   # backend
+lsof -ti:3000 | xargs kill -9   # frontend
+```
+
+### Migrations won't apply
+
+Check `DATABASE_URL` in `.env`. For SQLite dev, it should be `sqlite+aiosqlite:///./sane.db` (the `+aiosqlite` is the async driver).
+
+### "CONNECTIONS_MASTER_KEY must be a 32-byte urlsafe-base64 encoded value"
+
+The value from `Fernet.generate_key()` is already correctly formatted — paste it verbatim including the trailing `=`. Do not wrap in quotes.
+
+### pnpm install fails with a lockfile mismatch
+
+```bash
+cd frontend
+pnpm install --frozen-lockfile=false
+```
+
+Then commit the updated `pnpm-lock.yaml` in a follow-up.
+
+---
+
+*Last updated: 2026-07-04 — verified against v0.4.0 (org URL corrected, phase-scaffold framing removed, plugin-host env vars noted).*
