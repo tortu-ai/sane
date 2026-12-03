@@ -1,2 +1,5 @@
 sane-core
 Copyright 2026 Tortu
+
+Third-party notices for the packages sane-core depends on are in
+../THIRD_PARTY_NOTICES (written by scripts/licenses.py).
