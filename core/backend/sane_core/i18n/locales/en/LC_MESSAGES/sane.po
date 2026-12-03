@@ -1,0 +1,214 @@
+# English strings for Sane: the base language. Every key has English text.
+# msgid is a stable key, never the sentence; edit msgstr only.
+# Placeholders like {role} are filled in by Sane; keep them as they are.
+msgid ""
+msgstr ""
+"Project-Id-Version: Sane 1.0\n"
+"Report-Msgid-Bugs-To: Sane maintainers\n"
+"POT-Creation-Date: 2026-12-03 00:00+0000\n"
+"PO-Revision-Date: 2026-12-03 00:00+0000\n"
+"Last-Translator: Sane maintainers\n"
+"Language: en\n"
+"Language-Team: Sane\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "sane.error.account_deleted"
+msgstr "This account has been deleted."
+
+msgid "sane.error.admin_required"
+msgstr "Admin access required."
+
+msgid "sane.error.already_member"
+msgstr "That person is already a member."
+
+msgid "sane.error.auth_required"
+msgstr "Sign in first."
+
+msgid "sane.error.csrf_failed"
+msgstr "This request came from a page that isn't allowed to make it."
+
+msgid "sane.error.group_admin_required"
+msgstr "Only a group admin can make someone an admin."
+
+msgid "sane.error.group_creation_admin_only"
+msgstr "Only a Sane admin can create groups here."
+
+msgid "sane.error.group_forbidden"
+msgstr "This request names a group it isn't working in."
+
+msgid "sane.error.group_not_found"
+msgstr "That group doesn't exist."
+
+msgid "sane.error.group_required"
+msgstr "Pick a group to work in first."
+
+msgid "sane.error.group_required_hint"
+msgstr "Set the session's active group."
+
+msgid "sane.error.group_slug_taken"
+msgstr "A group called '{slug}' already exists."
+
+msgid "sane.error.internal_error"
+msgstr "Something went wrong on our side."
+
+msgid "sane.error.invalid_email"
+msgstr "That isn't an email address."
+
+msgid "sane.error.invalid_slug"
+msgstr ""
+"A group handle uses lowercase letters, digits and hyphens, and starts and ends with a letter or "
+"digit."
+
+msgid "sane.error.invite_account_deleted"
+msgstr "That account has been deleted and can't be invited."
+
+msgid "sane.error.invite_email_mismatch"
+msgstr "This invite was sent to a different email address. Sign in with that address to accept it."
+
+msgid "sane.error.invite_invalid"
+msgstr "This invite link isn't valid any more."
+
+msgid "sane.error.invite_not_found"
+msgstr "That invite doesn't exist."
+
+msgid "sane.error.last_admin"
+msgstr "A group needs at least one admin."
+
+msgid "sane.error.not_a_member"
+msgstr "That person isn't a member of this group."
+
+msgid "sane.error.not_a_member_self"
+msgstr "You aren't a member of that group."
+
+msgid "sane.error.not_allowed"
+msgstr "You aren't allowed to do this."
+
+msgid "sane.error.not_authenticated"
+msgstr "Not authenticated."
+
+msgid "sane.error.not_found"
+msgstr "Not found."
+
+msgid "sane.error.not_implemented"
+msgstr "This isn't built yet."
+
+msgid "sane.error.permission_denied"
+msgstr "You don't have permission to do this ({permission})."
+
+msgid "sane.error.persona_forbidden"
+msgstr "You can't use that persona."
+
+msgid "sane.error.persona_inactive"
+msgstr "That persona is inactive."
+
+msgid "sane.error.persona_missing"
+msgstr "Active persona '{persona}' does not exist."
+
+msgid "sane.error.persona_no_principal"
+msgstr "No authenticated principal for a tenant-scoped route."
+
+msgid "sane.error.persona_none_active"
+msgstr "No active persona for this caller."
+
+msgid "sane.error.persona_none_active_hint"
+msgstr "Activate a persona (header or user_active_persona row)."
+
+msgid "sane.error.persona_not_found"
+msgstr "No such persona."
+
+msgid "sane.error.persona_other_tenant"
+msgstr "The requested persona belongs to a different tenant."
+
+msgid "sane.error.persona_requested_inactive"
+msgstr "The requested persona is inactive."
+
+msgid "sane.error.persona_required"
+msgstr "Pick a persona to work as first."
+
+msgid "sane.error.persona_switch_inactive"
+msgstr "Cannot switch into an inactive persona."
+
+msgid "sane.error.rate_limited"
+msgstr "Too many requests. Try again later."
+
+msgid "sane.error.service_key_app_id_required"
+msgstr "An app-owned key needs the app's id."
+
+msgid "sane.error.service_key_expiry_naive"
+msgstr "expires_at must be time-zone aware."
+
+msgid "sane.error.service_key_invalid"
+msgstr "A valid service key is required."
+
+msgid "sane.error.service_key_missing_permission"
+msgstr "This key doesn't have permission '{permission}'."
+
+msgid "sane.error.service_key_name_required"
+msgstr "A service key needs a name."
+
+msgid "sane.error.service_key_not_found"
+msgstr "That service key doesn't exist."
+
+msgid "sane.error.service_key_other_group"
+msgstr "This key belongs to another group."
+
+msgid "sane.error.service_key_permissions_required"
+msgstr "A service key needs at least one permission."
+
+msgid "sane.error.translation_key_invalid"
+msgstr "'{key}' isn't a string key like 'sane.login.title'."
+
+msgid "sane.error.translation_language_unsupported"
+msgstr "Sane doesn't ship strings for '{language}'. Choose one of: {languages}."
+
+msgid "sane.error.translation_override_not_found"
+msgstr "There is no override for that string in that language."
+
+msgid "sane.error.translation_placeholders"
+msgstr "The text uses placeholders the original doesn't have: {names}."
+
+msgid "sane.error.unknown_role"
+msgstr "Role '{role}' isn't registered."
+
+msgid "sane.error.validation_error"
+msgstr "Some of what you sent isn't valid."
+
+msgid "sane.permission.group.edit"
+msgstr "Change the group's name and settings"
+
+msgid "sane.permission.group.view"
+msgstr "See the group"
+
+msgid "sane.permission.members.invite"
+msgstr "Invite people"
+
+msgid "sane.permission.members.manage"
+msgstr "Change roles and remove members"
+
+msgid "sane.permission.members.view"
+msgstr "See who is in the group"
+
+msgid "sane.role.admin"
+msgstr "Admin"
+
+msgid "sane.role.member"
+msgstr "Member"
+
+msgid "sane.role.viewer"
+msgstr "Viewer"
+
+msgid "sane.error.already_member_self"
+msgstr "You're already a member of this group."
+
+msgid "sane.error.join_request_not_found"
+msgstr "There's no open request from that person."
+
+msgid "sane.error.member_account_deleted"
+msgstr "That account has been deleted."
+
+msgid "sane.error.signup_not_allowed"
+msgstr "Sign-ups are closed here."

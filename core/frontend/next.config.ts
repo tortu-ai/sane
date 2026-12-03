@@ -2,6 +2,10 @@ import path from "node:path";
 
 import type { NextConfig } from "next";
 import { withSanePwa } from "@tortu-ai/sane-ui/pwa";
+import createNextIntlPlugin from "next-intl/plugin";
+
+// Translations: next-intl reads the locale and messages from i18n/request.ts.
+const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 
 const nextConfig: NextConfig = {
   /**
@@ -35,7 +39,9 @@ const nextConfig: NextConfig = {
 };
 
 /**
- * The opt-in PWA shell from @tortu-ai/sane-ui (manifest + service worker on
- * Serwist). Off unless the build runs with SANE_PWA=1; see core/ui/README.md.
+ * Translations (next-intl reads the locale and messages from i18n/request.ts)
+ * and the opt-in PWA shell from @tortu-ai/sane-ui (manifest + service worker
+ * on Serwist), which is off unless the build runs with SANE_PWA=1; see
+ * core/ui/README.md.
  */
-export default withSanePwa({ enabled: process.env.SANE_PWA === "1" })(nextConfig);
+export default withSanePwa({ enabled: process.env.SANE_PWA === "1" })(withNextIntl(nextConfig));

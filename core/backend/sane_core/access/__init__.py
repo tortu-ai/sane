@@ -4,7 +4,7 @@
 * :mod:`~sane_core.access.registry`: which permissions and roles exist.
 * :mod:`~sane_core.access.checker`: whether a user may do something in a group.
 * :mod:`~sane_core.access.deps`: the same check as a FastAPI dependency, and
-  :func:`require_sane_admin` for install-wide admin routes.
+  :func:`require_sane_admin` for instance-wide admin routes.
 """
 
 from __future__ import annotations

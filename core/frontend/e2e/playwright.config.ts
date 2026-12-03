@@ -5,7 +5,7 @@
  * `pnpm test:a11y` (after `pnpm build`) starts two servers and runs
  * a11y.spec.ts against them:
  *
- *  - the API: start-backend.sh, sane-core on a fresh SQLite file with
+ *  - the API: start-backend.sh, sane-core on a fresh Postgres database with
  *    ENV=test and throwaway values (see env.ts);
  *  - the screens: `next start` on the production build, which proxies /api/*
  *    to the API.
