@@ -29,10 +29,28 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from sane_core.auth.models import ExternalIdentity, Session, User
 from sane_core.config import get_settings
+from sane_core.errors import SaneError
 
 # First hasher hashes; the rest only verify. bcrypt verifies hashes written
 # by the old passlib context so existing users can still sign in.
 _PASSWORD_HASH = PasswordHash((Argon2Hasher(), BcryptHasher(rounds=12)))
+
+
+class AccountDeletedError(SaneError):
+    """The account was deleted, so it can't sign in.
+
+    Raised by :func:`create_session` and
+    :func:`get_or_create_user_by_verified_email`, the two steps every sign-in
+    method goes through, so no method (password, OAuth, magic link, or one
+    added later) can open a session for a deleted user. The password route
+    answers its usual neutral 401 instead, so it reveals nothing.
+    """
+
+    slug = "account_deleted"
+    status = 403
+
+    def __init__(self) -> None:
+        super().__init__("This account has been deleted.")
 
 
 # ---------------------------------------------------------------------------
@@ -197,6 +215,8 @@ async def get_or_create_user_by_verified_email(
     if provider is not None and subject is not None:
         user = await get_user_by_external_identity(db, provider=provider, subject=subject)
         if user is not None:
+            if user.deleted_at is not None:
+                raise AccountDeletedError
             # Refresh the email-at-link audit field — provider email may have
             # changed since the identity row was created.
             await _touch_identity(
@@ -211,6 +231,8 @@ async def get_or_create_user_by_verified_email(
     # Step 2: email match → link identity if applicable.
     user = await get_user_by_email(db, normalized_email)
     if user is not None:
+        if user.deleted_at is not None:
+            raise AccountDeletedError
         if user.email_verified_at is None:
             await _claim_unverified_account(db, user)
         if provider is not None and subject is not None:
@@ -322,7 +344,11 @@ async def create_session(
 
     Pass ``ttl_hours`` to override the default session lifetime — used for
     short-lived automation tokens. Defaults to ``settings.session_expire_hours``.
+
+    Raises :class:`AccountDeletedError` for a soft-deleted user.
     """
+    if user.deleted_at is not None:
+        raise AccountDeletedError
     settings = get_settings()
     raw_token = generate_session_token()
     token_hash = hash_session_token(raw_token)
@@ -345,13 +371,14 @@ async def get_session_by_token(db: AsyncSession, raw_token: str) -> Session | No
     """Return the (unexpired) Session matching the raw token, or None.
 
     Expired sessions return None and are NOT auto-deleted here — a separate
-    sweep can prune them in Phase 2+.
+    sweep can prune them in Phase 2+. A session of a soft-deleted user also
+    returns None (deleting a user removes its sessions; this is the backstop).
     """
     token_hash = hash_session_token(raw_token)
     stmt = select(Session).where(Session.token_hash == token_hash)
     result = await db.execute(stmt)
     session = result.scalar_one_or_none()
-    if session is None or session.is_expired():
+    if session is None or session.is_expired() or session.user.deleted_at is not None:
         return None
     return session
 

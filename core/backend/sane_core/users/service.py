@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A user's own profile, and soft-deleting a user.
+
+Plain async service functions over an :class:`AsyncSession`; they flush but
+never commit, so the caller (a route's ``get_db``) owns the transaction.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from sane_core.auth.models import Session, User
+from sane_core.tenancy.models import Invite
+from sane_core.users.languages import normalize_language_tag
+
+DISPLAY_NAME_MAX = 200
+
+
+class _Unset:
+    """Marker for "leave this field as it is" (``None`` means "clear it")."""
+
+    def __repr__(self) -> str:
+        return "UNSET"
+
+
+UNSET = _Unset()
+
+
+def clean_display_name(value: str | None) -> str | None:
+    """Trim a display name; blank becomes ``None``. Raises ``ValueError`` if too long."""
+    if value is None:
+        return None
+    cleaned = " ".join(value.split())
+    if len(cleaned) > DISPLAY_NAME_MAX:
+        msg = f"A display name is at most {DISPLAY_NAME_MAX} characters."
+        raise ValueError(msg)
+    return cleaned or None
+
+
+async def update_profile(
+    db: AsyncSession,
+    user: User,
+    *,
+    display_name: str | _Unset | None = UNSET,
+    preferred_language: str | _Unset | None = UNSET,
+) -> User:
+    """Change a user's own display name and/or preferred language.
+
+    Leave an argument out to keep its value; pass ``None`` to clear it.
+    Raises ``ValueError`` (``UnsupportedLanguageError`` for the language) on
+    a bad value, before anything changes.
+    """
+    name = display_name if isinstance(display_name, _Unset) else clean_display_name(display_name)
+    if isinstance(preferred_language, _Unset) or preferred_language is None:
+        language = preferred_language
+    else:
+        language = normalize_language_tag(preferred_language)
+    if not isinstance(name, _Unset):
+        user.display_name = name
+    if not isinstance(language, _Unset):
+        user.preferred_language = language
+    await db.flush()
+    return user
+
+
+async def soft_delete_user(db: AsyncSession, user: User) -> User:
+    """Soft-delete *user*: keep the row, end every way in.
+
+    Sets ``deleted_at``, ends all of the user's sessions and revokes any open
+    invite sent to their email. Memberships, connections and everything else
+    pointing at the user are kept. From then on no sign-in method opens a
+    session for them (see :class:`sane_core.auth.service.AccountDeletedError`)
+    and they can't be invited. Calling it again changes nothing.
+    """
+    if user.deleted_at is not None:
+        return user
+    now = datetime.now(UTC)
+    user.deleted_at = now
+    await db.execute(delete(Session).where(Session.user_id == user.id))
+    open_invites = await db.execute(
+        select(Invite).where(
+            func.lower(Invite.email) == user.email.lower(),
+            Invite.accepted_at.is_(None),
+            Invite.revoked_at.is_(None),
+        )
+    )
+    for invite in open_invites.scalars():
+        invite.revoked_at = now
+    await db.flush()
+    # The bulk delete bypasses the ORM; drop stale Session objects from the
+    # user's loaded collection so the identity map matches the database.
+    await db.refresh(user, attribute_names=["sessions"])
+    return user
