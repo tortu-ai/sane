@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A user's own profile, and soft-deleting a user.
+"""A user's own profile, soft-deleting a user, and "delete my data".
 
 Plain async service functions over an :class:`AsyncSession`; they flush but
 never commit, so the caller (a route's ``get_db``) owns the transaction.
@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sane_core.audit.service import record_audit
 from sane_core.auth.models import Session, User
 from sane_core.tenancy.models import Invite
+from sane_core.users.data import EraseResult, UserDataRegistry, erase_user_data
 from sane_core.users.languages import normalize_language_tag
 
 DISPLAY_NAME_MAX = 200
@@ -118,3 +119,28 @@ async def soft_delete_user(db: AsyncSession, user: User, *, actor: User | None =
     # user's loaded collection so the identity map matches the database.
     await db.refresh(user, attribute_names=["sessions"])
     return user
+
+
+async def delete_my_data(
+    db: AsyncSession, user: User, *, registry: UserDataRegistry | None = None
+) -> EraseResult:
+    """A user deletes their own data: every registered eraser, then the account.
+
+    Runs each registered source's eraser for *user* (Sane's and every app's,
+    see :mod:`sane_core.users.data`), then soft-deletes the account with
+    :func:`soft_delete_user` (sessions end, open invites are revoked). All of
+    it happens in the caller's transaction, so a failing eraser deletes
+    nothing. Records ``user.data.delete`` with what each source erased and
+    which sources were kept.
+    """
+    result = await erase_user_data(db, user, registry=registry)
+    await soft_delete_user(db, user, actor=user)
+    await record_audit(
+        db,
+        action="user.data.delete",
+        actor=user,
+        target_kind="user",
+        target_id=user.id,
+        details={"erased": result.erased, "kept": list(result.kept)},
+    )
+    return result

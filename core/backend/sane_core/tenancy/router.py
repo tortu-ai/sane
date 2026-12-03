@@ -151,7 +151,7 @@ def require_group_permission(permission: str) -> Callable[..., Awaitable[GroupAc
         membership = await svc.get_membership(db, user_id=user.id, tenant_id=group_id)
         approved = membership is not None and membership.status == MembershipStatus.APPROVED
         if not approved and not user.is_sane_admin:
-            raise GroupError("group_not_found", "That group doesn't exist.")
+            raise GroupError("group_not_found")
         group = await svc.get_group(db, group_id)
         if not await check_permission(
             db,
@@ -160,7 +160,7 @@ def require_group_permission(permission: str) -> Callable[..., Awaitable[GroupAc
             permission=permission,
             is_sane_admin=user.is_sane_admin,
         ):
-            raise AuthzError(f"You don't have permission to do this ({permission}).")
+            raise AuthzError(key="sane.error.permission_denied", params={"permission": permission})
         return GroupAccess(user=user, group=group, role=membership.role_key if approved else None)
 
     return _dependency
@@ -249,7 +249,7 @@ async def _send_invite_email(
 async def create_group(body: GroupCreate, user: CurrentUser, db: DbSession) -> GroupOut:
     """Create a group. The caller becomes its first admin."""
     if get_settings().group_creation == "sane_admin" and not user.is_sane_admin:
-        raise AuthzError("Only a Sane admin can create groups here.")
+        raise AuthzError(key="sane.error.group_creation_admin_only")
     group = await svc.create_group(db, owner=user, slug=body.slug, display_name=body.display_name)
     return _group_out(group, ADMIN_ROLE)
 
@@ -268,8 +268,14 @@ async def list_my_groups(user: CurrentUser, session: CurrentSession, db: DbSessi
 async def set_active_group(
     body: ActiveGroupSet, user: CurrentUser, session: CurrentSession, db: DbSession
 ) -> MyGroups:
-    """Choose which group this sign-in works in (``null`` clears the choice)."""
-    if body.group_id is not None:
+    """Choose which group this sign-in works in (``null`` clears the choice).
+
+    A group the caller isn't in and a group that doesn't exist get the same
+    answer (``not_a_member``), so this can't be used to find out which group
+    ids exist. Only a Sane super admin, who may pick any group, is told
+    ``group_not_found``.
+    """
+    if body.group_id is not None and user.is_sane_admin:
         await svc.get_group(db, body.group_id)
     await svc.set_active_group(db, db_session=session, user=user, tenant_id=body.group_id)
     return await list_my_groups(user, session, db)
@@ -366,7 +372,9 @@ async def remove_member(
         permission="members.manage",
         is_sane_admin=access.user.is_sane_admin,
     ):
-        raise AuthzError("You don't have permission to do this (members.manage).")
+        raise AuthzError(
+            key="sane.error.permission_denied", params={"permission": "members.manage"}
+        )
     await svc.remove_member(db, tenant_id=access.group.id, user_id=user_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

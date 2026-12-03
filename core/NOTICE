@@ -1,5 +1,12 @@
 sane-core
 Copyright 2026 Tortu
 
+This product includes a copy of procrastinate's database schema
+(backend/sane_core/alembic/sql/procrastinate_3.12.0_schema.sql), from
+procrastinate (https://github.com/procrastinate-org/procrastinate), MIT
+License, Copyright (c) 2019-2021 PeopleDoc, (c) 2021-2023 Joachim Jablon and
+Eric Lemoine, (c) 2024- Joachim Jablon and Kai Schlamp. The full licence
+text is at the top of that file.
+
 Third-party notices for the packages sane-core depends on are in
 ../THIRD_PARTY_NOTICES (written by scripts/licenses.py).
