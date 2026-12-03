@@ -22,6 +22,30 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
+def parse_connection_keys(raw: str) -> dict[int, str]:
+    """Parse CONNECTIONS_KEYS (``'2:<key>,3:<key>'``) into ``{version: key}``.
+
+    Raises ``ValueError`` on a malformed entry. Messages never include a key.
+    """
+    keys: dict[int, str] = {}
+    for position, entry in enumerate(filter(None, (part.strip() for part in raw.split(","))), 1):
+        version_text, sep, key = entry.partition(":")
+        if not sep or not version_text.strip().isdigit() or int(version_text) < 1:
+            msg = f"CONNECTIONS_KEYS entry {position} must look like '<version>:<key>'."
+            raise ValueError(msg)
+        version = int(version_text)
+        if version in keys:
+            msg = f"CONNECTIONS_KEYS lists key version {version} twice."
+            raise ValueError(msg)
+        try:
+            Fernet(key.strip().encode("utf-8"))
+        except (ValueError, TypeError) as exc:
+            msg = f"CONNECTIONS_KEYS version {version} is not a valid Fernet key."
+            raise ValueError(msg) from exc
+        keys[version] = key.strip()
+    return keys
+
+
 class Settings(BaseSettings):
     """Sane runtime configuration.
 
@@ -35,6 +59,8 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
+        # A startup error must not print the bad value: it may be a key.
+        hide_input_in_errors=True,
     )
 
     # --- Environment ------------------------------------------------------
@@ -55,6 +81,17 @@ class Settings(BaseSettings):
         description=(
             "64-char random hex. Used for session token entropy and CSRF. "
             'Generate with: python -c "import secrets; print(secrets.token_hex(32))"'
+        ),
+    )
+    # Declared before connections_master_key so its validator can see them.
+    connections_keys: str = Field(
+        default="",
+        description=(
+            "More Fernet keys for connection secrets, for key rotation: comma-separated "
+            "'<version>:<key>' pairs, e.g. '2:<key>,3:<key>'. CONNECTIONS_MASTER_KEY is "
+            "version 1. The highest version encrypts new secrets; every listed version "
+            "still decrypts. Re-encrypt old secrets with "
+            "'python -m sane_core.cli connections rotate-keys'."
         ),
     )
     connections_master_key: str = Field(
@@ -459,19 +496,28 @@ class Settings(BaseSettings):
             raise ValueError(msg) from exc
         return v
 
+    @field_validator("connections_keys")
+    @classmethod
+    def _check_connection_keys(cls, v: str) -> str:
+        """Each CONNECTIONS_KEYS entry is '<version>:<key>' with a real Fernet key."""
+        parse_connection_keys(v)
+        return v
+
     @field_validator("connections_master_key")
     @classmethod
     def _require_master_key(cls, v: str, info) -> str:
-        """CONNECTIONS_MASTER_KEY is required, and must be a real Fernet key.
+        """An encryption key is required, and must be a real Fernet key.
 
-        Sane refuses to start without it outside ENV=test, so stored
-        credentials are never written in the clear or left unreadable by a
-        key that was never set. A malformed key fails here, at startup,
+        Sane refuses to start without CONNECTIONS_MASTER_KEY (or, for an
+        install that has rotated, CONNECTIONS_KEYS) outside ENV=test, so
+        stored credentials are never written in the clear or left unreadable
+        by a key that was never set. A malformed key fails here, at startup,
         instead of at the first encrypt.
         """
         env = info.data.get("env", "development")
+        extra = info.data.get("connections_keys", "")
         if not v:
-            if env == "test":
+            if env == "test" or extra:
                 return v
             msg = (
                 f"CONNECTIONS_MASTER_KEY is required (ENV={env}). "
@@ -484,7 +530,21 @@ class Settings(BaseSettings):
         except (ValueError, TypeError) as exc:
             msg = "CONNECTIONS_MASTER_KEY is not a valid Fernet key (32 bytes, urlsafe base64)."
             raise ValueError(msg) from exc
+        if 1 in parse_connection_keys(extra):
+            msg = (
+                "Key version 1 is CONNECTIONS_MASTER_KEY; "
+                "don't list version 1 in CONNECTIONS_KEYS as well."
+            )
+            raise ValueError(msg)
         return v
+
+    @property
+    def connection_keys(self) -> dict[int, str]:
+        """Every configured connection key by version (CONNECTIONS_MASTER_KEY is 1)."""
+        keys = parse_connection_keys(self.connections_keys)
+        if self.connections_master_key:
+            keys[1] = self.connections_master_key
+        return keys
 
     # ---------------------------------------------------------------------
     # Auth provider derived predicates + startup validation

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from pydantic import TypeAdapter
@@ -21,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from sane_core.auth.models import User
 from sane_core.connections import crypto, tokens
-from sane_core.connections.models import Connection, HealthStatus
+from sane_core.connections.models import Connection, HealthStatus, OwnerKind
 from sane_core.connections.providers import run_test
 from sane_core.connections.schemas import (
     ConnectionCreate,
@@ -29,6 +30,7 @@ from sane_core.connections.schemas import (
     ConnectionUpdate,
     CredentialPayload,
 )
+from sane_core.tenancy.models import Tenant
 
 logger = logging.getLogger(__name__)
 
@@ -53,41 +55,106 @@ def _deserialize_credentials(plaintext: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Owners
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ConnectionOwner:
+    """Who a connection belongs to: a user, a group or the app.
+
+    Every service function that takes ``owner`` accepts either one of these
+    or a :class:`~sane_core.auth.models.User` (shorthand for that user).
+    """
+
+    kind: OwnerKind
+    id: str
+
+    @classmethod
+    def user(cls, user_id: str) -> ConnectionOwner:
+        return cls(OwnerKind.USER, user_id)
+
+    @classmethod
+    def group(cls, tenant_id: str) -> ConnectionOwner:
+        return cls(OwnerKind.GROUP, tenant_id)
+
+    @classmethod
+    def app(cls, app_id: str) -> ConnectionOwner:
+        return cls(OwnerKind.APP, app_id)
+
+    def __str__(self) -> str:
+        return f"{self.kind.value}:{self.id}"
+
+
+def _as_owner(owner: User | ConnectionOwner) -> ConnectionOwner:
+    return owner if isinstance(owner, ConnectionOwner) else ConnectionOwner.user(owner.id)
+
+
+def _owned_by(owner: ConnectionOwner):
+    return (Connection.owner_kind == owner.kind.value) & (Connection.owner_id == owner.id)
+
+
+class UnknownOwnerError(ValueError):
+    """The user or group a connection would belong to doesn't exist."""
+
+
+async def _check_owner_exists(db: AsyncSession, owner: ConnectionOwner) -> None:
+    if owner.kind is OwnerKind.APP:
+        if not owner.id.strip():
+            msg = "An app-owned connection needs the app's id."
+            raise UnknownOwnerError(msg)
+        return
+    model = User if owner.kind is OwnerKind.USER else Tenant
+    if await db.get(model, owner.id) is None:
+        msg = f"No {owner.kind.value} with id {owner.id!r}."
+        raise UnknownOwnerError(msg)
+
+
+# ---------------------------------------------------------------------------
 # CRUD
 # ---------------------------------------------------------------------------
 
 
-async def list_connections(db: AsyncSession, *, owner: User) -> list[Connection]:
-    """Return all connections owned by the given user, newest first."""
+async def list_connections(db: AsyncSession, *, owner: User | ConnectionOwner) -> list[Connection]:
+    """Return all connections of the given owner (a user, group or the app), newest first."""
     stmt = (
-        select(Connection)
-        .where(Connection.owner_id == owner.id)
-        .order_by(Connection.created_at.desc())
+        select(Connection).where(_owned_by(_as_owner(owner))).order_by(Connection.created_at.desc())
     )
     result = await db.execute(stmt)
     return list(result.scalars().all())
 
 
-async def get_connection(db: AsyncSession, *, owner: User, connection_id: str) -> Connection | None:
-    """Return the connection with this id IF it belongs to this user."""
-    stmt = select(Connection).where(Connection.id == connection_id, Connection.owner_id == owner.id)
+async def get_connection(
+    db: AsyncSession, *, owner: User | ConnectionOwner, connection_id: str
+) -> Connection | None:
+    """Return the connection with this id IF it belongs to this owner."""
+    stmt = select(Connection).where(Connection.id == connection_id, _owned_by(_as_owner(owner)))
     result = await db.execute(stmt)
     return result.scalar_one_or_none()
 
 
 async def create_connection(
-    db: AsyncSession, *, owner: User, payload: ConnectionCreate
+    db: AsyncSession, *, owner: User | ConnectionOwner, payload: ConnectionCreate
 ) -> Connection:
-    """Encrypt the credential payload and persist."""
+    """Encrypt the credential payload and persist it for *owner*.
+
+    A :class:`ConnectionOwner` for a user or group must name one that
+    exists (:class:`UnknownOwnerError` otherwise).
+    """
+    resolved = _as_owner(owner)
+    if isinstance(owner, ConnectionOwner):
+        await _check_owner_exists(db, resolved)
     plaintext = _serialize_credentials(payload.credentials)
-    ciphertext = crypto.encrypt(plaintext)
+    ciphertext, key_version = crypto.encrypt_versioned(plaintext)
 
     connection = Connection(
-        owner_id=owner.id,
+        owner_kind=resolved.kind.value,
+        owner_id=resolved.id,
         provider_type=payload.credentials.type,
         name=payload.name.strip(),
         scope=payload.scope.strip(),
         encrypted_credentials=ciphertext,
+        key_version=key_version,
         health_status=HealthStatus.UNKNOWN,
     )
     db.add(connection)
@@ -95,7 +162,7 @@ async def create_connection(
     logger.info(
         "connection.created id=%s owner=%s type=%s",
         connection.id,
-        owner.id,
+        resolved,
         connection.provider_type.value,
     )
     return connection
@@ -104,7 +171,7 @@ async def create_connection(
 async def update_connection(
     db: AsyncSession,
     *,
-    owner: User,
+    owner: User | ConnectionOwner,
     connection: Connection,
     payload: ConnectionUpdate,
 ) -> Connection:
@@ -123,7 +190,9 @@ async def update_connection(
             msg = "provider_type is immutable — create a new connection"
             raise ValueError(msg)
         plaintext = _serialize_credentials(payload.credentials)
-        connection.encrypted_credentials = crypto.encrypt(plaintext)
+        connection.encrypted_credentials, connection.key_version = crypto.encrypt_versioned(
+            plaintext
+        )
         # Rotating a credential resets health to UNKNOWN and invalidates any
         # outstanding delegated tokens pointing at the old ciphertext.
         connection.health_status = HealthStatus.UNKNOWN
@@ -132,18 +201,20 @@ async def update_connection(
     logger.info(
         "connection.updated id=%s owner=%s type=%s",
         connection.id,
-        owner.id,
+        _as_owner(owner),
         connection.provider_type.value,
     )
     return connection
 
 
-async def delete_connection(db: AsyncSession, *, owner: User, connection: Connection) -> None:
+async def delete_connection(
+    db: AsyncSession, *, owner: User | ConnectionOwner, connection: Connection
+) -> None:
     """Remove a connection. Idempotent from the router's perspective (caller checks existence first)."""
     logger.info(
         "connection.deleted id=%s owner=%s type=%s",
         connection.id,
-        owner.id,
+        _as_owner(owner),
         connection.provider_type.value,
     )
     await db.delete(connection)
@@ -158,7 +229,7 @@ async def delete_connection(db: AsyncSession, *, owner: User, connection: Connec
 async def test_connection(db: AsyncSession, *, connection: Connection) -> ConnectionTestResult:
     """Decrypt + dispatch to provider test + persist health result."""
     try:
-        plaintext = crypto.decrypt(connection.encrypted_credentials)
+        plaintext = crypto.decrypt(connection.encrypted_credentials, connection.key_version)
         credentials = _deserialize_credentials(plaintext)
     except Exception as exc:
         logger.warning("connection.test_failed id=%s reason=%s", connection.id, type(exc).__name__)
@@ -187,5 +258,59 @@ async def reveal_credentials_for_delegation(connection: Connection) -> dict:
 
     Phase 2 Commit 2 wires the delegated-token router to this helper.
     """
-    plaintext = crypto.decrypt(connection.encrypted_credentials)
+    plaintext = crypto.decrypt(connection.encrypted_credentials, connection.key_version)
     return _deserialize_credentials(plaintext)
+
+
+# ---------------------------------------------------------------------------
+# Key rotation
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class RotationResult:
+    """What :func:`rotate_connection_keys` did."""
+
+    current_version: int
+    rotated: int = 0
+    failed: list[str] = field(default_factory=list)  # connection ids it couldn't decrypt
+
+
+async def rotate_connection_keys(db: AsyncSession, *, batch_size: int = 200) -> RotationResult:
+    """Re-encrypt every secret not under the current key with the current key.
+
+    Run after adding a new key version to CONNECTIONS_KEYS. The secret itself
+    doesn't change, so delegated tokens stay valid. A row whose key version
+    is no longer configured, or that won't decrypt, is left as it is and
+    listed in ``failed``. Flushes after each batch; the caller commits.
+    """
+    result = RotationResult(current_version=crypto.current_key_version())
+    last_id = ""
+    while True:
+        batch = list(
+            (
+                await db.execute(
+                    select(Connection)
+                    .where(
+                        Connection.key_version != result.current_version,
+                        Connection.id > last_id,
+                    )
+                    .order_by(Connection.id)
+                    .limit(batch_size)
+                )
+            ).scalars()
+        )
+        if not batch:
+            return result
+        for connection in batch:
+            try:
+                connection.encrypted_credentials, connection.key_version = crypto.reencrypt(
+                    connection.encrypted_credentials, connection.key_version
+                )
+            except crypto.CredentialTamperError:
+                result.failed.append(connection.id)
+                logger.warning("connection.rotate_failed id=%s", connection.id)
+            else:
+                result.rotated += 1
+        last_id = batch[-1].id
+        await db.flush()
