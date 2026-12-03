@@ -3,7 +3,8 @@
  * Accessibility gate: Playwright + axe-core at WCAG 2.1 A and AA.
  *
  * `pnpm test:a11y` (after `pnpm build`) starts two servers and runs
- * a11y.spec.ts against them:
+ * a11y.spec.ts, and headers.spec.ts (security headers, CSP and sign-in forms
+ * on the same production build), against them:
  *
  *  - the API: start-backend.sh, sane-core on a fresh Postgres database with
  *    ENV=test and throwaway values (see env.ts);
@@ -20,7 +21,7 @@ import { apiPort, apiUrl, backendEnv, frontendDir, webPort, webUrl } from "./env
 
 export default defineConfig({
   testDir: ".",
-  testMatch: "a11y.spec.ts",
+  testMatch: ["a11y.spec.ts", "headers.spec.ts"],
   globalSetup: "./global-setup.ts",
   outputDir: "../test-results/a11y",
   fullyParallel: true,

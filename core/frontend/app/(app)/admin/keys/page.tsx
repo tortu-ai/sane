@@ -341,7 +341,7 @@ function IssueKeyDialog({
           <DialogTitle>{t("keys.issueTitle")}</DialogTitle>
           <DialogDescription>{t("keys.issueBody")}</DialogDescription>
         </DialogHeader>
-        <form onSubmit={(e) => void submit(e)} className="space-y-3" noValidate>
+        <form method="post" onSubmit={(e) => void submit(e)} className="space-y-3" noValidate>
           <div>
             <label htmlFor={nameId} className="mb-1 block text-xs font-medium">
               {t("keys.name")}

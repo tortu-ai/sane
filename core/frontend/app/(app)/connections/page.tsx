@@ -217,7 +217,7 @@ export default function ConnectionsPage() {
               Credentials are encrypted with Fernet before storage.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+          <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
             <div className="space-y-2">
               <Label htmlFor="name">Name</Label>
               <Input id="name" {...register("name")} autoFocus />

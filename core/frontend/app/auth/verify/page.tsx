@@ -162,7 +162,7 @@ function RefusedView({
         </CardHeader>
         <CardContent className="space-y-4">
           {state.kind !== "resent" && state.kind !== "closed" ? (
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-3" noValidate>
+            <form method="post" action="/auth/verify" onSubmit={handleSubmit(onSubmit)} className="space-y-3" noValidate>
               <div className="space-y-2">
                 <Label htmlFor="re-request-email">{t("common.email")}</Label>
                 <Input

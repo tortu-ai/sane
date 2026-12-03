@@ -150,7 +150,7 @@ export function YourDataSection({ email }: { email: string }) {
 
       <Dialog open={dialogOpen} onOpenChange={handleOpenChange}>
         <DialogContent>
-          <form onSubmit={(e) => void handleDelete(e)} className="grid gap-4">
+          <form method="post" onSubmit={(e) => void handleDelete(e)} className="grid gap-4">
             <DialogHeader>
               <DialogTitle>{t("delete.dialogTitle")}</DialogTitle>
               <DialogDescription>{t("delete.dialogBody")}</DialogDescription>
