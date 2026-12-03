@@ -49,7 +49,6 @@ otherwise. Each gap is closed by its own pull request.
 
 - Sane's tables sit in the default schema, and app tables are told to use a
   name prefix (rule 4), not a schema of their own.
-- Sane's tests and the default development setup run on SQLite.
 - There is one Alembic history; apps and plugins have no track of their own
   and no way to declare the Sane version they need.
 - Soft delete exists for users only; there is no "delete my data" action
