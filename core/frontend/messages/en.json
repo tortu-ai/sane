@@ -32,6 +32,7 @@
         "oauth_cancelled": "You cancelled the sign-in. Please try again when ready.",
         "oauth_invalid": "That sign-in attempt couldn't be verified. Please try again.",
         "oauth_rejected": "That account isn't accepted by this app. Try a different sign-in method.",
+        "signup_closed": "Sign-ups are closed here. Ask someone who runs this app for an invite.",
         "account_deleted": "This account was deleted, so it can't sign in.",
         "default": "Sign-in couldn't be completed. Please try again."
       },
@@ -87,7 +88,11 @@
         "body": "The sign-in link expires in {minutes} minutes and can only be used once."
       },
       "sending": "Sending…",
-      "send": "Send a new link"
+      "send": "Send a new link",
+      "closed": {
+        "title": "Sign-ups are closed here",
+        "description": "This app only creates accounts for people it has been told about. Ask someone who runs it for an invite."
+      }
     },
     "account": {
       "title": "Account",

@@ -223,7 +223,89 @@ looks like a secret and refuses details over 2000 characters.
 Sane records these today: `user.profile.update`, `user.delete`,
 `connection.create`, `connection.update`, `connection.delete`,
 `connections.rotate_keys`, `service_key.issue`, `service_key.revoke`,
+`membership.request`, `membership.approve`, `membership.decline`,
 `translation_override.set`, `translation_override.delete`.
+
+## Sign-up gate (no table)
+
+Who may get an account at all (`sane_core.auth.signup`), set by
+configuration:
+
+| Setting | Values |
+|---|---|
+| `SIGNUP_MODE` | `open` (default), `allowlist`, `invite_only` |
+| `SIGNUP_ALLOWED_EMAILS` | comma-separated addresses, for `allowlist` |
+| `SIGNUP_ALLOWED_DOMAINS` | comma-separated domains, for `allowlist`; exact match (`example.com` doesn't cover `mail.example.com`) |
+
+`allowlist` with both lists empty is a startup error (that is
+`invite_only`). The gate runs only where an account is **created**: password
+register, and `get_or_create_user_by_verified_email` (magic link, Google,
+Microsoft) just before it makes a new user. Signing in to an account that
+already exists is never gated, so closing sign-ups locks nobody out; delete
+an account to remove someone.
+
+| Mode | Who gets an account |
+|---|---|
+| `open` | anyone |
+| `allowlist` | a **proved** email on the list, or someone holding an invite |
+| `invite_only` | someone holding an invite |
+
+- **Proved email:** a magic link, Google (`email_verified`), a Microsoft
+  personal account, or a Microsoft token with `xms_edov`. A Microsoft work or
+  school email without `xms_edov` is set by that tenant's admin and proves
+  nothing (`email_verified=False` on `get_or_create_user_by_verified_email`).
+- **Holding an invite:** with a proved email, any open invite (not accepted,
+  revoked or expired) to that address. A password sign-up proves nothing
+  about its email, so in a closed mode it must send that invite's token as
+  `invite_token` on `POST /api/v1/auth/register`; the list alone never admits
+  a password sign-up.
+- **Refusals** are one error, `signup_not_allowed` (403, "Sign-ups are closed
+  here."), whatever the reason. In a closed mode password register checks the
+  gate before it checks for a taken email, so it doesn't say which emails
+  have accounts. The OAuth callback sends a refused sign-up to
+  `/login?notice=signup_closed`.
+
+Apps that create users themselves call
+`check_signup_allowed(db, email=..., email_verified=..., invite_token=...)`
+first, or go through `get_or_create_user_by_verified_email`.
+
+## Join requests (`memberships`, no new table)
+
+A signed-in user can ask to join a group by its handle; a group admin
+approves or declines. A request is a `memberships` row with
+`status='pending'` and role `member`, so it uses the same one-row-per-person
+rule and the same permission checks as everything else. Only `approved`
+grants access.
+
+| Route | Who | Does |
+|---|---|---|
+| `POST /api/v1/groups/join-requests` `{slug}` | any signed-in user | asks; 201 with `status: pending`. Asking again while pending returns it unchanged; a member gets `already_member` (409); an unknown handle `group_not_found` (404) |
+| `GET /api/v1/groups/{id}/join-requests` | `members.manage` | pending requests, oldest first (`user_id`, `email`, `requested_at`) |
+| `POST /api/v1/groups/{id}/join-requests/{user_id}/approve` `{role?}` | `members.manage` | `pending` → `approved` with `role` (default `member`); only a group admin can let someone in as `admin` |
+| `POST /api/v1/groups/{id}/join-requests/{user_id}/decline` | `members.manage` | `pending` → `removed` |
+
+Approving or declining anything but a pending request is
+`join_request_not_found` (404); approving a deleted account is
+`account_deleted`. Someone declined or removed may ask again (the row goes
+back to `pending`). Each request, approval and decline writes an audit row
+(`membership.request`, `membership.approve` with the role,
+`membership.decline`). Service functions: `request_to_join`,
+`list_join_requests`, `approve_join_request`, `decline_join_request` in
+`sane_core.tenancy.groups`.
+
+## Active group and the switcher (`sessions.active_tenant_id`)
+
+Each sign-in session remembers one active group. `GET /api/v1/groups` lists
+the caller's approved groups with `active_group_id`; `PUT
+/api/v1/groups/active` `{group_id}` switches it (`null` clears it) and
+refuses a group the caller isn't an approved member of (`not_a_member`).
+
+The console shows this as the group switcher in the sidebar
+(`components/shell/Group_Switcher.tsx`): a labelled select of the user's
+groups plus "No group selected". Choosing one calls `PUT /groups/active` and
+refreshes the route, so pages read the new group. It shows nothing for
+someone in no group. An app's own frontend can reuse `lib/api/groups.ts`
+(`listMyGroups`, `setActiveGroup`) or the `GroupSwitcherView` component.
 
 ## Translation overrides (`translation_overrides`)
 

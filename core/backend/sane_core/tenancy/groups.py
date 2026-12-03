@@ -13,6 +13,10 @@ Rules enforced here:
   hash is stored.
 * Roles must be registered in :mod:`sane_core.access`; :func:`sync_roles`
   copies the registry into the ``roles`` table so memberships can point at it.
+* A join request is a ``pending`` membership. Asking again while pending
+  changes nothing; an approved member can't ask; someone removed or declined
+  may ask again. Only a ``pending`` request can be approved or declined, and
+  declining marks it ``removed``. Requests and decisions are audited.
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sane_core.access.registry import ADMIN_ROLE, AccessRegistry, get_access_registry
+from sane_core.audit.service import record_audit
 from sane_core.auth.models import Session, User
 from sane_core.errors import SaneError
 from sane_core.tenancy.models import (
@@ -38,6 +43,9 @@ from sane_core.tenancy.models import (
 )
 
 INVITE_TTL = timedelta(days=7)
+
+#: The role a join request asks for; the approving admin may pick another.
+JOIN_REQUEST_ROLE = "member"
 
 
 SLUG_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,98}[a-z0-9])?$")
@@ -57,6 +65,7 @@ GROUP_ERROR_STATUS: dict[str, int] = {
     "invite_invalid": 410,
     "invite_email_mismatch": 403,
     "account_deleted": 409,
+    "join_request_not_found": 404,
 }
 
 
@@ -153,6 +162,14 @@ async def create_group(
         )
     )
     await session.flush()
+    return group
+
+
+async def get_group_by_slug(session: AsyncSession, slug: str) -> Tenant:
+    result = await session.execute(select(Tenant).where(Tenant.slug == slug.strip().lower()))
+    group = result.scalar_one_or_none()
+    if group is None:
+        raise GroupError("group_not_found")
     return group
 
 
@@ -306,6 +323,108 @@ async def set_active_group(
             raise GroupError("not_a_member", key="sane.error.not_a_member_self")
     db_session.active_tenant_id = tenant_id
     await session.flush()
+
+
+# -- join requests -------------------------------------------------------------
+
+
+async def request_to_join(session: AsyncSession, *, user: User, tenant_id: str) -> Membership:
+    """Ask to join a group: a ``pending`` membership an admin approves or declines."""
+    membership = await get_membership(session, user_id=user.id, tenant_id=tenant_id)
+    if membership is not None and membership.status == MembershipStatus.APPROVED:
+        raise GroupError("already_member", key="sane.error.already_member_self")
+    if membership is not None and membership.status == MembershipStatus.PENDING:
+        return membership
+    await sync_roles(session)
+    if membership is None:
+        membership = Membership(
+            user_id=user.id,
+            tenant_id=tenant_id,
+            role_key=JOIN_REQUEST_ROLE,
+            status=MembershipStatus.PENDING,
+        )
+        session.add(membership)
+    else:  # removed or declined earlier: ask again on the same row
+        membership.role_key = JOIN_REQUEST_ROLE
+        membership.status = MembershipStatus.PENDING
+        membership.invited_by_id = None
+    await session.flush()
+    await record_audit(
+        session,
+        action="membership.request",
+        actor=user,
+        tenant_id=tenant_id,
+        target_kind="user",
+        target_id=user.id,
+    )
+    return membership
+
+
+async def list_join_requests(session: AsyncSession, tenant_id: str) -> list[tuple[Membership, str]]:
+    """The group's pending requests, oldest first, each with the asker's email."""
+    result = await session.execute(
+        select(Membership, User.email)
+        .join(User, User.id == Membership.user_id)
+        .where(Membership.tenant_id == tenant_id, Membership.status == MembershipStatus.PENDING)
+        .order_by(Membership.updated_at, Membership.created_at)
+    )
+    return [(membership, email) for membership, email in result.all()]
+
+
+async def _require_pending(session: AsyncSession, *, tenant_id: str, user_id: str) -> Membership:
+    membership = await get_membership(session, user_id=user_id, tenant_id=tenant_id)
+    if membership is None or membership.status != MembershipStatus.PENDING:
+        raise GroupError("join_request_not_found")
+    return membership
+
+
+async def approve_join_request(
+    session: AsyncSession,
+    *,
+    tenant_id: str,
+    user_id: str,
+    approved_by: User,
+    role_key: str = JOIN_REQUEST_ROLE,
+) -> Membership:
+    """Let a pending requester in with *role_key*. Only an admin can grant admin."""
+    _require_role(role_key)
+    if role_key == ADMIN_ROLE:
+        await _require_admin_to_grant_admin(session, actor=approved_by, tenant_id=tenant_id)
+    membership = await _require_pending(session, tenant_id=tenant_id, user_id=user_id)
+    requester = await session.get(User, user_id)
+    if requester is None or requester.deleted_at is not None:
+        raise GroupError("account_deleted", key="sane.error.member_account_deleted")
+    membership.role_key = role_key
+    membership.status = MembershipStatus.APPROVED
+    await session.flush()
+    await record_audit(
+        session,
+        action="membership.approve",
+        actor=approved_by,
+        tenant_id=tenant_id,
+        target_kind="user",
+        target_id=user_id,
+        details={"role": role_key},
+    )
+    return membership
+
+
+async def decline_join_request(
+    session: AsyncSession, *, tenant_id: str, user_id: str, declined_by: User
+) -> Membership:
+    """Turn a pending request down. The row is kept, marked ``removed``."""
+    membership = await _require_pending(session, tenant_id=tenant_id, user_id=user_id)
+    membership.status = MembershipStatus.REMOVED
+    await session.flush()
+    await record_audit(
+        session,
+        action="membership.decline",
+        actor=declined_by,
+        tenant_id=tenant_id,
+        target_kind="user",
+        target_id=user_id,
+    )
+    return membership
 
 
 # -- invites -------------------------------------------------------------------
