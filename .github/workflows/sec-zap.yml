@@ -1,0 +1,331 @@
+name: sec-zap
+
+# Reusable dynamic scan for sane-core and for app repos built on Sane: start
+# the app (Postgres, migrations, the API, the production build of the
+# screens) and run ZAP's baseline scan against it. Nothing here needs an
+# account, a token or a secret.
+#
+# The baseline scan is passive: ZAP spiders the screens for a minute and
+# reads every response for missing security headers, cookie flags,
+# information leaks and the like. It sends no attacks. See
+# core/docs/adr/ADR_S0019_Dynamic_Scan_ZAP_Baseline.md.
+#
+# How it starts the app is copied from the Accessibility job in core.yml
+# (core/frontend/e2e/start-backend.sh): a throwaway Postgres database,
+# `alembic upgrade head`, uvicorn on :8000 with ENV=test, then `next start`
+# on :3000 on a build that proxies /api/* to :8000.
+#
+# Pass or fail: a High-risk alert fails the job; Medium, Low and
+# Informational are listed in the job summary and the report artifact but
+# don't fail it. The action itself never fails on alerts (fail_action:
+# false), so its exit code only means "ZAP could not scan". The gate is the
+# step after it, which reads the JSON report and fails when any alert has
+# riskcode >= fail-riskcode (3 is High), not counting alerts ZAP marks as
+# false positives (confidence 0). That reads the same in the log as in the
+# report, which a rules TSV of IGNORE/WARN/FAIL lines per rule id would not.
+#
+# From an app repo (pin to a sane tag or commit, never a branch):
+#
+#   on:
+#     pull_request:
+#       branches: [main]
+#   jobs:
+#     zap:
+#       uses: tortu-ai/sane/.github/workflows/sec-zap.yml@<tag or sha>
+#       with:
+#         backend-directory: backend
+#         frontend-directory: frontend
+#         backend-command: uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
+#
+# Calling it from another repo needs the sane repo's Actions access setting
+# to allow repos in the organization (Settings > Actions > General > Access).
+
+on:
+  workflow_call:
+    inputs:
+      backend-directory:
+        description: Folder with the backend's pyproject.toml and alembic.ini.
+        type: string
+        default: core/backend
+      frontend-directory:
+        description: Folder with the screens' package.json.
+        type: string
+        default: core/frontend
+      lockfile:
+        description: >-
+          The pnpm-lock.yaml to key the cache on. Empty means the one in
+          frontend-directory; a pnpm workspace keeps it at the workspace root.
+        type: string
+        default: ""
+      python-version:
+        type: string
+        default: "3.12"
+      uv-version:
+        type: string
+        default: "0.11.7"
+      node-version:
+        type: string
+        default: "20"
+      pnpm-version:
+        type: string
+        default: "10.33.0"
+      migrate-command:
+        description: Runs in backend-directory before the API starts.
+        type: string
+        default: uv run alembic upgrade head
+      backend-command:
+        description: >-
+          Starts the API in backend-directory. It must listen on port 8000,
+          where the screens' build sends /api/*.
+        type: string
+        default: uv run uvicorn sane_core.main:app --host 127.0.0.1 --port 8000
+      backend-ready-path:
+        description: A path on the API that answers 200 once it is up.
+        type: string
+        default: /api/v1/health
+      env:
+        description: >-
+          Extra environment for every step, one `KEY=value` per line, after
+          the defaults (ENV=test, a placeholder SECRET_KEY, DATABASE_URL on
+          the job's Postgres), so it can override them. Test values only:
+          this is not a place for secrets.
+        type: string
+        default: ""
+      target-path:
+        description: Where ZAP starts on the screens (port 3000).
+        type: string
+        default: /
+      rules-file:
+        description: >-
+          Optional ZAP rules TSV (rule id, IGNORE/WARN/FAIL, name), relative to
+          the repo root, to silence an alert that was looked at and accepted.
+          It changes what is reported, not the gate below.
+        type: string
+        default: ""
+      cmd-options:
+        description: Extra zap-baseline.py options.
+        type: string
+        default: ""
+      fail-riskcode:
+        description: >-
+          Fail on any alert at or above this risk: 3 High, 2 Medium, 1 Low,
+          0 Informational.
+        type: number
+        default: 3
+      zap-image:
+        description: The ZAP image, pinned by digest.
+        type: string
+        # ghcr.io/zaproxy/zaproxy:2.17.1 (the "stable" tag on 2026-12-03).
+        default: ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+      artifact-name:
+        description: Name of the artifact holding the HTML, Markdown and JSON reports.
+        type: string
+        default: zap-baseline
+
+permissions:
+  contents: read
+
+jobs:
+  zap:
+    name: ZAP baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres  # throwaway CI database, not a secret
+          POSTGRES_DB: sane_zap
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sane_zap"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      # The build bakes the /api/* proxy target in; the API listens there.
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+
+      - name: Set environment
+        env:
+          EXTRA_ENV: ${{ inputs.env }}
+        run: |
+          {
+            # Throwaway test values, never used in production.
+            echo "ENV=test"
+            echo "DEBUG=false"
+            echo "SECRET_KEY=zap-secret-key-placeholder-not-used-in-production-000000000000"
+            echo "ALLOWED_ORIGINS=http://localhost:3000"
+            echo "DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/sane_zap"
+            # The caller's lines come last, so they can override the above.
+            printf '%s\n' "$EXTRA_ENV" | sed '/^[[:space:]]*$/d'
+          } >> "$GITHUB_ENV"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a  # v4
+        with:
+          version: ${{ inputs.uv-version }}
+
+      - name: Set up Python
+        env:
+          PYTHON_VERSION: ${{ inputs.python-version }}
+        run: uv python install "$PYTHON_VERSION"
+
+      - name: Install backend dependencies
+        working-directory: ${{ inputs.backend-directory }}
+        run: uv sync --frozen
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1  # v4
+        with:
+          version: ${{ inputs.pnpm-version }}
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: pnpm
+          cache-dependency-path: ${{ inputs.lockfile || format('{0}/pnpm-lock.yaml', inputs.frontend-directory) }}
+
+      - name: Install frontend dependencies
+        working-directory: ${{ inputs.frontend-directory }}
+        run: pnpm install --frozen-lockfile
+
+      - name: Production build
+        working-directory: ${{ inputs.frontend-directory }}
+        run: pnpm build
+
+      - name: Migrate the database
+        working-directory: ${{ inputs.backend-directory }}
+        env:
+          CMD: ${{ inputs.migrate-command }}
+        run: eval "$CMD"
+
+      - name: Start the API
+        working-directory: ${{ inputs.backend-directory }}
+        env:
+          CMD: ${{ inputs.backend-command }}
+          READY: http://127.0.0.1:8000${{ inputs.backend-ready-path }}
+        run: |
+          nohup bash -c "$CMD" > "$RUNNER_TEMP/api.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS -o /dev/null "$READY"; then echo "API is up."; exit 0; fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/api.log"
+          echo "::error::The API did not answer $READY"
+          exit 1
+
+      - name: Start the screens
+        working-directory: ${{ inputs.frontend-directory }}
+        run: |
+          nohup pnpm exec next start -p 3000 > "$RUNNER_TEMP/web.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            # -L: the screens send a signed-out visitor to /login.
+            if curl -fsSL -o /dev/null http://localhost:3000/; then echo "Screens are up."; exit 0; fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/web.log"
+          echo "::error::The screens did not answer on :3000"
+          exit 1
+
+      # Issue writing is off: the reports go to the workflow artifact only,
+      # and the job needs no write permission.
+      - name: ZAP baseline scan
+        uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25  # v0.15.0
+        with:
+          target: http://localhost:3000${{ inputs.target-path }}
+          docker_name: ${{ inputs.zap-image }}
+          rules_file_name: ${{ inputs.rules-file }}
+          cmd_options: ${{ inputs.cmd-options }}
+          allow_issue_writing: false
+          fail_action: false
+          artifact_name: ${{ inputs.artifact-name }}
+
+      # The gate. ZAP's JSON report: site[].alerts[] with riskcode
+      # ("3" High, "2" Medium, "1" Low, "0" Informational) and confidence
+      # ("0" false positive, up to "4" confirmed).
+      - name: Fail on High-risk alerts
+        env:
+          FAIL_RISKCODE: ${{ inputs.fail-riskcode }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          path = os.path.join(os.environ["GITHUB_WORKSPACE"], "report_json.json")
+          try:
+              with open(path, encoding="utf-8") as fh:
+                  report = json.load(fh)
+          except (OSError, ValueError) as exc:
+              print(f"::error::No readable ZAP report at {path}: {exc}")
+              sys.exit(1)
+
+          def cell(value):
+              return str(value).replace("|", "\\|").replace("\n", " ")
+
+          def command_text(value):
+              # Workflow commands need %, CR and LF escaped.
+              return (str(value).replace("%", "%25").replace("\r", "%0D")
+                      .replace("\n", "%0A"))
+
+          names = {3: "High", 2: "Medium", 1: "Low", 0: "Informational"}
+          threshold = int(float(os.environ["FAIL_RISKCODE"]))
+          counts = {n: 0 for n in names}
+          rows, failing = [], []
+          for site in report.get("site", []):
+              for alert in site.get("alerts", []):
+                  if str(alert.get("confidence")) == "0":
+                      continue  # ZAP marked it a false positive
+                  risk = int(alert.get("riskcode", 0))
+                  counts[risk] = counts.get(risk, 0) + 1
+                  instances = alert.get("instances", [])
+                  first = instances[0] if instances else {}
+                  row = (risk, alert.get("pluginid", ""), alert.get("name", ""),
+                         len(instances), first.get("uri", ""), first.get("evidence", ""))
+                  rows.append(row)
+                  if risk >= threshold:
+                      failing.append(row)
+
+          rows.sort(key=lambda r: -r[0])
+          lines = ["## ZAP baseline", "",
+                   " · ".join(f"{names[r]}: {counts.get(r, 0)}" for r in (3, 2, 1, 0)),
+                   "", "| Risk | Rule | Alert | Instances | First URL |",
+                   "| --- | --- | --- | --- | --- |"]
+          for risk, rule, name, n, uri, _ in rows:
+              lines.append(f"| {names.get(risk, risk)} | {cell(rule)} | {cell(name)} | {n} "
+                           f"| {cell(uri)} |")
+          lines.append("")
+          lines.append(f"Fails on risk {names.get(threshold, threshold)} and above. "
+                       "Full report: the workflow artifact.")
+          summary = "\n".join(lines) + "\n"
+          print(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+              fh.write(summary)
+
+          for risk, rule, name, n, uri, evidence in failing:
+              title = command_text(f"ZAP {names.get(risk, risk)}: {name}").replace(",", " ")
+              print(f"::error title={title}::"
+                    + command_text(f"rule {rule}, {n} instance(s), first at {uri}, "
+                                   f"evidence {evidence!r}"))
+          sys.exit(1 if failing else 0)
+          PY
+
+      - name: Show the app's logs
+        if: failure()
+        run: |
+          for f in api web; do
+            echo "::group::$f.log"
+            cat "$RUNNER_TEMP/$f.log" 2>/dev/null || true
+            echo "::endgroup::"
+          done
