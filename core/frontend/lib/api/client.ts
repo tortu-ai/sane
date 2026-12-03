@@ -12,8 +12,12 @@
  *     unauthorized handler, so an expired session ends at /login
  *   - reports a 403 `two_step_setup_required` to the registered two-step
  *     handler, so an admin without two-step lands on the setup section
+ *   - in the browser, asks for the screen's language (the `sane_locale`
+ *     cookie) so error messages match the page
  *   - returns typed JSON payloads
  */
+
+import { readLocaleCookie } from "@/lib/i18n/locale-cookie";
 
 const BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -146,12 +150,14 @@ export async function api<T = unknown>(
   { body, headers, ...init }: ApiOptions = {},
 ): Promise<T> {
   const url = path.startsWith("http") ? path : `${BASE_URL}${path}`;
+  const locale = readLocaleCookie();
   const response = await fetch(url, {
     ...init,
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json",
+      ...(locale ? { "Accept-Language": locale } : {}),
       ...headers,
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,

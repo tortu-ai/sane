@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # sane-core production environment — nginx (TLS) + postgres + uvicorn + next.js
+# + the background job worker
 #
 # Single-host Docker Compose stack intended for a Digital Ocean Droplet (or any
 # Linux VPS with Docker engine + the docker-compose plugin). For the operator
@@ -21,6 +22,10 @@
 #     DOMAIN                    e.g. sane.example.com           (used by nginx TLS)
 #     LETSENCRYPT_EMAIL         contact email for Let's Encrypt
 #     plus any AUTH_* / RESEND_* settings you have enabled
+#
+# Backups: the `backup` service (restic) starts only with the "backup"
+# profile, COMPOSE_PROFILES=backup in .env, and needs RESTIC_REPOSITORY and
+# RESTIC_PASSWORD. See docs/BACKUPS.md.
 
 services:
 
@@ -54,7 +59,7 @@ services:
       context: ..
       dockerfile: core/deploy/docker/Dockerfile.backend
     container_name: sane_backend
-    environment:
+    environment: &backend_environment
       # The DB URL is composed from the postgres service hostname rather than
       # carried in .env so the file can be copied between hosts.
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-sane}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sane}
@@ -64,6 +69,9 @@ services:
       - SECRET_KEY
       - CONNECTIONS_MASTER_KEY
       - CONNECTIONS_KEYS
+      - MEDIA_STORE_BACKEND
+      # Uploads live on the sane_media volume, which the backup reads.
+      - MEDIA_STORE_DIR=/app/data/media
       - MEDIA_STORE_KEY
       - SESSION_EXPIRE_HOURS
       - ALLOWED_ORIGINS
@@ -95,7 +103,10 @@ services:
       - RATE_LIMIT_MAGIC_LINK_REQUEST
       - RATE_LIMIT_MAGIC_LINK_VERIFY
       - RATE_LIMIT_OAUTH
+      - RATE_LIMIT_OAUTH_CONNECT
       - RATE_LIMIT_GROUPS_INVITE
+      - RATE_LIMIT_ACCOUNT_EXPORT
+      - RATE_LIMIT_ACCOUNT_DELETE
       - TRUSTED_PROXIES
       - LOG_LEVEL
       - LOG_FORMAT
@@ -111,8 +122,14 @@ services:
       - REGISTRY_HEALTH_TIMEOUT_SECONDS
       - SANE_PLUGINS_DISABLED
       - SANE_PYPROJECT_PATH
+      - JOBS_MODULES
+      # Demo sites only (docs/DEMO.md).
+      - DEMO
+      - DEMO_RESET_CRON
+      - DEMO_ALLOW_PRODUCTION_RESET
     volumes:
       - ./keys:/app/keys:ro
+      - sane_media:/app/data/media
     depends_on:
       postgres:
         condition: service_healthy
@@ -134,6 +151,30 @@ services:
     restart: unless-stopped
 
   # -----------------------------------------------------------------
+  # Worker — background jobs and periodic tasks (docs/JOBS.md). Same image
+  # and settings as the backend. It starts once the backend is healthy, so
+  # the backend's entrypoint has applied the migrations first. One worker
+  # is enough to start; periodic tasks are deferred once per tick however
+  # many workers run.
+  # -----------------------------------------------------------------
+  worker:
+    build:
+      context: ..
+      dockerfile: core/deploy/docker/Dockerfile.backend
+    container_name: sane_worker
+    environment: *backend_environment
+    volumes:
+      - ./keys:/app/keys:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    command: ["python", "-m", "sane_core.cli", "jobs", "worker"]
+    # The image's healthcheck polls the API, which the worker doesn't serve.
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+
+  # -----------------------------------------------------------------
   # Frontend — Next.js standalone server. Same-origin /api/* served by nginx.
   # -----------------------------------------------------------------
   frontend:
@@ -146,6 +187,8 @@ services:
     container_name: sane_frontend
     environment:
       NODE_ENV: production
+      # Where the Next server fetches translation labels and overrides.
+      SANE_SERVER_API_URL: http://backend:8000
     depends_on:
       backend:
         condition: service_healthy
@@ -216,9 +259,60 @@ services:
         done
     restart: unless-stopped
 
+  # -----------------------------------------------------------------
+  # backup — restic sidecar (docs/BACKUPS.md). Once a day at BACKUP_TIME (UTC)
+  # it dumps the database (pg_dump, custom format), backs the dump up with
+  # the uploads into RESTIC_REPOSITORY, and prunes old snapshots. Off until
+  # the "backup" profile is on (COMPOSE_PROFILES=backup in .env). By hand:
+  #
+  #     docker compose -f docker-compose.prod.yml run --rm backup backup
+  #     docker compose -f docker-compose.prod.yml run --rm backup restore
+  #     docker compose -f docker-compose.prod.yml run --rm backup restic snapshots
+  # -----------------------------------------------------------------
+  backup:
+    profiles: ["backup"]
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.backup
+    container_name: sane_backup
+    environment:
+      - PGHOST=postgres
+      - PGUSER=${POSTGRES_USER:-sane}
+      - PGPASSWORD=${POSTGRES_PASSWORD}
+      - PGDATABASE=${POSTGRES_DB:-sane}
+      - RESTIC_REPOSITORY
+      - RESTIC_PASSWORD
+      # S3-compatible repositories (AWS, DO Spaces, Backblaze B2, MinIO).
+      # Another backend's keys go here by name too (see restic's docs).
+      - AWS_ACCESS_KEY_ID
+      - AWS_SECRET_ACCESS_KEY
+      - AWS_DEFAULT_REGION
+      - BACKUP_TIME
+      - BACKUP_ON_START
+      - BACKUP_KEEP_DAILY
+      - BACKUP_KEEP_WEEKLY
+      - BACKUP_KEEP_MONTHLY
+      - BACKUP_SAMPLE_FILES
+      - BACKUP_CHECK
+      - BACKUP_MAX_AGE_HOURS
+    volumes:
+      - sane_media:/backup/files:ro
+      - sane_backup_cache:/cache
+    depends_on:
+      postgres:
+        condition: service_healthy
+      # The backend mounts sane_media first, so a new volume gets its owner.
+      backend:
+        condition: service_started
+    restart: unless-stopped
+
 volumes:
   sane_postgres_data:
     name: sane_postgres_data
+  sane_media:
+    name: sane_media
+  sane_backup_cache:
+    name: sane_backup_cache
   sane_letsencrypt:
     name: sane_letsencrypt
   sane_certbot_webroot:

@@ -3,11 +3,13 @@
 # Sane frontend — Next.js 16 App Router
 #
 # Multi-stage build:
-#   1. deps    — pnpm install locked dependencies
-#   2. builder — pnpm build produces .next/standalone
+#   1. deps    — pnpm install locked dependencies for the whole pnpm workspace
+#                (frontend/ and the shared UI package ui/, @tortu-ai/sane-ui)
+#   2. builder — build ui/ (TypeScript to dist/), then pnpm build produces
+#                .next/standalone
 #   3. runtime — node:20-alpine with only the standalone artifact + static assets
 #
-# Build from repo root:
+# The build context is core/ (the workspace root, where pnpm-lock.yaml sits):
 #     docker build -f deploy/docker/Dockerfile.frontend -t sane-frontend:dev .
 
 # ---------------------------------------------------------------------------
@@ -20,9 +22,13 @@ RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
 
 WORKDIR /app
 
-COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
+COPY pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY frontend/package.json ./frontend/
+COPY ui/package.json ./ui/
+# --ignore-scripts: ui's `prepare` (its TypeScript build) needs the source,
+# which the builder stage copies in and builds explicitly.
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
-    pnpm install --frozen-lockfile
+    pnpm install --frozen-lockfile --ignore-scripts
 
 # ---------------------------------------------------------------------------
 # Stage 2 — build
@@ -34,8 +40,9 @@ RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
 
 WORKDIR /app
 
-COPY --from=deps /app/node_modules ./node_modules
-COPY frontend/ ./
+COPY --from=deps /app ./
+COPY ui/ ./ui/
+COPY frontend/ ./frontend/
 
 # Next.js telemetry off in Docker builds.
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -45,7 +52,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ARG NEXT_PUBLIC_API_URL=""
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
 
-RUN pnpm build
+RUN pnpm --filter @tortu-ai/sane-ui build && pnpm --filter frontend build
 
 # ---------------------------------------------------------------------------
 # Stage 3 — runtime
@@ -64,10 +71,12 @@ ENV NODE_ENV=production \
 # a second uid-1000 user fails because the slot is already occupied.
 WORKDIR /app
 
-# Next.js standalone output collects only what's needed at runtime.
-COPY --from=builder --chown=node:node /app/public ./public
-COPY --from=builder --chown=node:node /app/.next/standalone ./
-COPY --from=builder --chown=node:node /app/.next/static ./.next/static
+# Next.js standalone output collects only what's needed at runtime. It mirrors
+# the workspace from its root (next.config.ts outputFileTracingRoot), so the
+# server sits at frontend/server.js.
+COPY --from=builder --chown=node:node /app/frontend/.next/standalone ./
+COPY --from=builder --chown=node:node /app/frontend/public ./frontend/public
+COPY --from=builder --chown=node:node /app/frontend/.next/static ./frontend/.next/static
 
 USER node
 
@@ -76,4 +85,4 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD wget -q --spider http://127.0.0.1:3000/ || exit 1
 
-CMD ["node", "server.js"]
+CMD ["node", "frontend/server.js"]

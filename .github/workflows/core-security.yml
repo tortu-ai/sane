@@ -1,12 +1,17 @@
 name: sane-core security
 
+# Every pull request and push to main, plus a weekly run that keeps the
+# dependency picture fresh when nothing is being merged. The checks live in
+# the reusable sec-continuous.yml (gitleaks, Semgrep, pip-audit, pnpm audit),
+# which apps built on Sane call too. Release builds run sec-release.yml from
+# core-release.yml.
+
 on:
   push:
     branches: [main]
-    paths: ["core/**", ".github/workflows/core-security.yml"]
+  pull_request:  # any base and any path, so every PR's commits get a secrets scan
   schedule:
-    # Every Monday at 09:00 UTC — keeps the dependency picture fresh even
-    # when nothing is actively being merged.
+    # Every Monday at 09:00 UTC.
     - cron: "0 9 * * 1"
   workflow_dispatch:
 
@@ -16,73 +21,19 @@ concurrency:
 
 permissions:
   contents: read
-  # issues: write   # uncomment when SEC automates audit-finding issue creation
 
 jobs:
-
-  # -------------------------------------------------------------------------
-  # Backend — pip-audit (Python)
-  # -------------------------------------------------------------------------
-
-  pip-audit:
-    name: pip-audit (Python)
-    runs-on: ubuntu-latest
-
-    defaults:
-      run:
-        working-directory: core/backend
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a  # v4
-        with:
-          version: "0.11.7"
-
-      - name: Set up Python
-        run: uv python install 3.12
-
-      - name: Install dependencies
-        run: uv sync --frozen  # default-groups installs dev
-
-      - name: Run pip-audit
-        # --skip-editable skips the local sane-core package itself (not on PyPI).
-        # --strict treats skip as an error, so we omit it here — default behavior
-        # still fails the step on any discovered CVE, which is what we want.
-        run: uv run pip-audit --desc --skip-editable
-
-  # -------------------------------------------------------------------------
-  # Frontend — pnpm audit (Node)
-  # -------------------------------------------------------------------------
-
-  pnpm-audit:
-    name: pnpm audit (Node)
-    runs-on: ubuntu-latest
-
-    defaults:
-      run:
-        working-directory: core/frontend
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1  # v4
-        with:
-          version: "10.33.0"
-
-      - name: Set up Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
-        with:
-          node-version: "20"
-          cache: pnpm
-          cache-dependency-path: core/frontend/pnpm-lock.yaml
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Run pnpm audit (fail on high / critical)
-        run: pnpm audit --audit-level high
+  security:
+    name: Security
+    uses: ./.github/workflows/sec-continuous.yml
+    with:
+      # The whole uv workspace (cli, core/backend, plugins/maps), dev tools too.
+      python-directory: .
+      sync-args: "--frozen --all-packages"
+      python-version: "3.12"
+      uv-version: "0.11.7"
+      # The pnpm workspace root (console + UI package), where the lockfile is.
+      node-directories: core
+      node-version: "20"
+      pnpm-version: "10.33.0"
+      pnpm-audit-level: high

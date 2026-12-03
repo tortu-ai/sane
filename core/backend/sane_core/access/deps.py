@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-"""FastAPI dependency: refuse a request unless the caller has a permission."""
+"""FastAPI dependencies: refuse a request unless the caller has a permission,
+or unless the caller is a Sane super admin."""
 
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
 
 from sane_core.access.checker import check_permission
 from sane_core.access.registry import AccessClashError, get_access_registry
+from sane_core.auth.deps import CurrentUser
+from sane_core.auth.models import User
 from sane_core.deps import DbSession
+from sane_core.errors import AuthzError
 from sane_core.tenancy.scope import TenantScope, get_tenant_scope
 
 
@@ -40,3 +45,32 @@ def require_permission(permission: str) -> Callable[..., Awaitable[TenantScope]]
         return scope
 
     return _dependency
+
+
+class SaneAdminRequiredError(AuthzError):
+    """Only a Sane super admin may do this (403 ``admin_required``)."""
+
+    slug = "admin_required"
+
+    def __init__(self) -> None:
+        super().__init__(key="sane.error.admin_required")
+
+
+async def require_sane_admin(user: CurrentUser) -> User:
+    """A dependency that returns the signed-in user if they are a Sane super admin.
+
+    Anyone else signed in gets 403 ``admin_required``; no session is 401.
+    For instance-wide routes that belong to no group (the admin pages'
+    user list, translation overrides), where :func:`require_permission`
+    doesn't apply::
+
+        @router.get("/users")
+        async def list_users(admin: SaneAdmin): ...
+    """
+    if not user.is_sane_admin:
+        raise SaneAdminRequiredError
+    return user
+
+
+SaneAdmin = Annotated[User, Depends(require_sane_admin)]
+"""Type alias for admin-only routes: ``async def route(admin: SaneAdmin): ...``"""

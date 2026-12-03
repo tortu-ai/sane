@@ -51,7 +51,7 @@ class AccountDeletedError(SaneError):
     status = 403
 
     def __init__(self) -> None:
-        super().__init__("This account has been deleted.")
+        super().__init__(key="sane.error.account_deleted")
 
 
 # ---------------------------------------------------------------------------

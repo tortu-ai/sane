@@ -62,6 +62,22 @@ dependencies = [
     # Version checks: the app's [tool.sane].sane_core_version against the
     # installed sane-core at startup (packaging: Apache-2.0 OR BSD-2-Clause).
     "packaging>=24.0",
+
+    # Background jobs and the scheduler (sane_core.jobs): procrastinate (MIT)
+    # on Postgres through psycopg 3 (LGPL-3.0, used unmodified as a library).
+    # Pinned exactly: Alembic migration 20261203_1900 creates procrastinate's
+    # tables from this version's schema, so an upgrade needs a migration too
+    # (see docs/JOBS.md).
+    "procrastinate==3.12.0",
+    "psycopg[binary]>=3.3.9",
+
+    # Demo mode (sane_core.demo): fake values for demo data, seeded so runs
+    # repeat. polyfactory (MIT), with Faker (MIT).
+    "polyfactory>=3.5.0",
+
+    # Translations: reads the .po string files and negotiates languages
+    # (sane_core.i18n). BSD-3-Clause.
+    "babel>=2.19.0",
 ]
 
 # Built-ins ride the same discovery path external plugins will use
@@ -86,6 +102,7 @@ dev = [
     "pytest-cov>=6.0.0",
     "ruff>=0.8.0",
     "pip-audit>=2.7.0",
+    "pip-licenses>=6.0.0",
 ]
 # Transition coverage: the extracted plugin packages, installed back into the
 # dev environment so the suite exercises the real packaged fulfillers.

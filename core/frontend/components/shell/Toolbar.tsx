@@ -12,11 +12,13 @@ import { useActiveModule } from "@/lib/hooks/Use_Active_Module";
  * module pages. Keeps the title visibly separate from the work area below.
  */
 export function Toolbar() {
-  const { module, isDashboard, isShellPage } = useActiveModule();
+  const { module, isDashboard, isShellPage, isAdminPage } = useActiveModule();
 
   let label = "Sane";
   if (module) {
     label = module.name;
+  } else if (isAdminPage) {
+    label = "Admin";
   } else if (isShellPage) {
     label = "Settings";
   } else if (!isDashboard) {
@@ -24,7 +26,7 @@ export function Toolbar() {
   }
 
   return (
-    <div className="flex h-full items-center gap-3 border-b border-border bg-mod-wash-deep px-4">
+    <header className="flex h-full items-center gap-3 border-b border-border bg-mod-wash-deep px-4">
       <span
         className={`text-base font-semibold tracking-tight ${
           module ? "text-mod-active" : "text-foreground"
@@ -33,6 +35,6 @@ export function Toolbar() {
         {label}
       </span>
       <div className="flex-1" />
-    </div>
+    </header>
   );
 }

@@ -56,7 +56,9 @@ async def _admin_guard(request: Request, db: DbSession) -> JSONResponse | None:
     admin who hasn't turned two-step on.
     """
     if not getattr(request.state, "real_is_admin", False):
-        return error_response("admin_required", "Admin access required.")
+        return error_response(
+            "admin_required", "Admin access required.", key="sane.error.admin_required"
+        )
     if not await two_step_satisfied(db, user_id=request.state.real_user_id):
         exc = TwoStepSetupRequiredError()
         return error_response(exc.slug, str(exc), hint=exc.hint)
@@ -106,9 +108,15 @@ def build_tenancy_admin_router() -> APIRouter:
 
         target = await db.get(Persona, body.target_persona_id)
         if target is None:
-            return error_response("persona_not_found", "No such persona.")
+            return error_response(
+                "persona_not_found", "No such persona.", key="sane.error.persona_not_found"
+            )
         if not target.active:
-            return error_response("persona_forbidden", "Cannot switch into an inactive persona.")
+            return error_response(
+                "persona_forbidden",
+                "Cannot switch into an inactive persona.",
+                key="sane.error.persona_switch_inactive",
+            )
 
         # Always relative to the REAL identity, never compounding an active
         # switch: the overlay row is keyed by real_user_id and rewritten wholesale.

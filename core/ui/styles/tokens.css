@@ -1,0 +1,263 @@
+/**
+ * Sane design tokens: the CSS custom properties every Sane screen reads.
+ *
+ * Plain CSS with no Tailwind directives, so it works on its own too. Light
+ * values sit on :root and dark ones on .dark (next-themes sets the class on
+ * <html>). The token names are a stable contract: apps and plugins read them,
+ * so rename one only with a breaking-change note. Contrast notes beside a
+ * value record why it differs from the shadcn default (WCAG 2.1 AA, see
+ * core/docs/ACCESSIBILITY.md).
+ *
+ * Fonts: --font-sans and --font-geist-mono are set by the app (next/font in
+ * the root layout); sane.css maps them to Tailwind's font utilities.
+ */
+
+/* ---------------------------------------------------------------------------
+ * Light theme — default on :root
+ * -------------------------------------------------------------------------*/
+
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  /* 0.50, not shadcn's 0.556: muted text sits on surface-1/2 here (sidebar,
+   * settings rows, theme toggle), and 0.556 falls under WCAG AA's 4.5:1 there
+   * (3.85:1 on surface-2). 0.50 gives 4.88:1 on surface-2. */
+  --muted-foreground: oklch(0.50 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  /* 0.50, not shadcn's 0.577: a destructive button sets this color as text
+   * on its own 10% tint (Delete my data on the account page), and 0.577 is
+   * 3.99:1 there, under WCAG AA's 4.5:1. 0.50 gives 5.56:1 at rest and
+   * 4.59:1 on the 20% hover tint. */
+  --destructive: oklch(0.5 0.2 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --radius: 0.625rem;
+
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+
+  /* LCH Surface Hierarchy — light mode */
+  --surface-0: oklch(0.99 0.005 260);
+  --surface-1: oklch(0.96 0.005 260);
+  --surface-2: oklch(0.93 0.01 260);
+  --surface-3: oklch(0.90 0.015 260);
+
+  /* LCH Semantic Colors — tuned for light backgrounds */
+  --success: oklch(0.55 0.19 145);
+  --warning: oklch(0.65 0.18 85);
+  --error: oklch(0.55 0.22 25);
+  --info: oklch(0.55 0.15 250);
+
+  /* LCH Data Visualization — 8 hues, perceptually uniform, legible on light */
+  --viz-1: oklch(0.60 0.20 30);
+  --viz-2: oklch(0.60 0.20 75);
+  --viz-3: oklch(0.60 0.20 145);
+  --viz-4: oklch(0.60 0.20 195);
+  --viz-5: oklch(0.60 0.20 250);
+  --viz-6: oklch(0.60 0.20 290);
+  --viz-7: oklch(0.60 0.20 330);
+  --viz-8: oklch(0.60 0.20 55);
+
+  /* Module accent colors — light mode */
+  --mod-quarry: oklch(0.72 0.14 95);
+  --mod-quarry-neon: oklch(0.58 0.18 95);
+  --mod-quarry-wash: oklch(0.93 0.05 95);
+  --mod-quarry-wash-deep: oklch(0.86 0.07 95);
+  --mod-quarry-card: oklch(1 0 0);
+  --mod-content: oklch(0.65 0.16 250);
+  --mod-content-neon: oklch(0.5 0.2 250);
+  --mod-content-wash: oklch(0.92 0.06 250);
+  --mod-content-wash-deep: oklch(0.84 0.08 250);
+  --mod-content-card: oklch(1 0 0);
+  --mod-ledger: oklch(0.65 0.16 145);
+  --mod-ledger-neon: oklch(0.5 0.2 145);
+  --mod-ledger-wash: oklch(0.92 0.06 145);
+  --mod-ledger-wash-deep: oklch(0.84 0.08 145);
+  --mod-ledger-card: oklch(1 0 0);
+
+  /* Module names set as text (dashboard cards). The 0.65 accents are 3:1 on
+   * white, under WCAG AA's 4.5:1; these keep the hue at >= 5.5:1. */
+  --mod-quarry-text: oklch(0.5 0.12 95);
+  --mod-content-text: oklch(0.5 0.2 250);
+  --mod-ledger-text: oklch(0.5 0.16 145);
+
+  /* Active module tokens — overridden by [data-active-module] selectors */
+  --mod-active: oklch(0.5 0.18 250);
+  --mod-neon: oklch(0.5 0.2 250);
+  --mod-wash: oklch(0.97 0 0);
+  --mod-wash-deep: oklch(0.93 0.005 260);
+  --mod-card: oklch(1 0 0);
+
+  /* Domain colors */
+  --dom-work: oklch(0.55 0.16 250);
+  --dom-personal: oklch(0.55 0.16 310);
+  --dom-active: var(--dom-work);
+  /* Domain names set as text (sidebar). Same as the domain colors in light. */
+  --dom-work-text: var(--dom-work);
+  --dom-personal-text: var(--dom-personal);
+
+  /* Shell dimensions */
+  --sidebar-w: 250px;
+  --toolbar-h: 44px;
+  --subbar-h: 36px;
+  --ctx-h: 32px;
+  --footer-h: 28px;
+  --ribbon-h: 3px;
+}
+
+/* ---------------------------------------------------------------------------
+ * Dark theme — .dark class on <html>
+ * -------------------------------------------------------------------------*/
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+
+  /* LCH Surface Hierarchy — dark mode */
+  --surface-0: oklch(0.15 0.01 260);
+  --surface-1: oklch(0.20 0.01 260);
+  --surface-2: oklch(0.25 0.015 260);
+  --surface-3: oklch(0.30 0.02 260);
+
+  /* LCH Semantic Colors — tuned for dark backgrounds */
+  --success: oklch(0.72 0.19 145);
+  --warning: oklch(0.80 0.18 85);
+  --error: oklch(0.65 0.22 25);
+  --info: oklch(0.70 0.15 250);
+
+  /* LCH Data Visualization — same hues, lightened for dark backgrounds */
+  --viz-1: oklch(0.70 0.18 30);
+  --viz-2: oklch(0.70 0.18 75);
+  --viz-3: oklch(0.70 0.18 145);
+  --viz-4: oklch(0.70 0.18 195);
+  --viz-5: oklch(0.70 0.18 250);
+  --viz-6: oklch(0.70 0.18 290);
+  --viz-7: oklch(0.70 0.18 330);
+  --viz-8: oklch(0.70 0.18 55);
+
+  /* Module accent colors — dark mode */
+  --mod-quarry: oklch(0.75 0.14 95);
+  --mod-quarry-neon: oklch(0.88 0.18 95);
+  --mod-quarry-wash: oklch(0.22 0.05 95);
+  --mod-quarry-wash-deep: oklch(0.14 0.04 95);
+  --mod-quarry-card: oklch(0.17 0.04 95);
+  --mod-content: oklch(0.65 0.16 250);
+  --mod-content-neon: oklch(0.85 0.2 250);
+  --mod-content-wash: oklch(0.2 0.06 250);
+  --mod-content-wash-deep: oklch(0.12 0.05 250);
+  --mod-content-card: oklch(0.16 0.04 250);
+  --mod-ledger: oklch(0.65 0.16 145);
+  --mod-ledger-neon: oklch(0.85 0.2 145);
+  --mod-ledger-wash: oklch(0.2 0.06 145);
+  --mod-ledger-wash-deep: oklch(0.12 0.05 145);
+  --mod-ledger-card: oklch(0.16 0.04 145);
+
+  /* Module names set as text: the accents already clear 5.5:1 on dark cards. */
+  --mod-quarry-text: oklch(0.65 0.16 95);
+  --mod-content-text: oklch(0.65 0.16 250);
+  --mod-ledger-text: oklch(0.65 0.16 145);
+
+  /* Active module tokens — dark mode defaults */
+  --mod-active: oklch(0.65 0.18 250);
+  --mod-neon: oklch(0.85 0.2 250);
+  --mod-wash: oklch(0.145 0 0);
+  --mod-wash-deep: oklch(0.10 0 0);
+  --mod-card: oklch(0.12 0 0);
+
+  /* Domain colors (same in both modes) */
+  --dom-work: oklch(0.55 0.16 250);
+  --dom-personal: oklch(0.55 0.16 310);
+  --dom-active: var(--dom-work);
+  /* Domain names set as text: the 0.55 domain colors are under 4.5:1 on the
+   * dark sidebar (3.77:1 for personal), so the text is lighter. */
+  --dom-work-text: oklch(0.68 0.16 250);
+  --dom-personal-text: oklch(0.7 0.16 310);
+}
+
+/* ---------------------------------------------------------------------------
+ * Module accent cascade — data-active-module on shell root
+ * -------------------------------------------------------------------------*/
+
+[data-active-module="quarry"] {
+  --mod-active: var(--mod-quarry);
+  --mod-neon: var(--mod-quarry-neon);
+  --mod-wash: var(--mod-quarry-wash);
+  --mod-wash-deep: var(--mod-quarry-wash-deep);
+  --mod-card: var(--mod-quarry-card);
+}
+
+[data-active-module="content"] {
+  --mod-active: var(--mod-content);
+  --mod-neon: var(--mod-content-neon);
+  --mod-wash: var(--mod-content-wash);
+  --mod-wash-deep: var(--mod-content-wash-deep);
+  --mod-card: var(--mod-content-card);
+}
+
+[data-active-module="ledger"] {
+  --mod-active: var(--mod-ledger);
+  --mod-neon: var(--mod-ledger-neon);
+  --mod-wash: var(--mod-ledger-wash);
+  --mod-wash-deep: var(--mod-ledger-wash-deep);
+  --mod-card: var(--mod-ledger-card);
+}
+
+/* Shell pages (settings, account) — distinct neutral wash so the work area
+ * doesn't blend into the sidebar. Header bands (toolbar/subbar/ctxbar) use
+ * the medium-charcoal surface-2 so the work area is clearly delimited. */
+[data-active-module="settings"] {
+  --mod-wash: var(--surface-1);
+  --mod-wash-deep: var(--surface-2);
+}
+
+/* Sane dashboard — no active module, no view context. The toolbar carries
+ * "Sane" but the subbar and context bar have nothing to say, so collapse
+ * their grid rows to zero. --mod-wash-deep is used by the toolbar band so
+ * it still needs a sensible medium-charcoal value. */
+[data-active-module="sane"] {
+  --mod-wash-deep: var(--surface-2);
+  --subbar-h: 0px;
+  --ctx-h: 0px;
+}

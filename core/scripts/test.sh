@@ -6,6 +6,9 @@
 # The backend tests need Postgres at TEST_DATABASE_URL (default
 # postgres:postgres@localhost:5432/sane_test); see docs/SETUP.md.
 #
+# UI package (ui/, @tortu-ai/sane-ui): typecheck, eslint, vitest, build. It
+# runs before the frontend, whose type check reads the package's dist/.
+#
 # Frontend: tsc --noEmit, eslint, production build.
 
 set -euo pipefail
@@ -28,6 +31,12 @@ echo "==================================================================="
 echo "  Backend — pytest with coverage"
 echo "==================================================================="
 (cd backend && COVERAGE_CORE=sysmon uv run pytest --cov=sane_core --cov-report=term)
+
+echo
+echo "==================================================================="
+echo "  UI package — typecheck, ESLint, unit tests, build"
+echo "==================================================================="
+(cd ui && pnpm typecheck && pnpm lint && pnpm test:unit && pnpm build)
 
 echo
 echo "==================================================================="

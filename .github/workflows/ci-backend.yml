@@ -1,0 +1,200 @@
+name: ci-backend
+
+# Reusable backend checks for sane-core and for app repos built on Sane:
+# uv sync, ruff lint and format, pytest with coverage gates, and optionally a
+# PostgreSQL server for the tests. sane-core's own CI (core.yml) calls it.
+#
+# From an app repo (pin to a sane tag or commit, never a branch):
+#
+#   jobs:
+#     backend:
+#       uses: tortu-ai/sane/.github/workflows/ci-backend.yml@<tag or sha>
+#       with:
+#         working-directory: backend
+#         coverage-package: app
+#         coverage-min: 90
+#         postgres: true
+#
+# Calling it from another repo needs the sane repo's Actions access setting
+# to allow repos in the organization (Settings > Actions > General > Access).
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Folder with the pyproject.toml to test (relative to the repo root).
+        type: string
+        default: backend
+      python-version:
+        type: string
+        default: "3.12"
+      uv-version:
+        type: string
+        default: "0.11.7"
+      package:
+        description: >-
+          uv workspace member to sync and run (`--package`). Empty means the
+          project in working-directory.
+        type: string
+        default: ""
+      sync-args:
+        description: Extra `uv sync` arguments.
+        type: string
+        default: "--frozen"
+      pytest-args:
+        description: Extra pytest arguments.
+        type: string
+        default: ""
+      coverage-package:
+        description: Package to measure (`--cov=`). Empty runs pytest without coverage.
+        type: string
+        default: ""
+      coverage-min:
+        description: Overall coverage floor, in percent.
+        type: number
+        default: 90
+      coverage-gates:
+        description: >-
+          Extra per-path floors, one per line as `<glob> <percent>`, for
+          example `app/auth/* 100`.
+        type: string
+        default: ""
+      coverage-artifact:
+        description: Upload coverage.xml under this artifact name. Empty skips it.
+        type: string
+        default: ""
+      postgres:
+        description: >-
+          Start PostgreSQL on localhost:5432 (user, password and database
+          `postgres`) and set TEST_DATABASE_URL to it (asyncpg driver).
+        type: boolean
+        default: false
+      postgres-image:
+        type: string
+        default: "postgres:16"
+      env:
+        description: >-
+          Extra environment for every step, one `KEY=value` per line. Test
+          values only: this is not a place for secrets.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+
+    env:
+      # PEP 669 monitoring tracks async code correctly (needs Python 3.12+).
+      COVERAGE_CORE: sysmon
+      PKG: ${{ inputs.package != '' && format('--package {0}', inputs.package) || '' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+
+      - name: Set environment
+        env:
+          EXTRA_ENV: ${{ inputs.env }}
+          WANT_POSTGRES: ${{ inputs.postgres }}
+        run: |
+          if [ "$WANT_POSTGRES" = "true" ]; then
+            echo "TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/postgres" >> "$GITHUB_ENV"
+          fi
+          # The caller's lines come last, so they can override the above.
+          printf '%s\n' "$EXTRA_ENV" | sed '/^[[:space:]]*$/d' >> "$GITHUB_ENV"
+
+      - name: Start PostgreSQL
+        if: inputs.postgres
+        env:
+          IMAGE: ${{ inputs.postgres-image }}
+        run: |
+          docker run -d --name sane-ci-postgres -p 5432:5432 \
+            -e POSTGRES_PASSWORD=postgres "$IMAGE"
+          for _ in $(seq 1 60); do
+            if docker exec sane-ci-postgres pg_isready -U postgres >/dev/null 2>&1; then
+              echo "PostgreSQL is ready."
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs sane-ci-postgres
+          echo "PostgreSQL did not start." >&2
+          exit 1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a  # v4
+        with:
+          version: ${{ inputs.uv-version }}
+
+      - name: Set up Python
+        env:
+          PYTHON_VERSION: ${{ inputs.python-version }}
+        run: uv python install "$PYTHON_VERSION"
+
+      - name: Install dependencies
+        env:
+          SYNC_ARGS: ${{ inputs.sync-args }}
+        run: |
+          # shellcheck disable=SC2086  # $PKG and the *_ARGS inputs split into words on purpose
+          uv sync $SYNC_ARGS $PKG  # default-groups installs dev
+
+      - name: Ruff — lint
+        run: |
+          # shellcheck disable=SC2086  # $PKG and the *_ARGS inputs split into words on purpose
+          uv run $PKG ruff check .
+
+      - name: Ruff — format check
+        run: |
+          # shellcheck disable=SC2086  # $PKG and the *_ARGS inputs split into words on purpose
+          uv run $PKG ruff format --check .
+
+      - name: Pytest
+        env:
+          COV: ${{ inputs.coverage-package }}
+          PYTEST_ARGS: ${{ inputs.pytest-args }}
+        run: |
+          # shellcheck disable=SC2086  # $PKG and the *_ARGS inputs split into words on purpose
+          if [ -n "$COV" ]; then
+            uv run $PKG pytest --cov="$COV" --cov-report=xml --cov-report=term $PYTEST_ARGS
+          else
+            uv run $PKG pytest $PYTEST_ARGS
+          fi
+
+      - name: Coverage gates — per path
+        if: inputs.coverage-package != '' && inputs.coverage-gates != ''
+        env:
+          GATES: ${{ inputs.coverage-gates }}
+        run: |
+          status=0
+          while read -r glob percent; do
+            [ -z "$glob" ] && continue
+            echo "::group::$glob must be >= $percent%"
+            # shellcheck disable=SC2086
+            uv run $PKG coverage report --include="$glob" --fail-under="$percent" --show-missing || status=1
+            echo "::endgroup::"
+          done <<< "$GATES"
+          exit "$status"
+
+      - name: Coverage gate — overall
+        if: inputs.coverage-package != ''
+        env:
+          MIN: ${{ inputs.coverage-min }}
+        run: |
+          # shellcheck disable=SC2086  # $PKG and the *_ARGS inputs split into words on purpose
+          uv run $PKG coverage report --fail-under="$MIN"
+
+      - name: Upload coverage artifact
+        if: always() && inputs.coverage-artifact != '' && inputs.coverage-package != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: ${{ inputs.coverage-artifact }}
+          path: ${{ inputs.working-directory }}/coverage.xml
+          retention-days: 14

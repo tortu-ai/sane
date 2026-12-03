@@ -206,6 +206,8 @@ next-env.d.ts
 
 # SSO keys (never commit)
 keys/
+# ...but the admin pages' service keys screen is code, not keys.
+!frontend/app/(app)/admin/keys/
 *.pem
 *.key
 

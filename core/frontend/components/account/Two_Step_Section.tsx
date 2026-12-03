@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useSearchParams } from "next/navigation";
 
 import { TwoStepCodeField } from "@/components/auth/Two_Step_Code_Field";
-import { Button } from "@/components/ui/button";
+import { Button } from "@tortu-ai/sane-ui/ui/button";
 import {
   confirmTwoStep,
   disableTwoStep,

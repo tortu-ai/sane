@@ -7,9 +7,10 @@ Credential payload shapes are provider-specific and validated on write.
 from __future__ import annotations
 
 from datetime import datetime
+from email.utils import parseaddr
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, HttpUrl
 
 from sane_core.connections.models import ConnectionType, HealthStatus
 
@@ -96,6 +97,46 @@ class MediumCredential(BaseModel):
     integration_token: str = Field(min_length=1, max_length=500)
 
 
+def check_email_address(value: str) -> str:
+    """Accept ``a@example.com`` or ``Name <a@example.com>``; refuse line breaks.
+
+    A line break in a header value would let it add headers of its own.
+    """
+    value = value.strip()
+    _name, address = parseaddr(value)
+    if "\r" in value or "\n" in value or "@" not in address:
+        msg = "Must be an email address, optionally with a name: Name <a@example.com>."
+        raise ValueError(msg)
+    return value
+
+
+EmailAddress = Annotated[
+    str, Field(min_length=3, max_length=320), AfterValidator(check_email_address)
+]
+
+
+class SmtpCredential(BaseModel):
+    """An SMTP server to send email through (``sane_core.email``)."""
+
+    type: Literal[ConnectionType.SMTP] = ConnectionType.SMTP
+    host: str = Field(min_length=1, max_length=255)
+    port: int = Field(default=587, ge=1, le=65535)
+    username: str = Field(min_length=1, max_length=320)
+    password: str = Field(min_length=1, max_length=1000)
+    from_address: EmailAddress
+    # starttls: plain connection upgraded with STARTTLS (usually port 587).
+    # tls: TLS from the first byte (usually port 465).
+    security: Literal["starttls", "tls"] = "starttls"
+
+
+class ResendCredential(BaseModel):
+    """A Resend API key to send email through (``sane_core.email``)."""
+
+    type: Literal[ConnectionType.RESEND] = ConnectionType.RESEND
+    api_key: str = Field(min_length=1, max_length=500)
+    from_address: EmailAddress
+
+
 # Discriminated union: the ``type`` field selects the variant.
 CredentialPayload = Annotated[
     GoogleOAuthCredential
@@ -106,7 +147,9 @@ CredentialPayload = Annotated[
     | CustomApiKeyCredential
     | GhostCredential
     | SubstackCredential
-    | MediumCredential,
+    | MediumCredential
+    | SmtpCredential
+    | ResendCredential,
     Field(discriminator="type"),
 ]
 
