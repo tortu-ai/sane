@@ -54,12 +54,20 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:$PATH"
 
-# Install libpq for asyncpg, curl for healthcheck, then strip apt cache.
+# Pull Debian's security fixes the base image doesn't have yet (the release
+# gate fails on any HIGH or CRITICAL with a fix), install libpq for asyncpg
+# and curl for the healthcheck, then strip the apt cache.
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
         libpq5 \
         curl \
     && rm -rf /var/lib/apt/lists/*
+
+# The app runs from /app/.venv, so the base image's own pip, setuptools and
+# wheel are never used at runtime. Remove them: their vendored packages are
+# what Trivy flags, and the runtime needs no installer.
+RUN python -m pip uninstall -y pip setuptools wheel
 
 # Non-root runtime user — never run the app as root.
 RUN groupadd --system --gid 1000 sane \

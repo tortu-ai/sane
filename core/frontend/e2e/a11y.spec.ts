@@ -205,6 +205,7 @@ for (const theme of THEMES) {
     test("admin, users, sorted and a user opened", async ({ page }, testInfo) => {
       await page.goto("/admin/users");
       const table = page.getByRole("table", { name: "Users" });
+      await expect(table.getByText("a11y-guest@example.com")).toBeVisible();
       await table.getByRole("button", { name: "Email", exact: true }).click();
       await expect(table.getByRole("columnheader", { name: "Email", exact: true })).toHaveAttribute(
         "aria-sort",
