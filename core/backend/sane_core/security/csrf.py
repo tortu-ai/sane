@@ -123,7 +123,7 @@ class OriginCheckMiddleware:
         if source is None or source in self.allowed or source == self._own_origin(scope, headers):
             await self.app(scope, receive, send)
             return
-        response = error_response("csrf_failed", CSRF_FAILED_MESSAGE)
+        response = error_response("csrf_failed", CSRF_FAILED_MESSAGE, key="sane.error.csrf_failed")
         await response(scope, receive, send)
 
     @staticmethod

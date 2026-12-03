@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { MODULES, DOMAINS } from "@/lib/modules/Registry";
 import { useAuthStore } from "@/lib/stores/auth";
 import { ApiError } from "@/lib/api/client";
 import { Switch } from "@/components/ui/switch";
+import { useDateTime } from "@/lib/i18n/format";
 import {
   createAutomationToken,
   getDevConfig,
@@ -17,28 +19,30 @@ import {
  * Accessible via the gear icon in the footer.
  */
 export default function SettingsPage() {
+  const t = useTranslations("sane.settings");
   const [section, setSection] = useState("modules");
   const user = useAuthStore((s) => s.user);
   const isAdmin = user?.is_sane_admin ?? false;
 
   const sections = [
-    { id: "modules", label: "Modules" },
-    { id: "connections", label: "Connections" },
-    { id: "domains", label: "Domains" },
-    { id: "appearance", label: "Appearance" },
-    { id: "security", label: "Security" },
-    { id: "system", label: "System" },
-    ...(isAdmin ? [{ id: "dev-tools", label: "Developer Tools" }] : []),
+    { id: "modules", label: t("sections.modules") },
+    { id: "connections", label: t("sections.connections") },
+    { id: "domains", label: t("sections.domains") },
+    { id: "appearance", label: t("sections.appearance") },
+    { id: "security", label: t("sections.security") },
+    { id: "system", label: t("sections.system") },
+    ...(isAdmin ? [{ id: "dev-tools", label: t("sections.devTools") }] : []),
   ];
 
   return (
     <div className="mx-auto grid max-w-4xl grid-cols-[180px_1fr] gap-5">
       {/* Section nav */}
-      <nav className="flex flex-col gap-0.5">
+      <nav className="flex flex-col gap-0.5" aria-label={t("nav")}>
         {sections.map((s) => (
           <button
             key={s.id}
             type="button"
+            aria-current={section === s.id ? "page" : undefined}
             onClick={() => setSection(s.id)}
             className={`rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
               section === s.id
@@ -66,12 +70,11 @@ export default function SettingsPage() {
 }
 
 function ModulesPanel() {
+  const t = useTranslations("sane.settings");
   return (
     <div>
-      <h3 className="text-[15px] font-semibold">Modules</h3>
-      <p className="mb-4 text-xs text-muted-foreground">
-        Enable or disable modules. Core modules cannot be disabled.
-      </p>
+      <h3 className="text-[15px] font-semibold">{t("sections.modules")}</h3>
+      <p className="mb-4 text-xs text-muted-foreground">{t("modules.subtitle")}</p>
       {MODULES.map((m) => (
         <div
           key={m.id}
@@ -90,26 +93,22 @@ function ModulesPanel() {
 }
 
 function ConnectionsPanel() {
+  const t = useTranslations("sane.settings");
   return (
     <div>
-      <h3 className="text-[15px] font-semibold">Connections</h3>
-      <p className="mb-4 text-xs text-muted-foreground">
-        Credentials and integrations.
-      </p>
-      <p className="text-xs text-muted-foreground italic">
-        Connection management coming with Connections module build-out.
-      </p>
+      <h3 className="text-[15px] font-semibold">{t("sections.connections")}</h3>
+      <p className="mb-4 text-xs text-muted-foreground">{t("connections.subtitle")}</p>
+      <p className="text-xs text-muted-foreground italic">{t("connections.soon")}</p>
     </div>
   );
 }
 
 function DomainsPanel() {
+  const t = useTranslations("sane.settings");
   return (
     <div>
-      <h3 className="text-[15px] font-semibold">Domains</h3>
-      <p className="mb-4 text-xs text-muted-foreground">
-        Work contexts within this Sane instance. Only Sane admins can create domains.
-      </p>
+      <h3 className="text-[15px] font-semibold">{t("sections.domains")}</h3>
+      <p className="mb-4 text-xs text-muted-foreground">{t("domains.subtitle")}</p>
       {DOMAINS.map((d) => (
         <div
           key={d.id}
@@ -118,7 +117,7 @@ function DomainsPanel() {
           <div>
             <div className="text-xs font-medium">{d.label}</div>
             <div className="text-[11px] text-muted-foreground">
-              Modules: {d.moduleIds.join(", ")}
+              {t("domains.modules", { list: d.moduleIds.join(", ") })}
             </div>
           </div>
           <div
@@ -132,44 +131,37 @@ function DomainsPanel() {
 }
 
 function AppearancePanel() {
+  const t = useTranslations("sane.settings");
   return (
     <div>
-      <h3 className="text-[15px] font-semibold">Appearance</h3>
-      <p className="mb-4 text-xs text-muted-foreground">
-        Default look and feel for all users.
-      </p>
-      <p className="text-xs text-muted-foreground italic">
-        Theme and module color customization coming soon.
-      </p>
+      <h3 className="text-[15px] font-semibold">{t("sections.appearance")}</h3>
+      <p className="mb-4 text-xs text-muted-foreground">{t("appearance.subtitle")}</p>
+      <p className="text-xs text-muted-foreground italic">{t("appearance.soon")}</p>
     </div>
   );
 }
 
 function SecurityPanel() {
+  const t = useTranslations("sane.settings");
   return (
     <div>
-      <h3 className="text-[15px] font-semibold">Security</h3>
-      <p className="mb-4 text-xs text-muted-foreground">
-        Session and auth configuration.
-      </p>
-      <p className="text-xs text-muted-foreground italic">
-        Security settings coming with auth enhancements.
-      </p>
+      <h3 className="text-[15px] font-semibold">{t("sections.security")}</h3>
+      <p className="mb-4 text-xs text-muted-foreground">{t("security.subtitle")}</p>
+      <p className="text-xs text-muted-foreground italic">{t("security.soon")}</p>
     </div>
   );
 }
 
 function SystemPanel() {
+  const t = useTranslations("sane.settings");
   return (
     <div>
-      <h3 className="text-[15px] font-semibold">System</h3>
-      <p className="mb-4 text-xs text-muted-foreground">
-        Instance info and diagnostics.
-      </p>
+      <h3 className="text-[15px] font-semibold">{t("sections.system")}</h3>
+      <p className="mb-4 text-xs text-muted-foreground">{t("system.subtitle")}</p>
       <div className="space-y-1.5">
-        <InfoRow label="Version" value="0.1.0-alpha" />
-        <InfoRow label="Stack" value="FastAPI + Next.js 15 + SQLite" />
-        <InfoRow label="Database" value="SQLite (dev)" />
+        <InfoRow label={t("system.version")} value="0.1.0-alpha" />
+        <InfoRow label={t("system.stack")} value="FastAPI + Next.js 15 + SQLite" />
+        <InfoRow label={t("system.database")} value="SQLite (dev)" />
       </div>
     </div>
   );
@@ -189,6 +181,8 @@ function InfoRow({ label, value }: { label: string; value: string }) {
  * flag and mints short-lived automation tokens. See ADR-0008.
  */
 function DeveloperToolsPanel() {
+  const t = useTranslations("sane");
+  const dateTime = useDateTime();
   const [config, setConfig] = useState<DevConfig | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toggling, setToggling] = useState(false);
@@ -207,10 +201,10 @@ function DeveloperToolsPanel() {
       setLoadError(null);
     } catch (err) {
       setLoadError(
-        err instanceof ApiError ? err.detail : "Failed to load dev-tools state.",
+        err instanceof ApiError ? err.detail : t("settings.devTools.loadFailed"),
       );
     }
-  }, []);
+  }, [t]);
 
   // Subscribe-pattern: fetch from external API in a callback (not a sync
   // setState call) per react-hooks/set-state-in-effect — refresh() is kept
@@ -226,13 +220,13 @@ function DeveloperToolsPanel() {
       .catch((err) => {
         if (cancelled) return;
         setLoadError(
-          err instanceof ApiError ? err.detail : "Failed to load dev-tools state.",
+          err instanceof ApiError ? err.detail : t("settings.devTools.loadFailed"),
         );
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [t]);
 
   const onToggle = async (next: boolean) => {
     setToggling(true);
@@ -246,7 +240,7 @@ function DeveloperToolsPanel() {
       }
     } catch (err) {
       setLoadError(
-        err instanceof ApiError ? err.detail : "Failed to update state.",
+        err instanceof ApiError ? err.detail : t("settings.devTools.updateFailed"),
       );
     } finally {
       setToggling(false);
@@ -265,7 +259,7 @@ function DeveloperToolsPanel() {
       void refresh();
     } catch (err) {
       setTokenError(
-        err instanceof ApiError ? err.detail : "Failed to generate token.",
+        err instanceof ApiError ? err.detail : t("settings.devTools.generateFailed"),
       );
     } finally {
       setTokenLoading(false);
@@ -279,14 +273,14 @@ function DeveloperToolsPanel() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      setTokenError("Clipboard unavailable — copy manually.");
+      setTokenError(t("settings.devTools.clipboardFailed"));
     }
   };
 
   if (loadError) {
     return (
       <div>
-        <h3 className="text-[15px] font-semibold">Developer Tools</h3>
+        <h3 className="text-[15px] font-semibold">{t("settings.sections.devTools")}</h3>
         <p className="mt-3 text-xs text-destructive" role="alert">
           {loadError}
         </p>
@@ -297,14 +291,14 @@ function DeveloperToolsPanel() {
   if (!config) {
     return (
       <div>
-        <h3 className="text-[15px] font-semibold">Developer Tools</h3>
-        <p className="mt-3 text-xs text-muted-foreground">Loading…</p>
+        <h3 className="text-[15px] font-semibold">{t("settings.sections.devTools")}</h3>
+        <p className="mt-3 text-xs text-muted-foreground">{t("common.loading")}</p>
       </div>
     );
   }
 
   const enabledAt = config.developer_tools_enabled_at
-    ? new Date(config.developer_tools_enabled_at).toLocaleString()
+    ? dateTime(config.developer_tools_enabled_at)
     : null;
 
   const auditOverThreshold =
@@ -313,26 +307,28 @@ function DeveloperToolsPanel() {
 
   return (
     <div>
-      <h3 className="text-[15px] font-semibold">Developer Tools</h3>
-      <p className="mb-4 text-xs text-muted-foreground">
-        Exposes admin-only endpoints for agent-paired work, impersonation,
-        schema inspection, and log tailing. All calls are audited. Disable
-        when finished. (ADR-0008)
-      </p>
+      <h3 className="text-[15px] font-semibold">{t("settings.sections.devTools")}</h3>
+      <p className="mb-4 text-xs text-muted-foreground">{t("settings.devTools.intro")}</p>
 
       {/* Toggle */}
       <div className="mb-5 flex items-center justify-between rounded-md bg-surface-2 px-3 py-2.5">
         <div>
-          <div className="text-xs font-medium">Enable developer tools</div>
+          <div id="dev-tools-enable" className="text-xs font-medium">
+            {t("settings.devTools.enable")}
+          </div>
           {config.developer_tools_enabled && enabledAt && (
             <div className="mt-0.5 text-[11px] text-muted-foreground">
-              Enabled by {config.developer_tools_enabled_by_email ?? "unknown"}
-              {" "}
-              on {enabledAt}.
+              {t("settings.devTools.enabledBy", {
+                who:
+                  config.developer_tools_enabled_by_email ??
+                  t("settings.devTools.unknownUser"),
+                when: enabledAt,
+              })}
             </div>
           )}
         </div>
         <Switch
+          aria-labelledby="dev-tools-enable"
           checked={config.developer_tools_enabled}
           disabled={toggling}
           onCheckedChange={(checked) => void onToggle(checked)}
@@ -342,18 +338,19 @@ function DeveloperToolsPanel() {
       {/* Audit-log size alert */}
       {auditOverThreshold && (
         <div className="mb-4 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
-          Audit log is at {config.audit_log_rows.toLocaleString()} rows
-          (threshold {config.audit_log_threshold.toLocaleString()}). Consider
-          archiving and truncating.
+          {t("settings.devTools.auditAlert", {
+            rows: config.audit_log_rows,
+            threshold: config.audit_log_threshold,
+          })}
         </div>
       )}
 
       {/* Automation token */}
       {config.developer_tools_enabled && (
         <div>
-          <div className="mb-1 text-xs font-medium">Automation token</div>
+          <div className="mb-1 text-xs font-medium">{t("settings.devTools.tokenTitle")}</div>
           <p className="mb-2 text-[11px] text-muted-foreground">
-            Mint a 1-hour session token for browser automation. Shown once.
+            {t("settings.devTools.tokenHelp")}
           </p>
           <button
             type="button"
@@ -362,10 +359,10 @@ function DeveloperToolsPanel() {
             className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:opacity-90 disabled:opacity-50"
           >
             {tokenLoading
-              ? "Generating…"
+              ? t("settings.devTools.generating")
               : token
-                ? "Generate new token"
-                : "Generate automation token"}
+                ? t("settings.devTools.generateNew")
+                : t("settings.devTools.generate")}
           </button>
 
           {tokenError && (
@@ -385,16 +382,13 @@ function DeveloperToolsPanel() {
                   onClick={() => void onCopy()}
                   className="rounded-md border border-input bg-surface-2 px-3 py-2 text-xs font-medium transition-colors hover:bg-surface-3"
                 >
-                  {copied ? "Copied" : "Copy"}
+                  {copied ? t("common.copied") : t("common.copy")}
                 </button>
               </div>
-              <p className="text-xs text-warning">
-                This is your only chance to copy this token. Refreshing the
-                page will hide it.
-              </p>
+              <p className="text-xs text-warning">{t("settings.devTools.onlyChance")}</p>
               {tokenExpiresAt && (
                 <p className="text-xs text-muted-foreground">
-                  Expires {new Date(tokenExpiresAt).toLocaleString()}.
+                  {t("settings.devTools.expires", { when: dateTime(tokenExpiresAt) })}
                 </p>
               )}
             </div>
@@ -403,8 +397,7 @@ function DeveloperToolsPanel() {
       )}
 
       <p className="mt-6 text-[11px] text-muted-foreground">
-        Audit log: {config.audit_log_rows.toLocaleString()} row
-        {config.audit_log_rows === 1 ? "" : "s"}.
+        {t("settings.devTools.auditRows", { count: config.audit_log_rows })}
       </p>
     </div>
   );

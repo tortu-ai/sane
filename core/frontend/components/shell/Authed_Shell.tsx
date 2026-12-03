@@ -2,9 +2,11 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { ShellGrid } from "@/components/shell/Shell_Grid";
+import { syncLocaleCookie } from "@/lib/i18n/locale-cookie";
 import { useAuthStore } from "@/lib/stores/auth";
 
 /**
@@ -17,8 +19,12 @@ import { useAuthStore } from "@/lib/stores/auth";
  *     cookie, so we replace the route with /login (no redirect loop);
  *   - any other failure (backend down, network): show a retry instead of
  *     signing the user out.
+ *
+ * Once the user is known, the screens switch to their own language choice
+ * (the `sane_locale` cookie, then a server re-render).
  */
 export function AuthedShell({ children }: { children: React.ReactNode }) {
+  const t = useTranslations("sane.common");
   const router = useRouter();
   const hydrate = useAuthStore((s) => s.hydrate);
   const hydrated = useAuthStore((s) => s.hydrated);
@@ -38,6 +44,13 @@ export function AuthedShell({ children }: { children: React.ReactNode }) {
     }
   }, [hydrated, user, error, router]);
 
+  const preferredLanguage = user?.preferred_language;
+  useEffect(() => {
+    if (user && syncLocaleCookie(preferredLanguage)) {
+      router.refresh();
+    }
+  }, [user, preferredLanguage, router]);
+
   if (hydrated && !user && error) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-surface-0">
@@ -45,7 +58,7 @@ export function AuthedShell({ children }: { children: React.ReactNode }) {
           {error}
         </div>
         <Button variant="outline" size="sm" disabled={loading} onClick={() => void hydrate()}>
-          Try again
+          {t("tryAgain")}
         </Button>
       </div>
     );
@@ -54,7 +67,7 @@ export function AuthedShell({ children }: { children: React.ReactNode }) {
   if (!hydrated || !user) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-surface-0">
-        <div className="text-sm text-muted-foreground">Loading…</div>
+        <div className="text-sm text-muted-foreground">{t("loading")}</div>
       </div>
     );
   }

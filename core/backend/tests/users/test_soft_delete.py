@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sane_core.access import reset_access_registry
@@ -32,7 +32,6 @@ def _fresh_access() -> None:
 
 @pytest.fixture
 async def db(db_session: AsyncSession) -> AsyncSession:
-    await db_session.execute(text("PRAGMA foreign_keys=ON"))
     return db_session
 
 

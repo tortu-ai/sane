@@ -78,9 +78,11 @@ class Settings(BaseSettings):
 
     # --- Database ---------------------------------------------------------
     database_url: str = Field(
-        default="sqlite+aiosqlite:///./sane.db",
+        default="postgresql+asyncpg://localhost:5432/sane",
         description=(
-            "Async SQLAlchemy URL. Use sqlite+aiosqlite for dev, postgresql+asyncpg for prod."
+            "Async SQLAlchemy URL of the app's Postgres database, "
+            "postgresql+asyncpg://user:password@host:5432/name. Postgres only, in "
+            "every ENV (dev, test, production); SQLite is refused at startup."
         ),
     )
 
@@ -148,6 +150,14 @@ class Settings(BaseSettings):
     email_from: str = Field(default="")
     magic_link_expire_minutes: int = Field(default=15, ge=1, le=120)
 
+    # --- App email (sane_core.email) ---------------------------------------
+    # The app's id ("bugout"): the owner id of its app-owned connections.
+    # send_email uses the app's email connection unless it is given a group.
+    app_id: str = Field(default="")
+    # connection (send through an smtp or resend connection) | console (log
+    # the message and keep it in memory; development and tests only).
+    email_backend: Literal["connection", "console"] = Field(default="connection")
+
     # FR-013 rate limits on magic-link request.
     magic_link_rate_limit_per_email: int = Field(default=5, ge=1, le=1000)
     magic_link_rate_limit_per_ip: int = Field(default=20, ge=1, le=10000)
@@ -189,6 +199,16 @@ class Settings(BaseSettings):
     # where apps run on localhost.
     registry_allow_private_urls: bool = Field(default=False)
 
+    # --- Translations (sane_core.i18n) -------------------------------------
+    # How often each worker reloads the translation overrides an admin saved,
+    # so a fix made through one worker reaches the others. 0 turns it off.
+    i18n_overrides_refresh_seconds: int = Field(
+        default=60,
+        ge=0,
+        le=3600,
+        description="Seconds between reloads of translation overrides (0: never).",
+    )
+
     # --- CORS -------------------------------------------------------------
     allowed_origins: str = Field(
         default="http://localhost:3000",
@@ -220,6 +240,9 @@ class Settings(BaseSettings):
     # Shared by connecting an outside account's start and callback routes.
     rate_limit_oauth_connect: str = Field(default="20/minute;200/hour")
     rate_limit_groups_invite: str = Field(default="10/minute;100/hour")
+    # A user's own "export my data" and "delete my data" (/auth/me/export, /auth/me/delete).
+    rate_limit_account_export: str = Field(default="5/minute;30/hour")
+    rate_limit_account_delete: str = Field(default="5/minute;20/hour")
     # Proxies whose X-Forwarded-For is believed when finding the client IP.
     # Empty (the default) trusts no forwarded header: the client is the TCP peer.
     trusted_proxies: str = Field(
@@ -267,6 +290,40 @@ class Settings(BaseSettings):
         description=(
             "Path to the consuming app's pyproject.toml carrying [tool.sane.plugins] "
             "(env SANE_PYPROJECT_PATH). Optional; default is a walk-up search."
+        ),
+    )
+
+    # --- Background jobs (sane_core.jobs) ---------------------------------
+    jobs_modules: str = Field(
+        default="",
+        description=(
+            "Comma-separated Python modules the job worker imports before it starts "
+            "(env JOBS_MODULES), so an app's tasks are known: each module registers "
+            "its blueprint with sane_core.jobs.register_jobs. Plugins need no entry."
+        ),
+    )
+
+    # --- Demo mode (sane_core.demo, docs/DEMO.md) --------------------------
+    # A demo site runs the app's own code with fake data that resets itself.
+    demo: bool = Field(
+        default=False,
+        description=(
+            "Demo mode: show the demo banner, offer a one-click 'try the demo' sign-in "
+            "as a demo user, and reset the demo data on DEMO_RESET_CRON. Off by default."
+        ),
+    )
+    demo_reset_cron: str = Field(
+        default="0 */6 * * *",
+        description=(
+            "When the job worker wipes and reseeds the demo data (cron, in UTC). "
+            "Default: every 6 hours. Used only with DEMO on."
+        ),
+    )
+    demo_allow_production_reset: bool = Field(
+        default=False,
+        description=(
+            "Let the demo reset run with ENV=production. A demo site runs in production, "
+            "so it sets this; any other production install leaves it off."
         ),
     )
 
@@ -378,6 +435,11 @@ class Settings(BaseSettings):
         return [p.strip() for p in self.sane_plugins_disabled.split(",") if p.strip()]
 
     @property
+    def jobs_module_list(self) -> list[str]:
+        """Parse ``jobs_modules`` into a clean module-path list."""
+        return [m.strip() for m in self.jobs_modules.split(",") if m.strip()]
+
+    @property
     def tenancy_scoped_prefix_list(self) -> list[str]:
         """Parse ``tenancy_scoped_prefixes`` into a clean prefix list."""
         return [p.strip() for p in self.tenancy_scoped_prefixes.split(",") if p.strip()]
@@ -464,6 +526,40 @@ class Settings(BaseSettings):
             return None
         return v
 
+    @field_validator("database_url")
+    @classmethod
+    def _require_postgres(cls, v: str) -> str:
+        """DATABASE_URL must be Postgres: Sane no longer runs on SQLite.
+
+        Sane keeps its tables in their own schema and each app and plugin in
+        theirs, which SQLite can't do, so dev, tests and CI use Postgres too.
+        """
+        scheme = v.strip().split(":", 1)[0].lower()
+        if scheme.startswith("sqlite"):
+            msg = (
+                "DATABASE_URL is a SQLite URL, and Sane runs only on Postgres "
+                "(in development and tests too). Point it at a Postgres database, "
+                "e.g. postgresql+asyncpg://sane:<password>@localhost:5432/sane; "
+                "the dev compose file starts one (see docs/SETUP.md)."
+            )
+            raise ValueError(msg)
+        if not scheme.startswith("postgresql"):
+            msg = "DATABASE_URL must be a Postgres URL starting with postgresql+asyncpg://"
+            raise ValueError(msg)
+        return v
+
+    @field_validator("demo_reset_cron")
+    @classmethod
+    def _validate_demo_reset_cron(cls, v: str) -> str:
+        """DEMO_RESET_CRON must be a cron expression the job scheduler can read."""
+        from croniter import croniter  # noqa: PLC0415 — procrastinate's own cron parser
+
+        value = " ".join(v.split())
+        if not croniter.is_valid(value):
+            msg = "DEMO_RESET_CRON is not a valid cron expression (e.g. '0 */6 * * *')."
+            raise ValueError(msg)
+        return value
+
     @field_validator("app_base_url")
     @classmethod
     def _validate_app_base_url(cls, v: str) -> str:
@@ -536,6 +632,8 @@ class Settings(BaseSettings):
         "rate_limit_oauth",
         "rate_limit_oauth_connect",
         "rate_limit_groups_invite",
+        "rate_limit_account_export",
+        "rate_limit_account_delete",
     )
     @classmethod
     def _validate_rate_limit(cls, v: str) -> str:
@@ -785,6 +883,12 @@ class Settings(BaseSettings):
                     "MUST NOT be used in production."
                 )
                 raise ValueError(msg)
+
+        if self.email_backend == "console" and prod:
+            msg = (
+                "EMAIL_BACKEND=console is for development only and MUST NOT be used in production."
+            )
+            raise ValueError(msg)
 
         # At-least-one-effectively-enabled gate.
         any_enabled = (
