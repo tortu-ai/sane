@@ -150,6 +150,7 @@
       "system": "System"
     },
     "settings": {
+      "title": "Settings",
       "nav": "Settings sections",
       "sections": {
         "modules": "Modules",

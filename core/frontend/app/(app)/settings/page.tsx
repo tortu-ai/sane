@@ -38,7 +38,7 @@ export default function SettingsPage() {
     <div className="mx-auto grid max-w-4xl grid-cols-[180px_1fr] gap-5">
       {/* The shell's toolbar shows "Settings" visually; this names the page
           for screen readers and anchors the h2 panel headings below. */}
-      <h1 className="sr-only">Settings</h1>
+      <h1 className="sr-only">{t("title")}</h1>
       {/* Section nav */}
       <nav className="flex flex-col gap-0.5" aria-label={t("nav")}>
         {sections.map((s) => (
