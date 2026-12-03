@@ -342,3 +342,38 @@ async def test_only_admins_invite_admins(db: AsyncSession) -> None:
     await create_invite(
         db, tenant_id=group.id, email="z@example.com", role_key="admin", invited_by=root
     )
+
+
+async def test_only_admins_make_admins(db: AsyncSession) -> None:
+    owner = await _user(db, "owner")
+    kid = await _user(db, "kid")
+    root = await _user(db, "root")
+    root.is_sane_admin = True
+    group = await create_group(db, owner=owner, slug="family")
+    db.add(
+        Membership(
+            user_id=kid.id, tenant_id=group.id, role_key="member", status=MembershipStatus.APPROVED
+        )
+    )
+    await db.flush()
+    with pytest.raises(GroupError) as err:
+        await set_member_role(
+            db, tenant_id=group.id, user_id=kid.id, role_key="admin", changed_by=kid
+        )
+    assert err.value.code == "admin_required"
+    assert err.value.status == 403
+    await set_member_role(db, tenant_id=group.id, user_id=kid.id, role_key="admin", changed_by=root)
+    await set_member_role(
+        db, tenant_id=group.id, user_id=kid.id, role_key="member", changed_by=owner
+    )
+    await set_member_role(
+        db, tenant_id=group.id, user_id=kid.id, role_key="admin", changed_by=owner
+    )
+
+
+async def test_group_errors_carry_their_http_status(db: AsyncSession) -> None:
+    owner = await _user(db, "owner")
+    with pytest.raises(GroupError) as err:
+        await create_group(db, owner=owner, slug="Not OK")
+    assert (err.value.slug, err.value.status) == ("invalid_slug", 422)
+    assert GroupError("something_new", "x").status == 400
