@@ -25,7 +25,7 @@ from sane_core.auth.service import (
     create_user,
     delete_session_by_token,
     get_user_by_email,
-    verify_password,
+    verify_and_upgrade_password,
 )
 from sane_core.config import get_settings
 from sane_core.deps import DbSession
@@ -162,8 +162,13 @@ async def login(
         detail="Invalid credentials",
     )
     user = await get_user_by_email(db, payload.email)
-    if user is None or not verify_password(payload.password, user.hashed_password):
+    if user is None:
         raise invalid
+    ok, new_hash = verify_and_upgrade_password(payload.password, user.hashed_password)
+    if not ok:
+        raise invalid
+    if new_hash is not None:
+        user.hashed_password = new_hash  # bcrypt -> Argon2id, committed with the session
 
     _session, raw_token = await create_session(
         db,

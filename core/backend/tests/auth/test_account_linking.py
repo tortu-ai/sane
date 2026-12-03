@@ -41,11 +41,11 @@ async def test_create_user_without_password_stores_null_hash(db_session: AsyncSe
 
 
 async def test_create_user_with_password_still_works(db_session: AsyncSession) -> None:
-    """Backward compatibility: password registration still bcrypt-hashes."""
+    """Backward compatibility: password registration still hashes (Argon2id)."""
     user = await create_user(db_session, email="pwd@example.com", password="password123!")
     await db_session.commit()
     assert user.hashed_password is not None
-    assert user.hashed_password.startswith("$2b$")
+    assert user.hashed_password.startswith("$argon2id$")
 
 
 # ---------------------------------------------------------------------------
@@ -59,11 +59,13 @@ def test_verify_password_returns_false_for_null_hash() -> None:
 
 
 def test_verify_password_returns_false_for_empty_string_hash() -> None:
-    """Empty-string hash also returns False (passlib would error otherwise)."""
-    # passlib raises on empty hash; verify_password guards on None only,
-    # so empty strings go through. We expect passlib to refuse gracefully.
-    with pytest.raises(Exception):  # noqa: B017 — passlib's UnknownHashError varies
-        verify_password("anything", "")
+    """Empty-string hash also returns False, never an exception."""
+    assert verify_password("anything", "") is False
+
+
+def test_verify_password_returns_false_for_unknown_hash_format() -> None:
+    """A hash in no known format is a refusal, not a 500."""
+    assert verify_password("anything", "not-a-hash") is False
 
 
 # ---------------------------------------------------------------------------
