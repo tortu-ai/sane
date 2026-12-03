@@ -17,6 +17,19 @@ which use the same procedure with elevated priority.
 
 ### Added
 
+- **User profile fields and soft delete** (`sane_core.users`). Users have a
+  `display_name` and a `preferred_language` (a BCP-47 tag whose language Sane
+  ships: `en`, `es` or `fr`; stored in canonical case, anything else is a
+  422). Both show in `GET /api/v1/auth/me` and change through the new
+  `PATCH /api/v1/auth/me`. `soft_delete_user` sets `users.deleted_at`, ends
+  the user's sessions and revokes open invites to their email; the row and
+  everything pointing at it are kept. A deleted user can't sign in by any
+  method (`AccountDeletedError`, `account_deleted`, 403; password login
+  answers its usual 401) and can't be invited.
+- **Data-model write-up** (`docs/DATA_MODEL.md`) with the table rules: UUID
+  ids, time-zone-aware timestamps, JSONB on Postgres (the new
+  `sane_core.database.JSONDocument` type), app-prefixed table names.
+
 - **Groups, memberships, roles and invites** (`sane_core.tenancy`). A group is a
   `tenants` row. People join through a `memberships` row (one per person per
   group, status `pending`, `approved` or `removed`) that carries their role.

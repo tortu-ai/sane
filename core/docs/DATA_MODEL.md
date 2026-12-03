@@ -1,0 +1,87 @@
+# Sane Data Model
+
+> **Status: Normative for new tables.** This is the start of the data-model
+> write-up. It sets the rules every table in sane-core and in apps built on
+> Sane follows, then describes Sane's own tables as they change.
+
+## Table rules
+
+Every new table, in sane-core or in an app, follows these rules. Older tables
+that break one are listed under "Known exceptions" and are fixed only by a
+migration of their own.
+
+1. **Ids are UUIDs.** The primary key is `id`, a `String(36)` holding a UUID4
+   (`sane_core.database.UUIDMixin`, or `new_uuid()` as the default). Ids are
+   never sequential integers, so they don't leak counts and can be made
+   before the row is written. A foreign key to an id is also `String(36)`.
+2. **Times are time-zone aware, in UTC.** Every timestamp is
+   `DateTime(timezone=True)` and is written as `datetime.now(UTC)`. Rows carry
+   `created_at` and, when they change, `updated_at`
+   (`sane_core.database.TimestampMixin`). SQLite hands back naive datetimes;
+   read them as UTC.
+3. **JSON is JSONB on Postgres.** A JSON column uses
+   `sane_core.database.JSONDocument`, which is `JSONB` on Postgres and plain
+   `JSON` on SQLite. Keep JSON for small, loosely shaped data (details,
+   settings); anything you filter or join on gets a real column.
+4. **App tables carry the app's prefix.** An app's tables are named
+   `<app_prefix>_<name>` (`bugout_landmarks`, `stax_jobs`), using the
+   `app_prefix` from the app's `pyproject.toml`. Sane's own tables have no
+   prefix (`users`, `tenants`, `connections`), so the unprefixed names are
+   Sane's and an app's tables never collide with Sane's or another app's.
+5. **Group-owned rows point at the group.** A row that belongs to a group
+   has `tenant_id`, a real foreign key to `tenants.id`, through
+   `sane_core.tenancy.models.TenantScopedMixin`, and is read through
+   `scope_to_tenant`.
+6. **Names follow the naming convention.** Constraints and indexes are named
+   by `sane_core.database.NAMING_CONVENTION` (`pk_<table>`,
+   `fk_<table>_<column>_<referred table>`, `ix_...`, `uq_...`), so Alembic
+   diffs are stable across databases.
+7. **Every schema change is an Alembic migration** with a working downgrade
+   and a test. `alembic check` runs in CI (`test_models_match_migrations`), so
+   the models and the migrations must agree.
+8. **Secrets are never stored in the clear.** A token or key Sane checks is
+   stored as a hash; a credential Sane has to use again is encrypted
+   (`sane_core.connections.crypto`).
+9. **Keep rows people point at.** Deleting a person or an account is a soft
+   delete (`deleted_at`), so what they did stays attributable.
+
+### Known exceptions
+
+- `themes.tokens` and `dev_audit_log.request_params` are plain `JSON` columns
+  from before rule 3.
+- `personas.persona_id` is an app-chosen `String(100)` key, not a UUID.
+- `sane_config` is a single-row table keyed by the integer `1`.
+
+## Users (`users`)
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `String(36)` | UUID |
+| `email` | `String(255)` | unique, stored lower-case |
+| `hashed_password` | `String(255)`, null | Argon2id; null for OAuth and magic-link accounts |
+| `email_verified_at` | timestamp, null | when a provider or magic link proved the email |
+| `is_sane_admin` | bool | Sane super admin |
+| `display_name` | `String(200)`, null | shown in the UI; null means show the email |
+| `preferred_language` | `String(35)`, null | BCP-47 tag; null means no preference |
+| `deleted_at` | timestamp, null | soft delete |
+| `created_at`, `updated_at` | timestamp | |
+
+**Preferred language.** A BCP-47 tag (`en`, `es-MX`, `fr-CA`) whose language
+is one Sane ships UI strings for: `en`, `es`, `fr`
+(`sane_core.users.languages.SUPPORTED_LANGUAGES`). It is stored in canonical
+case (`es-MX`). Anything else is refused with a 422.
+
+**Soft delete.** `sane_core.users.service.soft_delete_user` sets
+`deleted_at`, ends the user's sessions and revokes open invites to their
+email. After that:
+
+- no sign-in method opens a session for them: `create_session` and
+  `get_or_create_user_by_verified_email` raise `AccountDeletedError`
+  (`account_deleted`, 403), and password login answers its usual neutral 401;
+- a leftover session token no longer authenticates;
+- they can't be invited to a group (`account_deleted`);
+- their row and every row pointing at it (memberships, connections, content)
+  are kept, and their email stays taken.
+
+The user reads and changes their own profile through `GET` and `PATCH`
+`/api/v1/auth/me` (`display_name`, `preferred_language`).
