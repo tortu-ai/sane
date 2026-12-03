@@ -3,18 +3,13 @@
 from __future__ import annotations
 
 import enum
-import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import Column, DateTime, Enum, ForeignKey, String, Table, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from sane_core.auth.models import User
-from sane_core.database import Base, timestamp_column
-
-
-def _new_uuid() -> str:
-    return str(uuid.uuid4())
+from sane_core.database import Base, new_uuid, timestamp_column
 
 
 class PostStatus(enum.StrEnum):
@@ -45,7 +40,7 @@ class Post(Base):
 
     __tablename__ = "posts"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     owner_id: Mapped[str] = mapped_column(
         String(36),
         ForeignKey("users.id", ondelete="CASCADE"),
@@ -101,7 +96,7 @@ class Tag(Base):
 
     __tablename__ = "tags"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     owner_id: Mapped[str] = mapped_column(
         String(36),
         ForeignKey("users.id", ondelete="CASCADE"),
@@ -127,7 +122,7 @@ class Media(Base):
 
     __tablename__ = "media"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     owner_id: Mapped[str] = mapped_column(
         String(36),
         ForeignKey("users.id", ondelete="CASCADE"),
