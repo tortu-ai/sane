@@ -68,8 +68,11 @@ migration of their own.
 
 **Preferred language.** A BCP-47 tag (`en`, `es-MX`, `fr-CA`) whose language
 is one Sane ships UI strings for: `en`, `es`, `fr`
-(`sane_core.users.languages.SUPPORTED_LANGUAGES`). It is stored in canonical
-case (`es-MX`). Anything else is refused with a 422.
+(`sane_core.i18n.languages.SUPPORTED_LANGUAGES`, also importable from
+`sane_core.users.languages`). It is stored in canonical case (`es-MX`).
+Anything else is refused with a 422. It picks the language of the screens and
+of the API's error messages for that user, ahead of the browser's
+`Accept-Language`; see `docs/TRANSLATIONS.md`.
 
 **Soft delete.** `sane_core.users.service.soft_delete_user` sets
 `deleted_at`, ends the user's sessions and revokes open invites to their
@@ -166,4 +169,24 @@ looks like a secret and refuses details over 2000 characters.
 
 Sane records these today: `user.profile.update`, `user.delete`,
 `connection.create`, `connection.update`, `connection.delete`,
-`connections.rotate_keys`, `service_key.issue`, `service_key.revoke`.
+`connections.rotate_keys`, `service_key.issue`, `service_key.revoke`,
+`translation_override.set`, `translation_override.delete`.
+
+## Translation overrides (`translation_overrides`)
+
+A wording fix an admin saves without a release (`sane_core.i18n`). One row
+makes one string read differently in one language, and wins over the string
+files of Sane and of every app, in the screens and in API error messages.
+Deleting the row brings the file's text back.
+
+| Column | Type | Notes |
+|---|---|---|
+| `language` | `String(35)` | a shipped language: `en`, `es` or `fr` |
+| `key` | `String(200)` | the string's dotted key (`sane.login.title`), indexed |
+| `text` | text | what it should say; for a key the server's files know, only the placeholders the English text has |
+| `updated_by_id` | FK `users.id`, null | the admin who last saved it |
+| `created_at`, `updated_at` | timestamp | |
+
+One row per (`language`, `key`) (`uq_translation_overrides_language`). Only a
+Sane super admin reads or changes them, through `/api/v1/i18n/overrides`; each
+worker reloads them every `I18N_OVERRIDES_REFRESH_SECONDS` (60 by default).
