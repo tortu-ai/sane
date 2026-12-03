@@ -114,7 +114,10 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  /* 0.50, not shadcn's 0.556: muted text sits on surface-1/2 here (sidebar,
+   * settings rows, theme toggle), and 0.556 falls under WCAG AA's 4.5:1 there
+   * (3.85:1 on surface-2). 0.50 gives 4.88:1 on surface-2. */
+  --muted-foreground: oklch(0.50 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
@@ -171,6 +174,12 @@
   --mod-ledger-wash-deep: oklch(0.84 0.08 145);
   --mod-ledger-card: oklch(1 0 0);
 
+  /* Module names set as text (dashboard cards). The 0.65 accents are 3:1 on
+   * white, under WCAG AA's 4.5:1; these keep the hue at >= 5.5:1. */
+  --mod-quarry-text: oklch(0.5 0.12 95);
+  --mod-content-text: oklch(0.5 0.2 250);
+  --mod-ledger-text: oklch(0.5 0.16 145);
+
   /* Active module tokens — overridden by [data-active-module] selectors */
   --mod-active: oklch(0.5 0.18 250);
   --mod-neon: oklch(0.5 0.2 250);
@@ -182,6 +191,9 @@
   --dom-work: oklch(0.55 0.16 250);
   --dom-personal: oklch(0.55 0.16 310);
   --dom-active: var(--dom-work);
+  /* Domain names set as text (sidebar). Same as the domain colors in light. */
+  --dom-work-text: var(--dom-work);
+  --dom-personal-text: var(--dom-personal);
 
   /* Shell dimensions */
   --sidebar-w: 250px;
@@ -264,6 +276,11 @@
   --mod-ledger-wash-deep: oklch(0.12 0.05 145);
   --mod-ledger-card: oklch(0.16 0.04 145);
 
+  /* Module names set as text: the accents already clear 5.5:1 on dark cards. */
+  --mod-quarry-text: oklch(0.65 0.16 95);
+  --mod-content-text: oklch(0.65 0.16 250);
+  --mod-ledger-text: oklch(0.65 0.16 145);
+
   /* Active module tokens — dark mode defaults */
   --mod-active: oklch(0.65 0.18 250);
   --mod-neon: oklch(0.85 0.2 250);
@@ -275,6 +292,10 @@
   --dom-work: oklch(0.55 0.16 250);
   --dom-personal: oklch(0.55 0.16 310);
   --dom-active: var(--dom-work);
+  /* Domain names set as text: the 0.55 domain colors are under 4.5:1 on the
+   * dark sidebar (3.77:1 for personal), so the text is lighter. */
+  --dom-work-text: oklch(0.68 0.16 250);
+  --dom-personal-text: oklch(0.7 0.16 310);
 }
 
 /* ---------------------------------------------------------------------------

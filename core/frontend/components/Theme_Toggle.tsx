@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
  * Theme selector — lets the user choose light, dark, or system theme.
  * Uses next-themes under the hood (already configured in root layout).
  */
-export function ThemeToggle() {
+export function ThemeToggle({ labelledBy }: { labelledBy?: string } = {}) {
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
@@ -35,13 +35,19 @@ export function ThemeToggle() {
   ] as const;
 
   return (
-    <div className="flex gap-1 rounded-lg bg-surface-2 p-1">
+    <div
+      role="group"
+      aria-labelledby={labelledBy}
+      aria-label={labelledBy ? undefined : "Color mode"}
+      className="flex gap-1 rounded-lg bg-surface-2 p-1"
+    >
       {options.map((opt) => (
         <button
           key={opt.value}
           type="button"
           onClick={() => setTheme(opt.value)}
-          className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+          aria-pressed={theme === opt.value}
+          className={`rounded-md px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
             theme === opt.value
               ? "bg-surface-0 text-foreground shadow-sm"
               : "text-muted-foreground hover:text-foreground"

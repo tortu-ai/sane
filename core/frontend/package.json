@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test:unit": "vitest run --project unit",
     "test:storybook": "vitest run --project storybook",
+    "test:a11y": "playwright test -c e2e/playwright.config.ts",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build"
   },
@@ -33,7 +34,9 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/eslintrc": "^3.3.7",
+    "@playwright/test": "^1.65.2",
     "@storybook/addon-a11y": "^10.6.10",
     "@storybook/addon-docs": "^10.6.10",
     "@storybook/addon-vitest": "^10.6.10",
