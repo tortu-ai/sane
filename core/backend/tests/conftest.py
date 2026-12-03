@@ -87,6 +87,10 @@ from sane_core.database import SANE_SCHEMA, Base, get_db, reset_engine
 from sane_core.main import create_app
 from sane_core.security import reset_rate_limits
 
+# The asvs marker and the fixtures of the ASVS checks (docs/ASVS_Tests.md).
+# Loaded here rather than with -p so coverage measures it like the rest.
+pytest_plugins = ["sane_core.testing.asvs"]
+
 # The real rule, kept before the suite-wide override below replaces it.
 _ADMINS_MUST_USE_TWO_STEP = two_step.admins_must_use_two_step
 
@@ -263,6 +267,12 @@ async def client(app) -> AsyncGenerator[AsyncClient, None]:
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
+
+
+@pytest.fixture
+def asvs_app(app):
+    """The ASVS checks (``tests/test_asvs.py``) run against the suite's app."""
+    return app
 
 
 @pytest.fixture

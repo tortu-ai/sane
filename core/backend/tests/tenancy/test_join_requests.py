@@ -13,6 +13,8 @@ from sane_core.audit.models import AuditEvent
 from sane_core.auth.models import User
 from sane_core.tenancy.models import Membership
 
+pytestmark = pytest.mark.asvs("V2.3.1")
+
 PASSWORD = "correct-horse-battery-staple"
 API = "/api/v1/groups"
 

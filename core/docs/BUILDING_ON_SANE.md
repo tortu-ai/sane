@@ -226,6 +226,15 @@ shadcn-style primitives, `ThemeProvider` / `ThemeToggle`, the shell frame
   `shadcn/tailwind.css`, add `@import "@tortu-ai/sane-ui/styles.css";`.
 - **Components:** `import { Button, Card } from "@tortu-ai/sane-ui";` or one
   at a time from `@tortu-ai/sane-ui/ui/<name>`.
+- **Security headers:** wrap `next.config.ts` with
+  `withSaneSecurityHeaders()` and call `saneSecurity()` in `middleware.ts`
+  (from `@tortu-ai/sane-ui/security`): a Content-Security-Policy with a fresh
+  nonce on every page, X-Frame-Options, nosniff, Referrer-Policy,
+  Permissions-Policy and the Cross-Origin-* policies, and no X-Powered-By.
+  Add the hosts your screens load from (map tiles, your API if it is on
+  another origin) with `csp.extend`. Give every `<form>` `method="post"`, so a
+  form submitted before its script loads never puts an email or password in
+  the URL.
 - **PWA shell (optional):** wrap `next.config.ts` with
   `withSanePwa({ enabled: true })`, add `app/sw.ts` and `app/manifest.ts`.
   The worker caches build assets only, never an `/api` response, a page or

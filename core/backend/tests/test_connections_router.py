@@ -58,6 +58,7 @@ async def test_create_without_auth_returns_401(client: AsyncClient) -> None:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.asvs("V15.3.1")
 async def test_create_github_connection_returns_public_shape(
     client: AsyncClient,
 ) -> None:
@@ -179,6 +180,7 @@ async def test_get_unknown_returns_404(client: AsyncClient) -> None:
     assert response.status_code == 404
 
 
+@pytest.mark.asvs("V8.2.2")
 async def test_get_others_connection_returns_404(client: AsyncClient) -> None:
     """Cross-user access MUST return 404 (not 403) to avoid id enumeration."""
     await client.post(

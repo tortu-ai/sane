@@ -29,6 +29,7 @@ def _assert_rate_limited(resp) -> None:
     assert resp.headers["x-content-type-options"] == "nosniff"
 
 
+@pytest.mark.asvs("V6.3.1")
 async def test_login_is_rate_limited(monkeypatch: pytest.MonkeyPatch, client: AsyncClient) -> None:
     monkeypatch.setenv("RATE_LIMIT_LOGIN", "2/minute")
     get_settings.cache_clear()
@@ -39,6 +40,7 @@ async def test_login_is_rate_limited(monkeypatch: pytest.MonkeyPatch, client: As
     _assert_rate_limited(third)
 
 
+@pytest.mark.asvs("V6.3.1")
 async def test_register_is_rate_limited(
     monkeypatch: pytest.MonkeyPatch, client: AsyncClient
 ) -> None:
@@ -50,6 +52,7 @@ async def test_register_is_rate_limited(
     _assert_rate_limited(over)
 
 
+@pytest.mark.asvs("V6.3.1")
 async def test_magic_link_verify_is_rate_limited(
     monkeypatch: pytest.MonkeyPatch, client: AsyncClient
 ) -> None:

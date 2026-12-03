@@ -19,6 +19,8 @@ from sane_core.registry.models import AppStatus, AppType, RegisteredApp
 
 from .test_registry_service import VALID_MANIFEST
 
+pytestmark = pytest.mark.asvs("V5.3.2")
+
 SECRET = "AKIA-not-a-real-key-but-pretend"
 
 

@@ -55,6 +55,7 @@ async def _group_with_member(db: AsyncSession, role: str = "member") -> tuple[st
     return group.id, admin.id, member.id
 
 
+@pytest.mark.asvs("V8.2.1")
 async def test_roles_decide(db_session: AsyncSession) -> None:
     group, admin, member = await _group_with_member(db_session)
 
@@ -68,6 +69,7 @@ async def test_roles_decide(db_session: AsyncSession) -> None:
     assert not await can(member, "members.view")
 
 
+@pytest.mark.asvs("V8.2.1")
 @pytest.mark.isolation
 async def test_non_members_and_other_statuses_are_refused(db_session: AsyncSession) -> None:
     group, _, member = await _group_with_member(db_session)
@@ -101,6 +103,7 @@ async def test_super_admin_may_do_anything(db_session: AsyncSession) -> None:
     )
 
 
+@pytest.mark.asvs("V8.2.1")
 async def test_unknown_permission_raises(db_session: AsyncSession) -> None:
     with pytest.raises(AccessClashError, match="isn't registered"):
         await check_permission(db_session, user_id="u", tenant_id="g", permission="typo")
