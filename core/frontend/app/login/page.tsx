@@ -283,7 +283,7 @@ function LoginPageInner() {
           {magicLinkEnabled ? <MagicLinkForm router={router} /> : null}
 
           {passwordEnabled ? (
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+            <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
               <div className="space-y-2">
                 <Label htmlFor="email">{t("common.email")}</Label>
                 <Input
@@ -405,7 +405,7 @@ function MagicLinkForm({
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-3" noValidate>
+    <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-3" noValidate>
       <div className="space-y-2">
         <Label htmlFor="magic-link-email">{t("login.magicLink.label")}</Label>
         <Input

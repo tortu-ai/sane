@@ -15,6 +15,9 @@ to look like Sane; the Sane console (`core/frontend`) uses it the same way.
 - **Shell:** `ShellFrame` (Sane's six-row grid: domain ribbon, toolbar,
   subbar, work area, context bar, footer, with the sidebar beside them),
   `DomainRibbon` and `DetailDrawer`.
+- **Security headers:** a per-request Content-Security-Policy with a nonce,
+  and X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy and the
+  Cross-Origin-* policies, for next.config and middleware.ts.
 - **PWA shell (opt-in):** a web app manifest and a service worker on
   [Serwist](https://serwist.pages.dev) that caches build assets only and never
   an `/api` response, a page or anything sent with credentials.
@@ -113,7 +116,7 @@ import { cn } from "@tortu-ai/sane-ui/utils";
 
 | Entry point | What |
 |---|---|
-| `@tortu-ai/sane-ui` | everything below except the PWA shell |
+| `@tortu-ai/sane-ui` | everything below except the PWA shell and the security headers |
 | `@tortu-ai/sane-ui/ui/<name>` | one primitive: `badge`, `button`, `button-variants`, `card`, `dialog`, `dropdown-menu`, `input`, `label`, `select`, `switch`, `table`, `textarea` |
 | `@tortu-ai/sane-ui/utils` | `cn()` |
 | `@tortu-ai/sane-ui/theme` | `ThemeProvider`, `ThemeToggle`, `applyTokensToDocument` |
@@ -121,6 +124,7 @@ import { cn } from "@tortu-ai/sane-ui/utils";
 | `@tortu-ai/sane-ui/pwa` | `withSanePwa` (next.config) |
 | `@tortu-ai/sane-ui/pwa/manifest` | `saneManifest` (app/manifest.ts) |
 | `@tortu-ai/sane-ui/pwa/worker` | `installSaneServiceWorker` and the caching rules (app/sw.ts) |
+| `@tortu-ai/sane-ui/security` | `withSaneSecurityHeaders` (next.config), `saneSecurity` (middleware.ts), `NONCE_HEADER` (app/layout.tsx) |
 | `@tortu-ai/sane-ui/styles.css`, `/tokens.css`, `/themes.css` | the stylesheets |
 
 No `transpilePackages` entry is needed: the package ships compiled
@@ -224,6 +228,104 @@ In the Sane console the shell is wired but off: `SANE_PWA=1 pnpm build` in
 `core/frontend` turns it on (CI builds it that way once to check it still
 compiles). The console has no manifest or app icons of its own yet.
 
+## Security headers
+
+Every Sane screen should send a Content-Security-Policy and the usual
+hardening headers. Three files do it:
+
+```ts
+// next.config.ts: no X-Powered-By; the fixed headers on every route
+import { withSaneSecurityHeaders } from "@tortu-ai/sane-ui/security";
+export default withSaneSecurityHeaders()(nextConfig);
+```
+
+```ts
+// middleware.ts: a nonce and the CSP on every page
+import { NextResponse, type NextRequest } from "next/server";
+import { saneSecurity } from "@tortu-ai/sane-ui/security";
+
+export function middleware(request: NextRequest) {
+  const security = saneSecurity(request.headers, {
+    csp: {
+      extend: {
+        // Hosts the browser loads from, beyond your own origin.
+        "img-src": ["https://tiles.example.com"],
+        "connect-src": ["https://tiles.example.com", "https://api.example.com"],
+      },
+    },
+    // A feature your screens use (a "use my location" button).
+    permissions: { geolocation: ["self"] },
+  });
+  // ...your own redirects: return security.apply(NextResponse.redirect(url));
+  return security.apply(NextResponse.next({ request: { headers: security.requestHeaders } }));
+}
+
+export const config = {
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],
+};
+```
+
+```tsx
+// app/layout.tsx: next-themes' script needs the nonce too
+import { headers } from "next/headers";
+import { NONCE_HEADER } from "@tortu-ai/sane-ui/security";
+
+const nonce = (await headers()).get(NONCE_HEADER) ?? undefined;
+<ThemeProvider nonce={nonce} attribute="class" defaultTheme="system" enableSystem>
+```
+
+Reading `headers()` in the root layout renders every page per request, which a
+nonce needs: a page built once at build time carries no nonce, and its scripts
+would be blocked. Next puts the nonce on its own scripts by itself (it reads it
+from the policy middleware hands it).
+
+What you get:
+
+| Header | Value |
+|---|---|
+| Content-Security-Policy | `default-src 'self'`; `script-src 'self' 'nonce-…' 'strict-dynamic'` (plus `'unsafe-eval'` under `next dev` only); `style-src 'self' 'unsafe-inline'`; `img-src 'self' data: blob:`; `font-src 'self' data:`; `connect-src 'self'`; `worker-src 'self' blob:`; `manifest-src 'self'`; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'` |
+| X-Frame-Options | `DENY` |
+| X-Content-Type-Options | `nosniff` |
+| Referrer-Policy | `strict-origin-when-cross-origin` |
+| Permissions-Policy | camera, microphone, geolocation, payment, USB, display capture, sensors, MIDI and autoplay off; fullscreen for your own origin |
+| Cross-Origin-Opener-Policy | `same-origin` |
+| Cross-Origin-Resource-Policy | `same-origin` |
+| Cross-Origin-Embedder-Policy | `credentialless` |
+
+Why these choices:
+
+- **Scripts** run only with the page's nonce, or when a script that has it
+  loads them (`'strict-dynamic'`, which is how Next's chunks load). There is
+  no `'unsafe-inline'` for scripts.
+- **Styles** allow inline. React's `style` attributes, Next's own error pages
+  and Base UI write inline styles, and a nonce can't cover a `style`
+  attribute. CSS can't run script; the cost is that ZAP reports
+  "CSP: style-src unsafe-inline".
+- **Embedder policy** is `credentialless`, not `require-corp`: cross-origin
+  images (map tiles, a Gravatar) still load, without cookies. `require-corp`
+  would block every image whose server doesn't send
+  Cross-Origin-Resource-Policy. Safari ignores `credentialless`.
+- **Opener policy** `same-origin` breaks a sign-in that opens a popup and
+  waits for it; Sane's sign-ins are full-page redirects. An app with a popup
+  flow passes `coop: "same-origin-allow-popups"`.
+
+**Zod 4** probes for eval with `Function("")` on its first object parse; it
+falls back cleanly, but the browser reports a CSP violation. Turn the probe
+off before your code runs, in `instrumentation-client.ts` (Next 15.3+):
+`import { z } from "zod"; z.config({ jitless: true });`. The console does.
+
+Options: `csp.extend` adds sources per directive, `csp.override` replaces a
+directive, `csp.upgradeInsecureRequests` adds that directive; `permissions`
+changes Permissions-Policy features; `coep` (`"credentialless"`,
+`"require-corp"` or `false`), `coop`, `corp` and `frameOptions` change the
+others. Pass the same header options to `withSaneSecurityHeaders()` so static
+files match the pages. A source with a space, comma or semicolon in it throws.
+
+The Sane console adds its API (`NEXT_PUBLIC_API_URL`), its map tiles
+(`NEXT_PUBLIC_MAPS_TILE_URL`, else OpenStreetMap) and Gravatar to `img-src`
+and `connect-src` (`core/frontend/lib/security/headers.ts`); an app with a
+map does the same for its tile server.
+
 ## Develop
 
 ```bash
@@ -231,7 +333,7 @@ pnpm build        # TypeScript to dist/ (ESM + .d.ts)
 pnpm dev          # the same, watching; keep it running while the console's dev server is up
 pnpm typecheck    # src and tests
 pnpm lint
-pnpm test:unit    # vitest: theme catalog hex values, Button variants, PWA caching rules
+pnpm test:unit    # vitest: theme catalog hex values, Button variants, PWA caching rules, security headers
 ```
 
 CI runs these in the "UI package" job of `.github/workflows/core.yml`.
