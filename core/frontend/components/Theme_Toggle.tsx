@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 
@@ -8,6 +9,8 @@ import { useEffect, useState } from "react";
  * Uses next-themes under the hood (already configured in root layout).
  */
 export function ThemeToggle({ labelledBy }: { labelledBy?: string } = {}) {
+  const t = useTranslations("sane.theme");
+  const tAppearance = useTranslations("sane.account.appearance");
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
@@ -29,16 +32,16 @@ export function ThemeToggle({ labelledBy }: { labelledBy?: string } = {}) {
   }
 
   const options = [
-    { value: "light", label: "Light" },
-    { value: "dark", label: "Dark" },
-    { value: "system", label: "System" },
+    { value: "light", label: t("light") },
+    { value: "dark", label: t("dark") },
+    { value: "system", label: t("system") },
   ] as const;
 
   return (
     <div
       role="group"
       aria-labelledby={labelledBy}
-      aria-label={labelledBy ? undefined : "Color mode"}
+      aria-label={labelledBy ? undefined : tAppearance("colorMode")}
       className="flex gap-1 rounded-lg bg-surface-2 p-1"
     >
       {options.map((opt) => (

@@ -458,25 +458,21 @@ docker compose -f docker-compose.prod.yml exec backend alembic history
 docker compose -f docker-compose.prod.yml exec backend alembic current
 ```
 
-### Database backups
+### Backups
 
-The Postgres data lives in the named volume `sane_postgres_data`. To take
-a logical backup:
+The production stack has a restic backup sidecar (the `backup` service): once
+a day it backs the database and the uploaded files up into a repository off
+the droplet, prunes old snapshots, and can restore and check a snapshot. Turn
+it on with `COMPOSE_PROFILES=backup`, `RESTIC_REPOSITORY` and
+`RESTIC_PASSWORD` in `.env`. Setup, running it by hand, the restore test and
+recovery are in [docs/BACKUPS.md](docs/BACKUPS.md).
+
+A one-off dump before a risky step (an upgrade, a rollback) still works too:
 
 ```bash
 docker compose -f docker-compose.prod.yml exec -T postgres \
   pg_dump -U sane sane | gzip > /opt/sane/core/backups/sane-$(date +%Y%m%d-%H%M%S).sql.gz
 ```
-
-A simple cron entry on the host (`crontab -e`):
-
-```cron
-# Nightly Postgres backup at 03:15 UTC
-15 3 * * * cd /opt/sane/core && mkdir -p backups && docker compose -f docker-compose.prod.yml exec -T postgres pg_dump -U sane sane | gzip > backups/sane-$(date +\%Y\%m\%d).sql.gz && find backups -mtime +14 -delete
-```
-
-For real backups copy them off the droplet (DO Spaces, S3, your laptop —
-anywhere that isn't the same disk).
 
 ### Certificate renewal
 
@@ -535,7 +531,8 @@ scripts/with-secrets.sh docker compose -f docker-compose.prod.yml up -d --build
 
 If the new version applied an Alembic migration that the old version
 can't read, you'll also need to restore Postgres from the most recent
-backup BEFORE running the rollback `up -d`:
+backup BEFORE running the rollback `up -d`: restore a restic snapshot taken
+before the upgrade (docs/BACKUPS.md, "Recover"), or load a one-off dump:
 
 ```bash
 # Restore the latest dump
@@ -562,7 +559,7 @@ Before kicking off the deploy, confirm:
 - [ ] Docker engine + compose plugin installed and user is in `docker` group
 - [ ] `/opt/sane/core/.env` populated (or pointed at 1Password) and `chmod 600`
 - [ ] `/opt/sane/core/keys/sane_sso.pem` exists and `chmod 600`
-- [ ] Backups directory exists at `/opt/sane/core/backups`
+- [ ] Backups set up (docs/BACKUPS.md) and the restore test passes
 - [ ] Stack came up clean (`docker compose ps` shows all healthy)
 - [ ] TLS cert issued and HTTPS endpoint returns `200`
 - [ ] Smoke test passes: `./scripts/deploy-smoke-test.sh https://<DOMAIN>`
