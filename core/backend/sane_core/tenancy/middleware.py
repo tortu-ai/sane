@@ -45,7 +45,13 @@ from sane_core.auth.deps import SESSION_COOKIE_NAME
 from sane_core.auth.service import get_session_by_token, get_user_by_email
 from sane_core.database import get_sessionmaker
 from sane_core.tenancy.errors import error_response
-from sane_core.tenancy.models import AdminActingPersona, Persona, UserActivePersona
+from sane_core.tenancy.models import (
+    AdminActingPersona,
+    Membership,
+    MembershipStatus,
+    Persona,
+    UserActivePersona,
+)
 
 DEFAULT_ACTIVE_PERSONA_HEADER = "X-Active-Persona"
 
@@ -54,13 +60,14 @@ DEFAULT_ACTIVE_PERSONA_HEADER = "X-Active-Persona"
 class Principal:
     """The authenticated caller, as the firewall can currently know them.
 
-    ``tenant_id`` is app-tenancy (a tenant slug), NOT the Microsoft ``tid``
-    claim (see ``tenancy/models.py``). Defaults keep header-shim call sites —
-    ``Principal(user_id=..., tenant_id=...)`` — terse.
+    ``tenant_id`` is app-tenancy (a group id), NOT the Microsoft ``tid``
+    claim (see ``tenancy/models.py``). It is ``None`` for a signed-in user who
+    hasn't picked a group yet (or belongs to none). Defaults keep header-shim
+    call sites — ``Principal(user_id=..., tenant_id=...)`` — terse.
     """
 
     user_id: str
-    tenant_id: str
+    tenant_id: str | None
     email: str | None = None
     is_sane_admin: bool = False
 
@@ -120,11 +127,15 @@ def session_principal_source(
     cookie / invalid session / missing user all yield ``None`` (the firewall
     then treats the caller as having no resolvable persona on scoped routes).
 
-    The tenant is always derived on the server, never from a request header:
-    ``default_tenant`` when set (one shared tenant for every user), else the
-    user's own id (each user is their own tenant). sane-core's ``User`` has no
-    app-tenancy column, so apps that model tenant membership pass their own
-    principal source that looks membership up in the database.
+    The group is always derived on the server, never from a request header:
+
+    * ``default_tenant`` when set (one shared group id for every user);
+    * else the session's active group, if the user is still an approved member;
+    * else the user's only group, if they belong to exactly one;
+    * else ``None``: the firewall answers ``group_required`` on scoped routes.
+
+    Membership is read on every request, so removing someone takes effect at
+    once, even on sessions that already had the group active.
     """
 
     async def _source(request: Request, session: AsyncSession) -> Principal | None:
@@ -137,14 +148,34 @@ def session_principal_source(
         user = await get_user_by_email(session, db_session.user.email)
         if user is None:
             return None
+        tenant_id = default_tenant or await _session_group(
+            session, user_id=user.id, active_tenant_id=db_session.active_tenant_id
+        )
         return Principal(
             user_id=user.id,
-            tenant_id=default_tenant or user.id,
+            tenant_id=tenant_id,
             email=user.email,
             is_sane_admin=user.is_sane_admin,
         )
 
     return _source
+
+
+async def _session_group(
+    session: AsyncSession, *, user_id: str, active_tenant_id: str | None
+) -> str | None:
+    """The group a session works in: its active group, else the user's only one."""
+    result = await session.execute(
+        select(Membership.tenant_id).where(
+            Membership.user_id == user_id, Membership.status == MembershipStatus.APPROVED
+        )
+    )
+    group_ids = list(result.scalars())
+    if active_tenant_id is not None and active_tenant_id in group_ids:
+        return active_tenant_id
+    if len(group_ids) == 1:
+        return group_ids[0]
+    return None
 
 
 class TenancyMiddleware(BaseHTTPMiddleware):
@@ -216,7 +247,7 @@ class TenancyMiddleware(BaseHTTPMiddleware):
 
     # -- request boundary ---------------------------------------------------
 
-    async def dispatch(  # type: ignore[override]  # noqa: PLR0911
+    async def dispatch(  # type: ignore[override]  # noqa: PLR0911, PLR0912
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         path = request.url.path
@@ -245,6 +276,15 @@ class TenancyMiddleware(BaseHTTPMiddleware):
             request.state.email = principal.email
             request.state.is_sane_admin = principal.is_sane_admin
             request.state.persona_id = None
+
+            if principal.tenant_id is None:
+                if exempt:
+                    return await call_next(request)
+                return error_response(
+                    "group_required",
+                    "Pick a group to work in first.",
+                    hint="Set the session's active group.",
+                )
 
             persona_id = await self._resolve_active_persona_id(request, session, principal.user_id)
 

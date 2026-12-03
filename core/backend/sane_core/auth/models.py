@@ -110,6 +110,12 @@ class Session(Base):
     user_agent: Mapped[str | None] = mapped_column(String(500), nullable=True)
     ip_address: Mapped[str | None] = mapped_column(String(45), nullable=True)  # IPv6 fits in 45
 
+    # The group this session is working in (apps with groups). NULL until the
+    # user picks one; the firewall still checks membership on every request.
+    active_tenant_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("tenants.id", ondelete="SET NULL"), nullable=True
+    )
+
     created_at: Mapped[datetime] = timestamp_column()
 
     user: Mapped[User] = relationship("User", back_populates="sessions", lazy="selectin")

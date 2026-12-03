@@ -16,13 +16,19 @@ are unchanged.
 
 Name-collision guard (build spec D2)
 ------------------------------------
-The ``tenant_id`` modelled here is **app-tenancy** — a plain, indexed string key
-(a tenant *slug*), the isolation boundary an application draws around its own
-rows. It is a DISTINCT concept from ``sane_core.auth.models.ExternalIdentity``'s
-``tenant_id``, which stores the Microsoft ``tid`` IdP claim. The two are never
-aliased. App-tenancy ``tenant_id`` is intentionally **NOT** a hard FK to the
-optional :class:`Tenant` table (it stays a plain string, matching CF exactly),
-so adopting tenancy never forces an FK migration on an app's existing rows.
+The ``tenant_id`` modelled here is **app-tenancy**: the group an app's rows
+belong to. It is a DISTINCT concept from
+``sane_core.auth.models.ExternalIdentity``'s ``tenant_id``, which stores the
+Microsoft ``tid`` IdP claim. The two are never aliased.
+
+Groups
+------
+A *group* is a :class:`Tenant` row. Every scoped row's ``tenant_id`` is a real
+foreign key to ``tenants.id`` (it was a plain slug string before), so a row can
+never point at a group that doesn't exist. People join a group through a
+:class:`Membership`, which carries their :class:`Role` in that group; an
+:class:`Invite` is how someone is asked to join. What a role may do is decided
+in :mod:`sane_core.access`.
 
 These tables are inert unless an app opts into tenancy
 (``create_sane_app(enable_tenancy=True)`` / ``settings.tenancy_enabled``).
@@ -31,6 +37,7 @@ These tables are inert unless an app opts into tenancy
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from enum import StrEnum
 
 import sqlalchemy as sa
 from sqlalchemy import (
@@ -56,14 +63,11 @@ _new_uuid = new_uuid
 
 
 class Tenant(Base, UUIDMixin, TimestampMixin):
-    """OPTIONAL first-class tenant record (build spec D2).
+    """A group: the boundary an app draws around its rows.
 
-    Apps that want a real tenant registry (display name, provisioning
-    timestamps, uniqueness on a human ``slug``) can use this table. It is NOT
-    required: scoped rows carry ``tenant_id`` as a plain string (the slug), so
-    tenancy works with or without a populated ``tenants`` table. ``id`` is the
-    surrogate UUID key (from :class:`~sane_core.database.UUIDMixin`); ``slug``
-    is the value that appears as ``tenant_id`` on scoped rows.
+    ``id`` (a UUID, from :class:`~sane_core.database.UUIDMixin`) is the value
+    that appears as ``tenant_id`` on every scoped row, as a real foreign key.
+    ``slug`` is a unique, human-readable handle for URLs and admin screens.
     """
 
     __tablename__ = "tenants"
@@ -92,7 +96,9 @@ class Persona(Base, ProvenanceMixin, TimestampMixin):
     )
 
     persona_id: Mapped[str] = mapped_column(String(100), primary_key=True)
-    tenant_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    tenant_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False
+    )
     display_name: Mapped[str] = mapped_column(String(200), nullable=False)
     active: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=sa.true()
@@ -169,11 +175,14 @@ class TenantScopedMixin:
     ``declared_attr`` ``__table_args__``), matching CF's per-table
     ``ix_<table>_tenant_id_persona_id`` index exactly.
 
-    ``tenant_id`` is a plain indexed String key (the tenant slug), NOT an FK —
-    see the module docstring.
+    ``tenant_id`` is a real foreign key to ``tenants.id``. Deleting a group
+    that still owns rows is refused (``RESTRICT``): data is kept, and removing
+    it is a separate, deliberate step.
     """
 
-    tenant_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    tenant_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False
+    )
     persona_id: Mapped[str] = mapped_column(String(100), nullable=False)
 
     @declared_attr.directive
@@ -185,3 +194,131 @@ class TenantScopedMixin:
                 "persona_id",
             ),
         )
+
+
+# ---------------------------------------------------------------------------
+# Groups: roles, memberships, invites
+# ---------------------------------------------------------------------------
+
+
+class MembershipStatus(StrEnum):
+    """Where a person stands in a group."""
+
+    PENDING = "pending"  # asked to join; not yet let in
+    APPROVED = "approved"  # a member; the only status that grants access
+    REMOVED = "removed"  # was a member; kept for the record
+
+
+class Role(Base, UUIDMixin, TimestampMixin):
+    """A role a member can hold in a group (``admin``, ``member``, ...).
+
+    Rows mirror the roles registered in :mod:`sane_core.access`, so a
+    membership's role is a real foreign key. ``owner`` is ``"sane"`` for Sane's
+    own roles and the app's id for an app's roles (whose keys then start with
+    ``"<app>."``). ``label_key`` is the UI string key for the role's name.
+    """
+
+    __tablename__ = "roles"
+
+    key: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    owner: Mapped[str] = mapped_column(String(100), nullable=False)
+    label_key: Mapped[str] = mapped_column(String(200), nullable=False)
+
+    def __repr__(self) -> str:
+        return f"<Role key={self.key!r} owner={self.owner!r}>"
+
+
+class Membership(Base, UUIDMixin, TimestampMixin):
+    """One person in one group, with their role there.
+
+    At most one row per (user, group): leaving and rejoining reuses the row.
+    Only an ``approved`` membership grants access.
+    """
+
+    __tablename__ = "memberships"
+    __table_args__ = (
+        UniqueConstraint("user_id", "tenant_id", name="uq_memberships_user_id_tenant_id"),
+        Index("ix_memberships_tenant_id", "tenant_id"),
+    )
+
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    tenant_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    role_key: Mapped[str] = mapped_column(
+        String(100), ForeignKey("roles.key", ondelete="RESTRICT"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    invited_by_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+    def __repr__(self) -> str:
+        return (
+            f"<Membership user_id={self.user_id!r} tenant_id={self.tenant_id!r} "
+            f"role={self.role_key!r} status={self.status!r}>"
+        )
+
+
+class RolePermissionOverride(Base, UUIDMixin, TimestampMixin):
+    """A group's change to what one role may do there.
+
+    A role's permissions are set for the whole install in code
+    (:mod:`sane_core.access`). Where the app allows it, a group can grant
+    (``allowed=True``) or take away (``allowed=False``) one permission from one
+    role, for that group only.
+    """
+
+    __tablename__ = "role_permission_overrides"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "role_key",
+            "permission",
+            name="uq_role_permission_overrides_tenant_id_role_key_permission",
+        ),
+    )
+
+    tenant_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    role_key: Mapped[str] = mapped_column(
+        String(100), ForeignKey("roles.key", ondelete="CASCADE"), nullable=False
+    )
+    permission: Mapped[str] = mapped_column(String(100), nullable=False)
+    allowed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+
+class Invite(Base, UUIDMixin, TimestampMixin):
+    """An invitation for an email address to join a group with a role.
+
+    Only a SHA-256 hash of the invite token is stored; the raw token lives in
+    the link sent to ``email``. An invite is used once: accepting it sets
+    ``accepted_at`` / ``accepted_by_id``.
+    """
+
+    __tablename__ = "invites"
+    __table_args__ = (Index("ix_invites_tenant_id_email", "tenant_id", "email"),)
+
+    tenant_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    email: Mapped[str] = mapped_column(String(255), nullable=False)
+    role_key: Mapped[str] = mapped_column(
+        String(100), ForeignKey("roles.key", ondelete="RESTRICT"), nullable=False
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    invited_by_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    accepted_by_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    def __repr__(self) -> str:
+        return f"<Invite tenant_id={self.tenant_id!r} email={self.email!r}>"

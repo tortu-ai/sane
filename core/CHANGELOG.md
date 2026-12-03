@@ -15,6 +15,43 @@ which use the same procedure with elevated priority.
 
 ## [Unreleased]
 
+### Added
+
+- **Groups, memberships, roles and invites** (`sane_core.tenancy`). A group is a
+  `tenants` row. People join through a `memberships` row (one per person per
+  group, status `pending`, `approved` or `removed`) that carries their role.
+  `create_group` makes the creator its admin; a group always keeps at least
+  one admin. Invites store only a SHA-256 hash of the token, expire after 7
+  days, are used once, and can only be accepted by a signed-in user whose
+  email matches the invite. A newer invite to the same address revokes the
+  older one.
+- **Roles and permission checks** (`sane_core.access`). Sane's roles are
+  `admin`, `member` and `viewer` for every group, over Sane's permissions
+  (`group.view`, `group.edit`, `members.view`, `members.invite`,
+  `members.manage`). Apps register their own, prefixed with their id
+  (`bugout.responder`); a duplicate or clashing name is refused with an error
+  that names its owner. `check_permission` and the `require_permission`
+  dependency answer yes for a Sane super admin and otherwise ask the install's
+  checker: `TableChecker` (membership + role, plus per-group overrides where
+  the app turns them on) or `CasbinChecker`, a hook for a pycasbin enforcer
+  (Sane doesn't depend on casbin).
+- **Active group on sessions** (`sessions.active_tenant_id`). The default
+  session principal source uses it when the user is still an approved member,
+  else the user's only group. With no group, scoped routes answer
+  `group_required` (403); exempt routes still work.
+
+### Changed (breaking)
+
+- **`tenant_id` is a real foreign key to `tenants.id`** on `personas` and on
+  every table using `TenantScopedMixin` (it was a plain slug string). Deleting
+  a group that still owns rows is refused. The migration moves existing
+  persona slugs to tenant ids, creating a tenant for any slug without one.
+  Apps with their own scoped tables need the same step in their own
+  migration.
+- **The session principal source no longer treats each user as their own
+  tenant.** The group comes from `default_tenant` (now a group id), else
+  membership.
+
 ### Security
 
 - **Passwords are hashed with Argon2id** through pwdlib, replacing passlib
