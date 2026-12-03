@@ -84,6 +84,18 @@ services:
       - MAGIC_LINK_RATE_LIMIT_PER_EMAIL
       - MAGIC_LINK_RATE_LIMIT_PER_IP
       - MAGIC_LINK_RATE_WINDOW_MINUTES
+      - RATE_LIMIT_ENABLED
+      - RATE_LIMIT_STORAGE_URI
+      - RATE_LIMIT_LOGIN
+      - RATE_LIMIT_REGISTER
+      - RATE_LIMIT_MAGIC_LINK_REQUEST
+      - RATE_LIMIT_MAGIC_LINK_VERIFY
+      - TRUSTED_PROXIES
+      - LOG_LEVEL
+      - LOG_FORMAT
+      - SENTRY_DSN
+      - SENTRY_ENVIRONMENT
+      - SENTRY_TRACES_SAMPLE_RATE
       - SANE_MODEL_PROVIDER
       - SANE_MODEL_NAME
       - ANTHROPIC_API_KEY
@@ -108,6 +120,10 @@ services:
     # The magic-link rate limiter is per-worker in-process, so adding workers
     # multiplies the effective cap. Revisit alongside a shared-store limiter
     # (Redis) in v0.2.0.
+    # --proxy-headers with "*": uvicorn takes the client IP from the left-most
+    # X-Forwarded-For hop. That is safe only because nginx (the one way in; the
+    # backend publishes no port) overwrites X-Forwarded-For with $remote_addr
+    # instead of appending to what the client sent. Keep the two in step.
     command: ["uvicorn", "sane_core.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--proxy-headers", "--forwarded-allow-ips", "*"]
     restart: unless-stopped
 
