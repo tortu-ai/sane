@@ -59,7 +59,7 @@ RUN cmake -S libde265 -B libde265/build \
         -DENABLE_SDL=OFF \
         -DENABLE_SHERLOCK265=OFF \
     && cmake --build libde265/build -j"$(nproc)" \
-    && cmake --install libde265/build
+    && cmake --install libde265/build --strip
 
 # libheif: libde265 built in; every other codec, the plugin loader, the
 # uncompressed codec, the tools and the tests off.
@@ -84,7 +84,7 @@ RUN cmake -S libheif -B libheif/build \
         -DWITH_EXAMPLE_HEIF_VIEW=OFF -DWITH_GDK_PIXBUF=OFF \
         -DBUILD_TESTING=OFF -DBUILD_DOCUMENTATION=OFF \
     && cmake --build libheif/build -j"$(nproc)" \
-    && cmake --install libheif/build
+    && cmake --install libheif/build --strip
 
 # What the runtime needs: the two shared libraries, their licences (LGPL-3.0
 # and the GPL-3.0 text it builds on) and where their exact source is.

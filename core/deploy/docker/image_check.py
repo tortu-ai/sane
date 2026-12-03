@@ -40,12 +40,15 @@ from pathlib import Path
 
 HEIF_ROOT = Path("/opt/heif")
 
+LGPL_2_1 = "LGPL-2.1-or-later"
+LGPL_3 = "LGPL-3.0-or-later"
+
 #: Debian packages whose copyright file names GPL for files that are not in
 #: the shared library loaded here. Value: (licence of that library, why).
 #: Reviewed against bookworm's copyright files.
 REVIEWED_DEBIAN: dict[str, tuple[str, str]] = {
     "libc6": (
-        "LGPL-2.1-or-later",
+        LGPL_2_1,
         "glibc's libraries are LGPL; its GPL covers some programs, not libc/libm",
     ),
     "libgcc-s1": (
@@ -56,15 +59,15 @@ REVIEWED_DEBIAN: dict[str, tuple[str, str]] = {
         "GPL-3.0-or-later WITH GCC-exception-3.1",
         "the GCC runtime library exception allows linking any program",
     ),
-    "libcrypt1": ("LGPL-2.1-or-later", "libxcrypt; GPL covers only its autoconf files"),
+    "libcrypt1": (LGPL_2_1, "libxcrypt; GPL covers only its autoconf files"),
     "libssl3": ("Apache-2.0", "GPL-1+ covers a vendored Perl build module"),
     "libffi8": ("MIT", "GPL covers build scripts, the test suite and debian/"),
     "libbz2-1.0": ("bzip2-1.0.6", "GPL-2 covers debian/ only"),
     "liblzma5": ("0BSD", "liblzma is public domain/0BSD; GPL covers scripts and debian/"),
     "libsqlite3-0": ("blessing", "SQLite is public domain; GPL-2+ covers debian/ only"),
     "libuuid1": ("BSD-3-Clause", "util-linux's libuuid is BSD-3-Clause; GPL covers its tools"),
-    "libblkid1": ("LGPL-2.1-or-later", "util-linux's libblkid is LGPL; GPL covers its tools"),
-    "libmount1": ("LGPL-2.1-or-later", "util-linux's libmount is LGPL; GPL covers its tools"),
+    "libblkid1": (LGPL_2_1, "util-linux's libblkid is LGPL; GPL covers its tools"),
+    "libmount1": (LGPL_2_1, "util-linux's libmount is LGPL; GPL covers its tools"),
     "libselinux1": ("public-domain", "GPL covers no file of the library"),
     "libpcre2-8-0": ("BSD-3-Clause", "GPL covers the build scripts only"),
     "libgmp10": ("LGPL-3.0-or-later OR GPL-2.0-or-later", "dual-licensed; LGPL chosen"),
@@ -72,10 +75,10 @@ REVIEWED_DEBIAN: dict[str, tuple[str, str]] = {
     "libhogweed6": ("LGPL-3.0-or-later OR GPL-2.0-or-later", "dual-licensed; LGPL chosen"),
     "libidn2-0": ("LGPL-3.0-or-later OR GPL-2.0-or-later", "dual-licensed; LGPL chosen"),
     "libunistring2": ("LGPL-3.0-or-later OR GPL-2.0-or-later", "dual-licensed; LGPL chosen"),
-    "libtasn1-6": ("LGPL-2.1-or-later", "GPL covers the tools, not the library"),
-    "libgnutls30": ("LGPL-2.1-or-later", "GPL covers the tools and extra libs, not libgnutls"),
+    "libtasn1-6": (LGPL_2_1, "GPL covers the tools, not the library"),
+    "libgnutls30": (LGPL_2_1, "GPL covers the tools and extra libs, not libgnutls"),
     "libp11-kit0": ("BSD-3-Clause", "GPL covers build files only"),
-    "libkeyutils1": ("LGPL-2.1-or-later", "the library is LGPL; GPL covers the keyctl tool"),
+    "libkeyutils1": (LGPL_2_1, "the library is LGPL; GPL covers the keyctl tool"),
     "libcom-err2": ("MIT", "e2fsprogs' lib/et is MIT; GPL covers the file system tools"),
     "libsasl2-2": ("BSD-Attribution", "Cyrus SASL; GPL covers build files only"),
 }
@@ -110,14 +113,14 @@ VENDORED: dict[str, str] = {
     "libk5crypto": "MIT",
     "libkrb5support": "MIT",
     "libcom_err": "MIT",
-    "libkeyutils": "LGPL-2.1-or-later",
-    "libcrypt": "LGPL-2.1-or-later",
+    "libkeyutils": LGPL_2_1,
+    "libcrypt": LGPL_2_1,
     "liblber": "OLDAP-2.8",
     "libldap": "OLDAP-2.8",
     "libsasl2": "BSD-Attribution",
     # pillow_heif.libs: only in pillow-heif's wheel, never in the image
-    "libheif": "LGPL-3.0-or-later",
-    "libde265": "LGPL-3.0-or-later",
+    "libheif": LGPL_3,
+    "libde265": LGPL_3,
     "libx265": "GPL-2.0-or-later",
 }
 
@@ -288,7 +291,7 @@ def classify(  # noqa: PLR0911 - one return per kind of library
         copying = (doc / "COPYING").read_text() if (doc / "COPYING").is_file() else ""
         if "GNU Lesser General Public License" not in copying:
             return f"source build {name} {version}", "UNKNOWN", "COPYING missing or not LGPL"
-        return f"source build {name} {version}", "LGPL-3.0-or-later", ""
+        return f"source build {name} {version}", LGPL_3, ""
     if real.is_relative_to(Path("/usr/local/lib")) and (
         "python3" in str(real) or real.name.startswith("libpython")
     ):
