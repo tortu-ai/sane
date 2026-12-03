@@ -26,10 +26,13 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from sane_core.auth.oauth import MICROSOFT_CONSUMER_TID, _microsoft_tid_predicate
 from sane_core.config import Settings, get_settings
 from sane_core.database import get_db, reset_engine
 from sane_core.main import create_app
+from sane_core.plugins.builtin.oauth_connect.oauth import (
+    MICROSOFT_CONSUMER_TID,
+    _microsoft_tid_predicate,
+)
 
 # ---------------------------------------------------------------------------
 # Helpers

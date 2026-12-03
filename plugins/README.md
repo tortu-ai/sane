@@ -42,7 +42,8 @@ a plugin folder. A socket name is a contract, so it stays as it is.
 ## Status
 
 All 14 plugins exist as documented stubs: README and Spec-Kit scaffolds with
-no source yet.
+no source yet, except `oauth-connect`, whose code ships inside sane-core as a
+built-in so sign-in is on by default (see its README).
 
 | Plugin | Socket | What it does |
 |---|---|---|
@@ -51,7 +52,7 @@ no source yet.
 | [`app-registry/`](./app-registry/) | `app-registry` (planned) | Hub-side satellite registry (hub-install-only) |
 | [`theming/`](./theming/) | `theming` (planned) | Default theming plugin; ships Design Agent as an LLM-driven target adapter (D11) |
 | [`lumen/`](./lumen/) | `llm-provider` (planned) | Default LLM provider. Local-first (oMLX, Ollama, LM Studio, Goose); cloud opt-in |
-| [`oauth-connect/`](./oauth-connect/) | `oauth-connect` (planned) | Default OAuth provider (Google, Apple, GitHub, generic OAuth 2.0 / OIDC) |
+| [`oauth-connect/`](./oauth-connect/) | none (on by default, ships in sane-core) | Google, Microsoft and magic-link sign-in on Authlib; outside accounts next |
 | [`api-key-connect/`](./api-key-connect/) | `api-key-connect` (planned) | Default API-key provider (GitHub PAT, WordPress, Stripe, generic) |
 | [`quarry/`](./quarry/) | `datamine.acquire` (planned) | Pulls raw resources from sources (file, mail, web, code, RSS, APIs) |
 | [`foundry/`](./foundry/) | `datamine.refine` (planned) | Transforms raw → structured (classify, enrich, normalize, dedupe) |
