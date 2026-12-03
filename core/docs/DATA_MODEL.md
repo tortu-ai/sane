@@ -141,3 +141,29 @@ reads `Authorization: Bearer sane_...`, answers 401 (`service_key_invalid`)
 for a missing, unknown, revoked or expired key and 403 when the key lacks the
 permission. An app key may name the group it works in with the
 `X-Sane-Group` header; a group's key works only in its own group.
+
+## Audit log (`audit_events`)
+
+An append-only record of changes (`sane_core.audit`). Write a row with
+`record_audit(db, action=..., actor=..., ...)` from the service function
+that makes the change, in the same transaction.
+
+| Column | Type | Notes |
+|---|---|---|
+| `occurred_at` | timestamp | |
+| `actor_kind`, `actor_id` | | who did it: `user`, `service_key` or `system` |
+| `acting_as_kind`, `acting_as_id` | null | whom they acted as (a key's app or group; an admin's persona) |
+| `tenant_id` | null | the group it happened in |
+| `action` | `String(100)` | `<thing>.<verb>`: `user.delete`, `connection.create` |
+| `target_kind`, `target_id` | null | what it was done to |
+| `request_id` | null | from `sane_core.audit.request_id_var` when something sets it |
+| `details` | JSONB, null | small context, never secrets |
+
+The ids are plain strings, not foreign keys (an exception to rule 5), so the
+history outlives the users, groups and keys it names. The ORM refuses to
+update or delete a row. `record_audit` drops any `details` key whose name
+looks like a secret and refuses details over 2000 characters.
+
+Sane records these today: `user.profile.update`, `user.delete`,
+`connection.create`, `connection.update`, `connection.delete`,
+`connections.rotate_keys`, `service_key.issue`, `service_key.revoke`.

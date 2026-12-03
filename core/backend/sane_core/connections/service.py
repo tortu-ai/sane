@@ -15,11 +15,13 @@ import json
 import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from pydantic import TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from sane_core.audit.service import record_audit
 from sane_core.auth.models import User
 from sane_core.connections import crypto, tokens
 from sane_core.connections.models import Connection, HealthStatus, OwnerKind
@@ -31,6 +33,10 @@ from sane_core.connections.schemas import (
     CredentialPayload,
 )
 from sane_core.tenancy.models import Tenant
+
+if TYPE_CHECKING:
+    from sane_core.service_keys.service import ServicePrincipal
+
 
 logger = logging.getLogger(__name__)
 
@@ -110,6 +116,34 @@ async def _check_owner_exists(db: AsyncSession, owner: ConnectionOwner) -> None:
         raise UnknownOwnerError(msg)
 
 
+async def _audit(
+    db: AsyncSession,
+    action: str,
+    *,
+    owner: User | ConnectionOwner,
+    actor: User | ServicePrincipal | None,
+    connection: Connection,
+    details: dict | None = None,
+) -> None:
+    """Record a connection change. The actor defaults to a user owner."""
+    resolved = _as_owner(owner)
+    if actor is None and isinstance(owner, User):
+        actor = owner
+    await record_audit(
+        db,
+        action=action,
+        actor=actor,
+        tenant_id=resolved.id if resolved.kind is OwnerKind.GROUP else None,
+        target_kind="connection",
+        target_id=connection.id,
+        details={
+            "owner": str(resolved),
+            "provider_type": connection.provider_type.value,
+            **(details or {}),
+        },
+    )
+
+
 # ---------------------------------------------------------------------------
 # CRUD
 # ---------------------------------------------------------------------------
@@ -134,12 +168,17 @@ async def get_connection(
 
 
 async def create_connection(
-    db: AsyncSession, *, owner: User | ConnectionOwner, payload: ConnectionCreate
+    db: AsyncSession,
+    *,
+    owner: User | ConnectionOwner,
+    payload: ConnectionCreate,
+    actor: User | ServicePrincipal | None = None,
 ) -> Connection:
     """Encrypt the credential payload and persist it for *owner*.
 
     A :class:`ConnectionOwner` for a user or group must name one that
-    exists (:class:`UnknownOwnerError` otherwise).
+    exists (:class:`UnknownOwnerError` otherwise). Records a
+    ``connection.create`` audit event by *actor* (default: a user owner).
     """
     resolved = _as_owner(owner)
     if isinstance(owner, ConnectionOwner):
@@ -165,6 +204,14 @@ async def create_connection(
         resolved,
         connection.provider_type.value,
     )
+    await _audit(
+        db,
+        "connection.create",
+        owner=owner,
+        actor=actor,
+        connection=connection,
+        details={"name": connection.name},
+    )
     return connection
 
 
@@ -174,13 +221,17 @@ async def update_connection(
     owner: User | ConnectionOwner,
     connection: Connection,
     payload: ConnectionUpdate,
+    actor: User | ServicePrincipal | None = None,
 ) -> Connection:
-    """Mutate an existing connection in place.
+    """Mutate an existing connection in place; records ``connection.update``.
 
     Provider type is immutable; the discriminated union would refuse a
     credentials change that switches type, but we also guard at the service
     layer for defense in depth.
     """
+    fields = [
+        name for name in ("name", "scope", "credentials") if getattr(payload, name) is not None
+    ]
     if payload.name is not None:
         connection.name = payload.name.strip()
     if payload.scope is not None:
@@ -204,18 +255,41 @@ async def update_connection(
         _as_owner(owner),
         connection.provider_type.value,
     )
+    await _audit(
+        db,
+        "connection.update",
+        owner=owner,
+        actor=actor,
+        connection=connection,
+        details={"fields": fields},
+    )
     return connection
 
 
 async def delete_connection(
-    db: AsyncSession, *, owner: User | ConnectionOwner, connection: Connection
+    db: AsyncSession,
+    *,
+    owner: User | ConnectionOwner,
+    connection: Connection,
+    actor: User | ServicePrincipal | None = None,
 ) -> None:
-    """Remove a connection. Idempotent from the router's perspective (caller checks existence first)."""
+    """Remove a connection; records ``connection.delete``.
+
+    Idempotent from the router's perspective (caller checks existence first).
+    """
     logger.info(
         "connection.deleted id=%s owner=%s type=%s",
         connection.id,
         _as_owner(owner),
         connection.provider_type.value,
+    )
+    await _audit(
+        db,
+        "connection.delete",
+        owner=owner,
+        actor=actor,
+        connection=connection,
+        details={"name": connection.name},
     )
     await db.delete(connection)
     await db.flush()
@@ -301,6 +375,15 @@ async def rotate_connection_keys(db: AsyncSession, *, batch_size: int = 200) -> 
             ).scalars()
         )
         if not batch:
+            await record_audit(
+                db,
+                action="connections.rotate_keys",
+                details={
+                    "key_version": result.current_version,
+                    "rotated": result.rotated,
+                    "failed": len(result.failed),
+                },
+            )
             return result
         for connection in batch:
             try:

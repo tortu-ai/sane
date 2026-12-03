@@ -23,6 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sane_core.access.registry import AccessClashError, get_access_registry
+from sane_core.audit.service import record_audit
 from sane_core.auth.models import User
 from sane_core.errors import AuthzError, NotFoundError, SaneError, ValidationError
 from sane_core.service_keys.models import ServiceKey, ServiceKeyOwnerKind
@@ -150,6 +151,21 @@ async def issue_service_key(
     )
     db.add(key)
     await db.flush()
+    await record_audit(
+        db,
+        action="service_key.issue",
+        actor=created_by,
+        tenant_id=owner.id if owner.kind is ServiceKeyOwnerKind.GROUP else None,
+        target_kind="service_key",
+        target_id=key.id,
+        details={
+            "owner": f"{owner.kind.value}:{owner.id}",
+            "name": key.name,
+            "prefix": prefix,
+            "permissions": granted,
+            "expires_at": expires_at.isoformat() if expires_at else None,
+        },
+    )
     return IssuedServiceKey(key=key, raw_key=raw_key)
 
 
@@ -164,7 +180,11 @@ async def list_service_keys(db: AsyncSession, *, owner: ServiceKeyOwner) -> list
 
 
 async def revoke_service_key(
-    db: AsyncSession, *, owner: ServiceKeyOwner, key_id: str
+    db: AsyncSession,
+    *,
+    owner: ServiceKeyOwner,
+    key_id: str,
+    revoked_by: User | None = None,
 ) -> ServiceKey:
     """Revoke one of *owner*'s keys. Revoking twice keeps the first time."""
     key = await db.get(ServiceKey, key_id)
@@ -173,6 +193,15 @@ async def revoke_service_key(
     if key.revoked_at is None:
         key.revoked_at = datetime.now(UTC)
         await db.flush()
+        await record_audit(
+            db,
+            action="service_key.revoke",
+            actor=revoked_by,
+            tenant_id=owner.id if owner.kind is ServiceKeyOwnerKind.GROUP else None,
+            target_kind="service_key",
+            target_id=key.id,
+            details={"owner": f"{owner.kind.value}:{owner.id}", "prefix": key.prefix},
+        )
     return key
 
 
