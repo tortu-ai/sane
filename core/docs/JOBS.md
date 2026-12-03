@@ -17,7 +17,7 @@ to Postgres through psycopg 3 (LGPL-3.0, used unmodified as a library).
 - **The `procrastinate` schema**: procrastinate's tables, types and
   functions live in a Postgres schema of their own, next to Sane's tables.
   Alembic migration `d24ca4ea7cc2` creates it from a copy of procrastinate
-  3.12.0's `schema.sql` (`backend/alembic/sql/`); downgrading drops it and
+  3.12.0's `schema.sql` (`backend/sane_core/alembic/sql/`); downgrading drops it and
   every job in it. Job connections set `search_path=procrastinate`, because
   procrastinate writes its SQL without schema names.
 - **The worker**: `python -m sane_core.cli jobs worker`. It loads the

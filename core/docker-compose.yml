@@ -102,7 +102,6 @@ services:
       JOBS_MODULES: ${JOBS_MODULES:-}
     volumes:
       - ./backend/sane_core:/app/sane_core:cached
-      - ./backend/alembic:/app/alembic:cached
     depends_on:
       backend:
         condition: service_healthy
