@@ -84,7 +84,6 @@ services:
     volumes:
       # Live-edit backend source — uvicorn --reload picks up changes.
       - ./backend/sane_core:/app/sane_core:cached
-      - ./backend/alembic:/app/alembic:cached
       - ./backend/tests:/app/tests:cached
     depends_on:
       postgres:
@@ -106,7 +105,6 @@ services:
       JOBS_MODULES: ${JOBS_MODULES:-}
     volumes:
       - ./backend/sane_core:/app/sane_core:cached
-      - ./backend/alembic:/app/alembic:cached
     depends_on:
       backend:
         condition: service_healthy
