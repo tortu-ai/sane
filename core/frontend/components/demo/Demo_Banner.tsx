@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import { getProviders, type DemoInfo } from "@/lib/api/auth";
@@ -8,13 +9,14 @@ import { demoBannerText } from "@/lib/demo";
 
 /** The banner itself: nothing unless this is a demo site. */
 export function DemoBannerView({ info }: { info: DemoInfo | null }) {
+  const t = useTranslations("sane.demo");
   if (!info) return null;
   return (
     <div
       role="status"
       className="w-full border-b border-amber-300 bg-amber-50 px-4 py-1.5 text-center text-sm text-amber-900"
     >
-      {demoBannerText(info)}
+      {demoBannerText(t, info)}
     </div>
   );
 }

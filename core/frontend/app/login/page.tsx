@@ -196,7 +196,7 @@ function LoginPageInner() {
       useAuthStore.setState({ user, hydrated: true, error: null });
       router.push("/dashboard");
     } catch (err) {
-      setDemoError(err instanceof ApiError ? err.detail : "Couldn't open the demo. Please try again.");
+      setDemoError(err instanceof ApiError ? err.detail : t("demo.signIn.error"));
       setDemoPending(false);
     }
   };

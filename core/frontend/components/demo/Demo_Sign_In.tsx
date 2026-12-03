@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import { Button } from "@/components/ui/button";
-import { DEMO_SIGN_IN_LABEL, DEMO_SIGN_IN_NOTE, DEMO_SIGN_IN_PENDING } from "@/lib/demo";
 
 export interface DemoSignInViewProps {
   /** True only on a demo site (`/auth/providers` carried `demo`). */
@@ -14,13 +15,14 @@ export interface DemoSignInViewProps {
 
 /** The one-click "try the demo" button: nothing unless this is a demo site. */
 export function DemoSignInView({ available, pending, error, onTry }: DemoSignInViewProps) {
+  const t = useTranslations("sane.demo.signIn");
   if (!available) return null;
   return (
     <div className="space-y-2">
       <Button type="button" className="w-full" onClick={onTry} disabled={pending}>
-        {pending ? DEMO_SIGN_IN_PENDING : DEMO_SIGN_IN_LABEL}
+        {pending ? t("pending") : t("label")}
       </Button>
-      <p className="text-xs text-muted-foreground text-center">{DEMO_SIGN_IN_NOTE}</p>
+      <p className="text-xs text-muted-foreground text-center">{t("note")}</p>
       {error ? (
         <p role="alert" className="text-sm text-destructive">
           {error}

@@ -183,6 +183,18 @@
         "expires": "Expires {when}.",
         "auditRows": "Audit log: {count, plural, one {# row} other {# rows}}."
       }
+    },
+    "demo": {
+      "banner": {
+        "hours": "Demo: data resets {hours, plural, one {every hour} other {every # hours}}",
+        "minutes": "Demo: data resets {minutes, plural, one {every minute} other {every # minutes}}"
+      },
+      "signIn": {
+        "label": "Try the demo",
+        "pending": "Opening the demo…",
+        "note": "Signs you in as a demo user. Anything you change is reset.",
+        "error": "Couldn't open the demo. Please try again."
+      }
     }
   }
 }
