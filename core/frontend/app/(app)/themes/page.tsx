@@ -3,15 +3,15 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Badge } from "@tortu-ai/sane-ui/ui/badge";
+import { Button } from "@tortu-ai/sane-ui/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
+} from "@tortu-ai/sane-ui/ui/card";
 import { ApiError } from "@/lib/api/client";
 import {
   activateTheme,
@@ -19,7 +19,7 @@ import {
   listThemes,
   type ThemePublic,
 } from "@/lib/api/themes";
-import { applyTokensToDocument } from "@/lib/theme-injector";
+import { applyTokensToDocument } from "@tortu-ai/sane-ui/theme";
 
 export default function ThemesPage() {
   const [themes, setThemes] = useState<ThemePublic[]>([]);

@@ -3,68 +3,83 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@tortu-ai/sane-ui/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+} from "@tortu-ai/sane-ui/ui/card";
+import { Input } from "@tortu-ai/sane-ui/ui/input";
+import { Label } from "@tortu-ai/sane-ui/ui/label";
+import { DemoSignInView } from "@/components/demo/Demo_Sign_In";
 import { ApiError } from "@/lib/api/client";
 import {
+  demoSignIn,
   getProviders,
   me,
   requestMagicLink,
   type ProvidersResponse,
 } from "@/lib/api/auth";
+import { syncLocaleCookie } from "@/lib/i18n/locale-cookie";
 import { useAuthStore } from "@/lib/stores/auth";
 import { isTwoStepChallenge, TWO_STEP_PATH } from "@/lib/auth/two-step";
 
 type Mode = "login" | "register";
+type T = ReturnType<typeof useTranslations<"sane">>;
 
-const loginSchema = z.object({
-  email: z.string().email("Enter a valid email"),
-  password: z.string().min(1, "Password is required"),
-});
+const PASSWORD_MIN = 8;
 
-const registerSchema = z.object({
-  email: z.string().email("Enter a valid email"),
-  password: z.string().min(8, "Password must be at least 8 characters"),
-});
-
-type FormValues = z.infer<typeof loginSchema>;
-
-// Notice messages surfaced from ?notice=... query parameters.
-// The backend redirects to /login?notice=<key> after refused OAuth flows
-// per contracts/auth-api.md. Magic-link flows add their own keys later
-// (Phase 4). Unrecognized keys fall back to a generic refusal message so
-// the UI never shows a raw "notice=foo" string.
-const NOTICE_MESSAGES: Record<string, string> = {
-  oauth_cancelled: "You cancelled the sign-in. Please try again when ready.",
-  oauth_invalid: "That sign-in attempt couldn't be verified. Please try again.",
-  oauth_rejected:
-    "That account isn't accepted by this app. Try a different sign-in method.",
-  signup_closed:
-    "Sign-ups are closed here. Ask someone who runs this app for an invite.",
-  account_deleted: "This account was deleted, so it can't sign in.",
-};
-
-function noticeMessage(key: string | null): string | null {
-  if (key === null) return null;
-  return NOTICE_MESSAGES[key] ?? "Sign-in couldn't be completed. Please try again.";
+function credentialsSchema(t: T, mode: Mode) {
+  return z.object({
+    email: z.string().email(t("validation.email")),
+    password:
+      mode === "login"
+        ? z.string().min(1, t("validation.passwordRequired"))
+        : z.string().min(PASSWORD_MIN, t("validation.passwordMin", { min: PASSWORD_MIN })),
+  });
 }
 
-const OAUTH_LABELS: Record<string, string> = {
-  google: "Continue with Google",
-  microsoft: "Continue with Microsoft",
-};
+type FormValues = z.infer<ReturnType<typeof credentialsSchema>>;
+
+// Notices surfaced from ?notice=... query parameters. The backend redirects
+// to /login?notice=<key> after refused OAuth flows per contracts/auth-api.md.
+// Unrecognized keys fall back to a generic refusal message so the UI never
+// shows a raw "notice=foo" string.
+const NOTICES = [
+  "oauth_cancelled",
+  "oauth_invalid",
+  "oauth_rejected",
+  "signup_closed",
+  "account_deleted",
+] as const;
+
+function noticeMessage(t: T, key: string | null): string | null {
+  if (key === null) return null;
+  const known = NOTICES.find((notice) => notice === key);
+  return known ? t(`login.notice.${known}`) : t("login.notice.default");
+}
+
+function oauthLabel(t: T, provider: string): string {
+  if (provider === "google") return t("login.oauth.google");
+  if (provider === "microsoft") return t("login.oauth.microsoft");
+  return t("login.oauth.other", { provider });
+}
+
+/** Wrong password (401) and taken email (409) get the screen's own words;
+ * anything else shows the server's message, which is already translated. */
+function submitErrorMessage(t: T, mode: Mode, err: unknown): string {
+  if (!(err instanceof ApiError)) return t("common.somethingWrong");
+  if (mode === "login" && err.status === 401) return t("login.errors.invalidCredentials");
+  if (mode === "register" && err.status === 409) return t("login.errors.emailTaken");
+  return err.detail;
+}
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -87,12 +102,13 @@ export default function LoginPage() {
 }
 
 function LoginPageShell() {
+  const t = useTranslations("sane.login");
   return (
     <main className="flex min-h-screen items-center justify-center p-6 bg-surface-0">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-2xl">Welcome back</CardTitle>
-          <CardDescription>Loading sign-in options...</CardDescription>
+          <CardTitle role="heading" aria-level={1} className="text-2xl">{t("title.login")}</CardTitle>
+          <CardDescription>{t("loadingOptions")}</CardDescription>
         </CardHeader>
       </Card>
     </main>
@@ -100,6 +116,7 @@ function LoginPageShell() {
 }
 
 function LoginPageInner() {
+  const t = useTranslations("sane");
   const router = useRouter();
   const searchParams = useSearchParams();
   const [mode, setMode] = useState<Mode>("login");
@@ -107,7 +124,7 @@ function LoginPageInner() {
   const [providers, setProviders] = useState<ProvidersResponse | null>(null);
   const [providersError, setProvidersError] = useState<string | null>(null);
 
-  const schema = mode === "login" ? loginSchema : registerSchema;
+  const schema = credentialsSchema(t, mode);
   const login = useAuthStore((s) => s.login);
   const register = useAuthStore((s) => s.register);
 
@@ -129,6 +146,7 @@ function LoginPageInner() {
       .then((user) => {
         if (cancelled) return;
         useAuthStore.setState({ user, hydrated: true, error: null });
+        if (syncLocaleCookie(user.preferred_language)) router.refresh();
         router.replace("/dashboard");
       })
       .catch(() => {
@@ -147,38 +165,56 @@ function LoginPageInner() {
       })
       .catch((err) => {
         if (cancelled) return;
-        const detail = err instanceof ApiError ? err.detail : "Couldn't reach the backend.";
+        const detail = err instanceof ApiError ? err.detail : t("common.unreachable");
         setProvidersError(detail);
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [t]);
 
   const onSubmit = async (values: FormValues) => {
     setSubmitError(null);
     try {
+      let user;
       if (mode === "login") {
         // A user with two-step on gets a challenge instead of a session:
         // the code comes next, on its own screen.
-        if (isTwoStepChallenge(await login(values))) {
+        const result = await login(values);
+        if (isTwoStepChallenge(result)) {
           router.push(TWO_STEP_PATH);
           return;
         }
+        user = result;
       } else {
-        await register(values);
+        user = await register(values);
       }
+      // Switch the screens to the user's own language, if they chose one.
+      if (syncLocaleCookie(user.preferred_language)) router.refresh();
       router.push("/dashboard");
     } catch (err) {
-      if (err instanceof ApiError) {
-        setSubmitError(err.detail);
-        return;
-      }
-      setSubmitError("Something went wrong. Please try again.");
+      setSubmitError(submitErrorMessage(t, mode, err));
     }
   };
 
-  const notice = noticeMessage(searchParams.get("notice"));
+  const [demoPending, setDemoPending] = useState(false);
+  const [demoError, setDemoError] = useState<string | null>(null);
+
+  // Demo sites only: sign in as the demo user in one click.
+  const onTryDemo = async () => {
+    setDemoError(null);
+    setDemoPending(true);
+    try {
+      const user = await demoSignIn();
+      useAuthStore.setState({ user, hydrated: true, error: null });
+      router.push("/dashboard");
+    } catch (err) {
+      setDemoError(err instanceof ApiError ? err.detail : t("demo.signIn.error"));
+      setDemoPending(false);
+    }
+  };
+
+  const notice = noticeMessage(t, searchParams.get("notice"));
 
   // Pre-providers state: assume the safe default — show nothing OAuth/magic-
   // link, password visible. Once the backend responds we render the real set.
@@ -190,13 +226,13 @@ function LoginPageInner() {
     <main className="flex min-h-screen items-center justify-center p-6 bg-surface-0">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-2xl">
-            {mode === "login" ? "Welcome back" : "Create your account"}
+          <CardTitle role="heading" aria-level={1} className="text-2xl">
+            {mode === "login" ? t("login.title.login") : t("login.title.register")}
           </CardTitle>
           <CardDescription>
             {mode === "login"
-              ? "Sign in to reach your workspace."
-              : "Register to stand up your instance."}
+              ? t("login.description.login")
+              : t("login.description.register")}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -215,6 +251,13 @@ function LoginPageInner() {
             </p>
           ) : null}
 
+          <DemoSignInView
+            available={Boolean(providers?.demo)}
+            pending={demoPending}
+            error={demoError}
+            onTry={onTryDemo}
+          />
+
           {oauthProviders.length > 0 ? (
             <div className="space-y-2">
               {oauthProviders.map((provider) => (
@@ -223,7 +266,7 @@ function LoginPageInner() {
                   href={oauthHref(provider)}
                   className={buttonVariants({ variant: "outline" }) + " w-full"}
                 >
-                  {OAUTH_LABELS[provider] ?? `Continue with ${provider}`}
+                  {oauthLabel(t, provider)}
                 </a>
               ))}
             </div>
@@ -232,7 +275,7 @@ function LoginPageInner() {
           {oauthProviders.length > 0 && (passwordEnabled || magicLinkEnabled) ? (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <div className="h-px flex-1 bg-border" />
-              or
+              {t("login.or")}
               <div className="h-px flex-1 bg-border" />
             </div>
           ) : null}
@@ -242,7 +285,7 @@ function LoginPageInner() {
           {passwordEnabled ? (
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
               <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
+                <Label htmlFor="email">{t("common.email")}</Label>
                 <Input
                   id="email"
                   type="email"
@@ -257,7 +300,7 @@ function LoginPageInner() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="password">Password</Label>
+                <Label htmlFor="password">{t("common.password")}</Label>
                 <Input
                   id="password"
                   type="password"
@@ -278,33 +321,33 @@ function LoginPageInner() {
 
               <Button type="submit" className="w-full" disabled={isSubmitting}>
                 {isSubmitting
-                  ? "Working…"
+                  ? t("login.submit.working")
                   : mode === "login"
-                    ? "Sign in"
-                    : "Create account"}
+                    ? t("login.submit.login")
+                    : t("login.submit.register")}
               </Button>
 
               <p className="text-sm text-muted-foreground text-center">
                 {mode === "login" ? (
                   <>
-                    New here?{" "}
+                    {t("login.switch.newHere")}{" "}
                     <button
                       type="button"
                       onClick={() => setMode("register")}
                       className="underline underline-offset-4 hover:text-foreground"
                     >
-                      Create an account
+                      {t("login.switch.createAccount")}
                     </button>
                   </>
                 ) : (
                   <>
-                    Already have an account?{" "}
+                    {t("login.switch.haveAccount")}{" "}
                     <button
                       type="button"
                       onClick={() => setMode("login")}
                       className="underline underline-offset-4 hover:text-foreground"
                     >
-                      Sign in
+                      {t("login.switch.signIn")}
                     </button>
                   </>
                 )}
@@ -313,9 +356,7 @@ function LoginPageInner() {
           ) : null}
 
           {!passwordEnabled && !magicLinkEnabled && oauthProviders.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No sign-in methods are configured. Contact your administrator.
-            </p>
+            <p className="text-sm text-muted-foreground">{t("login.noMethods")}</p>
           ) : null}
         </CardContent>
       </Card>
@@ -326,23 +367,24 @@ function LoginPageInner() {
 // Magic-link inline form. On submit, fires off the always-202 request and
 // navigates to /auth/check-email regardless of the result — the visitor
 // never learns whether the address has an account (FR-009 / FR-013).
-const magicLinkSchema = z.object({
-  email: z.string().email("Enter a valid email"),
-});
-type MagicLinkValues = z.infer<typeof magicLinkSchema>;
+function magicLinkSchema(t: T) {
+  return z.object({ email: z.string().email(t("validation.email")) });
+}
+type MagicLinkValues = z.infer<ReturnType<typeof magicLinkSchema>>;
 
 function MagicLinkForm({
   router,
 }: {
   router: ReturnType<typeof useRouter>;
 }) {
+  const t = useTranslations("sane");
   const [submitting, setSubmitting] = useState(false);
   const {
     register: registerField,
     handleSubmit,
     formState: { errors },
   } = useForm<MagicLinkValues>({
-    resolver: zodResolver(magicLinkSchema),
+    resolver: zodResolver(magicLinkSchema(t)),
     defaultValues: { email: "" },
   });
 
@@ -365,7 +407,7 @@ function MagicLinkForm({
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-3" noValidate>
       <div className="space-y-2">
-        <Label htmlFor="magic-link-email">Email me a sign-in link</Label>
+        <Label htmlFor="magic-link-email">{t("login.magicLink.label")}</Label>
         <Input
           id="magic-link-email"
           type="email"
@@ -383,7 +425,7 @@ function MagicLinkForm({
         className="w-full"
         disabled={submitting}
       >
-        {submitting ? "Sending…" : "Send sign-in link"}
+        {submitting ? t("login.magicLink.sending") : t("login.magicLink.send")}
       </Button>
     </form>
   );

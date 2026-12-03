@@ -21,7 +21,9 @@ from sane_core.connections import models as _conn_models  # noqa: F401
 from sane_core.connections import tokens as _delegated_token_model  # noqa: F401
 from sane_core.content import models as _content_models  # noqa: F401
 from sane_core.database import Base
+from sane_core.demo import models as _demo_models  # noqa: F401
 from sane_core.dev import models as _dev_models  # noqa: F401
+from sane_core.i18n import models as _i18n_models  # noqa: F401
 from sane_core.migrations import run_sane_track
 from sane_core.registry import models as _registry_models  # noqa: F401
 from sane_core.service_keys import models as _service_key_models  # noqa: F401

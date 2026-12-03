@@ -2,8 +2,8 @@ import * as React from "react";
 import type { Preview, Decorator } from "@storybook/nextjs-vite";
 
 // One token source, two consumers: the same globals.css the Next.js app
-// imports (which itself pulls in styles/themes.css) is imported here directly,
-// no duplication.
+// imports (which pulls in @tortu-ai/sane-ui/styles.css, with the tokens and
+// the brand theme catalog) is imported here directly, no duplication.
 import "../app/globals.css";
 
 // sane-core's primary theming axis is next-themes' light/.dark class on <html>.
@@ -19,7 +19,7 @@ const BRAND_THEMES = ["default", "bank", "ascend", "nomad", "anchor"] as const;
  * as it renders in the app. `brand` is the opt-in theme dimension: "default"
  * leaves the OKLCH :root/.dark tokens untouched; picking bank/ascend/nomad/
  * anchor sets data-theme + data-mode on the story root so the [data-theme]
- * catalog from styles/themes.css takes over for its brand tokens.
+ * catalog from @tortu-ai/sane-ui/themes.css takes over for its brand tokens.
  */
 const withTheme: Decorator = (Story, context) => {
   const mode = (context.globals.mode as string) || "light";
@@ -73,7 +73,7 @@ const preview: Preview = {
     },
     brand: {
       name: "Brand theme",
-      description: "Opt-in brand theme catalog (styles/themes.css)",
+      description: "Opt-in brand theme catalog (@tortu-ai/sane-ui/themes.css)",
       defaultValue: "default",
       toolbar: {
         icon: "paintbrush",

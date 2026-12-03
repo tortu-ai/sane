@@ -38,6 +38,8 @@ from tests.test_migration_app_type import (
 )
 
 BEFORE, MOVE = "e9f0a1b2c3d4", "68c07f783a8b"
+# Sane's newest revision: later migrations chain on after the move.
+HEAD = ScriptDirectory.from_config(sane_config()).get_current_head()
 
 
 def _sane_config(buffer: io.StringIO | None = None) -> Config:

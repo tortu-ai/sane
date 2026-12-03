@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Input } from "@tortu-ai/sane-ui/ui/input";
+import { Label } from "@tortu-ai/sane-ui/ui/label";
 import { cleanTotpInput } from "@/lib/auth/two-step";
 
 /**

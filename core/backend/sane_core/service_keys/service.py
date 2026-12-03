@@ -44,7 +44,7 @@ class ServiceKeyInvalidError(SaneError):
     status = 401
 
     def __init__(self) -> None:
-        super().__init__("A valid service key is required.")
+        super().__init__(key="sane.error.service_key_invalid")
 
 
 class ServiceKeyForbiddenError(AuthzError):
@@ -102,8 +102,7 @@ def _split(raw_key: str) -> tuple[str, str] | None:
 def _check_permissions(permissions: Iterable[str]) -> list[str]:
     wanted = sorted(set(permissions))
     if not wanted:
-        msg = "A service key needs at least one permission."
-        raise ValidationError(msg)
+        raise ValidationError(key="sane.error.service_key_permissions_required")
     registry = get_access_registry()
     unknown = [p for p in wanted if not registry.has_permission(p)]
     if unknown:
@@ -127,15 +126,15 @@ async def issue_service_key(
     """
     cleaned_name = name.strip()
     if not cleaned_name:
-        raise ValidationError("A service key needs a name.")
+        raise ValidationError(key="sane.error.service_key_name_required")
     granted = _check_permissions(permissions)
     if owner.kind is ServiceKeyOwnerKind.GROUP:
         if await db.get(Tenant, owner.id) is None:
-            raise NotFoundError("That group doesn't exist.")
+            raise NotFoundError(key="sane.error.group_not_found")
     elif not owner.id.strip():
-        raise ValidationError("An app-owned key needs the app's id.")
+        raise ValidationError(key="sane.error.service_key_app_id_required")
     if expires_at is not None and expires_at.tzinfo is None:
-        raise ValidationError("expires_at must be time-zone aware.")
+        raise ValidationError(key="sane.error.service_key_expiry_naive")
 
     prefix = secrets.token_hex(_PREFIX_BYTES)
     raw_key = f"{KEY_SCHEME}_{prefix}_{secrets.token_urlsafe(32)}"
@@ -189,7 +188,7 @@ async def revoke_service_key(
     """Revoke one of *owner*'s keys. Revoking twice keeps the first time."""
     key = await db.get(ServiceKey, key_id)
     if key is None or (key.owner_kind, key.owner_id) != (owner.kind.value, owner.id):
-        raise NotFoundError("That service key doesn't exist.")
+        raise NotFoundError(key="sane.error.service_key_not_found")
     if key.revoked_at is None:
         key.revoked_at = datetime.now(UTC)
         await db.flush()
@@ -237,10 +236,12 @@ def check_service_permission(
     if not get_access_registry().has_permission(permission):
         raise AccessClashError(f"Permission {permission!r} isn't registered.")
     if permission not in key.permissions:
-        raise ServiceKeyForbiddenError(f"This key doesn't have permission {permission!r}.")
+        raise ServiceKeyForbiddenError(
+            key="sane.error.service_key_missing_permission", params={"permission": permission}
+        )
     if key.owner_kind == ServiceKeyOwnerKind.GROUP:
         if tenant_id is not None and tenant_id != key.owner_id:
-            raise ServiceKeyForbiddenError("This key belongs to another group.")
+            raise ServiceKeyForbiddenError(key="sane.error.service_key_other_group")
         tenant_id = key.owner_id
     return ServicePrincipal(
         key_id=key.id,

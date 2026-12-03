@@ -1,0 +1,20 @@
+# One pnpm workspace for the JavaScript side of sane-core: the console
+# (frontend/) and the shared UI package @tortu-ai/sane-ui (ui/). The lockfile
+# sits next to this file. The Docker build context is core/, so both fit.
+packages:
+  - frontend
+  - ui
+
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver
+
+# Security floors. The two @serwist ones lift Serwist 9.5's glob 13 (and its
+# minimatch 10) to the patched glob 14 that Serwist 9.6 itself moved to; drop
+# them when the ui package moves to Serwist >= 9.6.
+overrides:
+  fast-uri: ">=3.1.2"
+  next>postcss: ^8.5.18
+  "@joshwooding/vite-plugin-react-docgen-typescript>glob": ^14.0.6
+  "@serwist/build>glob": ^14.0.6
+  "@serwist/next>glob": ^14.0.6

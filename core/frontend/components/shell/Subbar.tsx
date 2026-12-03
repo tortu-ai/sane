@@ -23,6 +23,11 @@ export function Subbar() {
   } else if (isShellPage) {
     if (pathname.startsWith("/account")) title = "Account";
     else if (pathname.startsWith("/settings")) title = "System";
+    else if (pathname.startsWith("/admin/users")) title = "Users";
+    else if (pathname.startsWith("/admin/members")) title = "Members";
+    else if (pathname.startsWith("/admin/audit")) title = "Audit log";
+    else if (pathname.startsWith("/admin/keys")) title = "Service keys";
+    else if (pathname.startsWith("/admin")) title = "Admin";
   }
 
   return (

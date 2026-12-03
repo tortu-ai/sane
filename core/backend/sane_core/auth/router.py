@@ -11,7 +11,9 @@ Cookie flow:
 
 ``GET /providers`` is the login-page discovery endpoint added in feature
 001-auth-providers; the frontend renders methods from this response so
-adding/removing a method is config-only (SC-006).
+adding/removing a method is config-only (SC-006). With ``DEMO`` on it also
+carries the demo banner's facts; the one-click demo sign-in itself lives in
+``sane_core.auth.demo`` and is mounted only then.
 
 Password sign-in lives here. Google, Microsoft and magic-link sign-in live
 in the oauth-connect plugin (``sane_core.plugins.builtin.oauth_connect``),
@@ -28,6 +30,7 @@ from sqlalchemy.exc import IntegrityError
 
 from sane_core.auth.deps import SESSION_COOKIE_NAME, CurrentUser
 from sane_core.auth.deps import set_session_cookie as _set_session_cookie
+from sane_core.auth.methods import available_sign_in_methods
 from sane_core.auth.models import Session, User
 from sane_core.auth.schemas import (
     LoginRequest,
@@ -48,13 +51,10 @@ from sane_core.auth.service import (
 from sane_core.auth.signup import check_signup_allowed
 from sane_core.auth.two_step_router import router as two_step_router
 from sane_core.config import get_settings
+from sane_core.demo.banner import demo_info
 from sane_core.deps import DbSession
-from sane_core.plugins import registry as plugin_registry
 from sane_core.security.ratelimit import client_ip, rate_limit
 from sane_core.users.service import update_profile
-
-# The plugin that owns OAuth and magic-link sign-in (on by default).
-SIGN_IN_PLUGIN_ID = "oauth-connect"
 
 router = APIRouter()
 router.include_router(two_step_router, prefix="/two-step", tags=["auth"])
@@ -73,19 +73,15 @@ async def providers() -> ProvidersResponse:
     absent from ``oauth`` — not present with ``false`` — so the frontend
     treats ``"google" in resp.oauth`` as the single source of truth.
     """
-    settings = get_settings()
-    magic_link = False
-    oauth: list[str] = []
     # OAuth and magic link come from the oauth-connect plugin. Turned off
-    # (SANE_PLUGINS_DISABLED) or failed to load, it isn't registered and
-    # its methods aren't offered.
-    plugin_cls = plugin_registry.get(SIGN_IN_PLUGIN_ID)
-    if plugin_cls is not None:
-        magic_link, oauth = plugin_cls.sign_in_methods(settings)  # type: ignore[attr-defined]
+    # (SANE_PLUGINS_DISABLED) or failed to load, its methods aren't offered.
+    settings = get_settings()
+    methods = available_sign_in_methods(settings)
     return ProvidersResponse(
-        password=settings.password_effectively_enabled,
-        magic_link=magic_link,
-        oauth=oauth,
+        password=methods.password,
+        magic_link=methods.magic_link,
+        oauth=list(methods.oauth),
+        demo=demo_info(settings),
     )
 
 

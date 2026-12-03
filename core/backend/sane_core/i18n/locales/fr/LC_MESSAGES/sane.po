@@ -1,0 +1,223 @@
+# French strings for Sane.
+# MACHINE-TRANSLATED: written by a machine from the English file, not yet checked by a person.
+# Remove this line once a French speaker has reviewed every string.
+# Placeholders like {role} are filled in by Sane; keep them as they are.
+msgid ""
+msgstr ""
+"Project-Id-Version: Sane 1.0\n"
+"Report-Msgid-Bugs-To: Sane maintainers\n"
+"POT-Creation-Date: 2026-12-03 00:00+0000\n"
+"PO-Revision-Date: 2026-12-03 00:00+0000\n"
+"Last-Translator: Machine translation (not yet reviewed)\n"
+"Language: fr\n"
+"Language-Team: Unassigned\n"
+"Plural-Forms: nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "sane.error.account_deleted"
+msgstr "Ce compte a été supprimé."
+
+msgid "sane.error.admin_required"
+msgstr "Un accès administrateur est requis."
+
+msgid "sane.error.already_member"
+msgstr "Cette personne est déjà membre."
+
+msgid "sane.error.auth_required"
+msgstr "Connectez-vous d'abord."
+
+msgid "sane.error.csrf_failed"
+msgstr "Cette requête provient d'une page qui n'est pas autorisée à l'envoyer."
+
+msgid "sane.error.group_admin_required"
+msgstr "Seul un administrateur du groupe peut nommer un administrateur."
+
+msgid "sane.error.group_creation_admin_only"
+msgstr "Ici, seul un administrateur Sane peut créer des groupes."
+
+msgid "sane.error.group_forbidden"
+msgstr "Cette requête nomme un groupe dans lequel elle ne travaille pas."
+
+msgid "sane.error.group_not_found"
+msgstr "Ce groupe n'existe pas."
+
+msgid "sane.error.group_required"
+msgstr "Choisissez d'abord un groupe dans lequel travailler."
+
+msgid "sane.error.group_required_hint"
+msgstr "Définissez le groupe actif de la session."
+
+msgid "sane.error.group_slug_taken"
+msgstr "Un groupe nommé '{slug}' existe déjà."
+
+msgid "sane.error.internal_error"
+msgstr "Un problème est survenu de notre côté."
+
+msgid "sane.error.invalid_email"
+msgstr "Ce n'est pas une adresse e-mail."
+
+msgid "sane.error.invalid_slug"
+msgstr ""
+"L'identifiant d'un groupe utilise des lettres minuscules, des chiffres et des tirets, et commence"
+" et se termine par une lettre ou un chiffre."
+
+msgid "sane.error.invite_account_deleted"
+msgstr "Ce compte a été supprimé et ne peut pas être invité."
+
+msgid "sane.error.invite_email_mismatch"
+msgstr ""
+"Cette invitation a été envoyée à une autre adresse e-mail. Connectez-vous avec cette adresse pour"
+" l'accepter."
+
+msgid "sane.error.invite_invalid"
+msgstr "Ce lien d'invitation n'est plus valide."
+
+msgid "sane.error.invite_not_found"
+msgstr "Cette invitation n'existe pas."
+
+msgid "sane.error.last_admin"
+msgstr "Un groupe a besoin d'au moins un administrateur."
+
+msgid "sane.error.not_a_member"
+msgstr "Cette personne n'est pas membre de ce groupe."
+
+msgid "sane.error.not_a_member_self"
+msgstr "Vous n'êtes pas membre de ce groupe."
+
+msgid "sane.error.not_allowed"
+msgstr "Vous n'êtes pas autorisé à faire ceci."
+
+msgid "sane.error.not_authenticated"
+msgstr "Vous n'êtes pas connecté."
+
+msgid "sane.error.not_found"
+msgstr "Introuvable."
+
+msgid "sane.error.not_implemented"
+msgstr "Cette fonction n'est pas encore disponible."
+
+msgid "sane.error.permission_denied"
+msgstr "Vous n'avez pas l'autorisation de faire ceci ({permission})."
+
+msgid "sane.error.persona_forbidden"
+msgstr "Vous ne pouvez pas utiliser ce profil."
+
+msgid "sane.error.persona_inactive"
+msgstr "Ce profil est inactif."
+
+msgid "sane.error.persona_missing"
+msgstr "Le profil actif '{persona}' n'existe pas."
+
+msgid "sane.error.persona_no_principal"
+msgstr "Aucune identité authentifiée pour une route liée à un groupe."
+
+msgid "sane.error.persona_none_active"
+msgstr "Aucun profil actif pour l'auteur de la requête."
+
+msgid "sane.error.persona_none_active_hint"
+msgstr "Activez un profil (en-tête ou ligne user_active_persona)."
+
+msgid "sane.error.persona_not_found"
+msgstr "Ce profil n'existe pas."
+
+msgid "sane.error.persona_other_tenant"
+msgstr "Le profil demandé appartient à un autre groupe."
+
+msgid "sane.error.persona_requested_inactive"
+msgstr "Le profil demandé est inactif."
+
+msgid "sane.error.persona_required"
+msgstr "Choisissez d'abord un profil avec lequel travailler."
+
+msgid "sane.error.persona_switch_inactive"
+msgstr "Impossible de passer à un profil inactif."
+
+msgid "sane.error.rate_limited"
+msgstr "Trop de requêtes. Réessayez plus tard."
+
+msgid "sane.error.service_key_app_id_required"
+msgstr "Une clé appartenant à une application doit avoir l'identifiant de l'application."
+
+msgid "sane.error.service_key_expiry_naive"
+msgstr "expires_at doit indiquer le fuseau horaire."
+
+msgid "sane.error.service_key_invalid"
+msgstr "Une clé de service valide est requise."
+
+msgid "sane.error.service_key_missing_permission"
+msgstr "Cette clé n'a pas l'autorisation '{permission}'."
+
+msgid "sane.error.service_key_name_required"
+msgstr "Une clé de service doit avoir un nom."
+
+msgid "sane.error.service_key_not_found"
+msgstr "Cette clé de service n'existe pas."
+
+msgid "sane.error.service_key_other_group"
+msgstr "Cette clé appartient à un autre groupe."
+
+msgid "sane.error.service_key_permissions_required"
+msgstr "Une clé de service doit avoir au moins une autorisation."
+
+msgid "sane.error.translation_key_invalid"
+msgstr "'{key}' n'est pas une clé de texte comme 'sane.login.title'."
+
+msgid "sane.error.translation_language_unsupported"
+msgstr "Sane ne fournit pas de textes pour '{language}'. Choisissez parmi : {languages}."
+
+msgid "sane.error.translation_override_not_found"
+msgstr "Il n'y a pas de correction pour ce texte dans cette langue."
+
+msgid "sane.error.translation_placeholders"
+msgstr "Le texte utilise des espaces réservés absents de l'original : {names}."
+
+msgid "sane.error.unknown_role"
+msgstr "Le rôle '{role}' n'est pas enregistré."
+
+msgid "sane.error.validation_error"
+msgstr "Une partie de ce que vous avez envoyé n'est pas valide."
+
+msgid "sane.permission.audit.view"
+msgstr "Voir le journal d'audit du groupe"
+
+msgid "sane.permission.group.edit"
+msgstr "Modifier le nom et les réglages du groupe"
+
+msgid "sane.permission.group.view"
+msgstr "Voir le groupe"
+
+msgid "sane.permission.members.invite"
+msgstr "Inviter des personnes"
+
+msgid "sane.permission.members.manage"
+msgstr "Modifier les rôles et retirer des membres"
+
+msgid "sane.permission.members.view"
+msgstr "Voir qui fait partie du groupe"
+
+msgid "sane.permission.service_keys.manage"
+msgstr "Émettre et révoquer les clés de service du groupe"
+
+msgid "sane.role.admin"
+msgstr "Administrateur"
+
+msgid "sane.role.member"
+msgstr "Membre"
+
+msgid "sane.role.viewer"
+msgstr "Lecteur"
+
+msgid "sane.error.already_member_self"
+msgstr "Vous êtes déjà membre de ce groupe."
+
+msgid "sane.error.join_request_not_found"
+msgstr "Il n'y a aucune demande en cours de cette personne."
+
+msgid "sane.error.member_account_deleted"
+msgstr "Ce compte a été supprimé."
+
+msgid "sane.error.signup_not_allowed"
+msgstr "Les inscriptions sont fermées ici."

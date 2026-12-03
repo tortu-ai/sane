@@ -6,14 +6,14 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { TwoStepCodeField } from "@/components/auth/Two_Step_Code_Field";
-import { Button } from "@/components/ui/button";
+import { Button } from "@tortu-ai/sane-ui/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
+} from "@tortu-ai/sane-ui/ui/card";
 import { verifyTwoStep } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
 import { safeNext } from "@/lib/auth/two-step";

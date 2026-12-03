@@ -1,7 +1,7 @@
 """add two-step sign-in: authenticator apps, recovery codes, pending sessions
 
 Revision ID: 7b1e2c3d4f50
-Revises: 68c07f783a8b
+Revises: f0a1b2c3d4e5
 Create Date: 2026-12-03 21:00:00.000000+00:00
 
 Two new tables in the ``sane`` schema, so existing rows are untouched:
@@ -21,7 +21,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = '7b1e2c3d4f50'
-down_revision: str | Sequence[str] | None = '68c07f783a8b'
+down_revision: str | Sequence[str] | None = 'f0a1b2c3d4e5'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

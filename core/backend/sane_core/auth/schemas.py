@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
+from sane_core.demo.banner import DemoInfo
 from sane_core.users.languages import SUPPORTED_LANGUAGES, normalize_language_tag
 
 
@@ -120,6 +121,13 @@ class ProvidersResponse(BaseModel):
         description=(
             "OAuth provider IDs whose flag AND credentials are configured. "
             "Disabled providers are absent (not present with false)."
+        ),
+    )
+    demo: DemoInfo | None = Field(
+        default=None,
+        description=(
+            "Present only with DEMO on: the demo banner's facts. The login page then "
+            "offers the one-click demo sign-in (POST /api/v1/auth/demo)."
         ),
     )
 

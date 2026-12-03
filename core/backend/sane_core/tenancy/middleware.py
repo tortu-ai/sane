@@ -8,10 +8,15 @@ belongs to the caller's tenant, and injects the resolved scope onto
 ``tenant_id`` / ``persona_id`` — so CF's 183+ header-driven tests and
 ``test_isolation.py`` pass unchanged once CF re-points at this middleware.
 
-Two 403s (never absence — absence is the *read* filter's job, see ``filter.py``):
+Its refusals are 403s (never absence — absence is the *read* filter's job,
+see ``filter.py``):
   * ``persona_required``  — no active persona could be resolved.
   * ``persona_forbidden`` — the active persona belongs to a DIFFERENT tenant
     than the caller (a foreign-tenant borrow attempt).
+  * ``group_required``    — a signed-in caller with no group to work in.
+  * ``group_forbidden``   — the request names (``X-Sane-Group``) a group other
+    than the one the principal source resolved. Refused everywhere, exempt
+    paths included, like a foreign-persona borrow.
 
 Generalizations over CF (all wired from settings by ``create_sane_app``):
   * **Active-persona header** is configurable (default ``X-Active-Persona``);
@@ -55,6 +60,11 @@ from sane_core.tenancy.models import (
 )
 
 DEFAULT_ACTIVE_PERSONA_HEADER = "X-Active-Persona"
+
+#: Names a group on a service-key request (``sane_core.service_keys``). The
+#: firewall never takes a group from it: a request that names a group other
+#: than the one the firewall resolved is refused (``group_forbidden``).
+GROUP_HEADER = "X-Sane-Group"
 
 
 @dataclass(frozen=True)
@@ -270,6 +280,7 @@ class TenancyMiddleware(BaseHTTPMiddleware):
                 return error_response(
                     "persona_required",
                     "No authenticated principal for a tenant-scoped route.",
+                    key="sane.error.persona_no_principal",
                 )
 
             request.state.user_id = principal.user_id
@@ -278,6 +289,18 @@ class TenancyMiddleware(BaseHTTPMiddleware):
             request.state.is_sane_admin = principal.is_sane_admin
             request.state.persona_id = None
 
+            # The group comes from the principal source (the session), never
+            # from a header. Naming another group is refused, not ignored, so
+            # a client can't believe it is working somewhere it isn't.
+            named_group = request.headers.get(GROUP_HEADER)
+            if named_group and named_group != principal.tenant_id:
+                return error_response(
+                    "group_forbidden",
+                    "This request names a group it isn't working in.",
+                    hint=f"A signed-in session works in its active group; {GROUP_HEADER} "
+                    "is only for service keys.",
+                )
+
             if principal.tenant_id is None:
                 if exempt:
                     return await call_next(request)
@@ -285,6 +308,8 @@ class TenancyMiddleware(BaseHTTPMiddleware):
                     "group_required",
                     "Pick a group to work in first.",
                     hint="Set the session's active group.",
+                    key="sane.error.group_required",
+                    hint_key="sane.error.group_required_hint",
                 )
 
             persona_id = await self._resolve_active_persona_id(request, session, principal.user_id)
@@ -296,6 +321,8 @@ class TenancyMiddleware(BaseHTTPMiddleware):
                     "persona_required",
                     "No active persona for this caller.",
                     hint="Activate a persona (header or user_active_persona row).",
+                    key="sane.error.persona_none_active",
+                    hint_key="sane.error.persona_none_active_hint",
                 )
 
             persona = await self._load_persona(session, persona_id)
@@ -305,6 +332,8 @@ class TenancyMiddleware(BaseHTTPMiddleware):
                 return error_response(
                     "persona_required",
                     f"Active persona {persona_id!r} does not exist.",
+                    key="sane.error.persona_missing",
+                    params={"persona": persona_id},
                 )
 
             # Foreign-tenant borrow is refused everywhere, exempt or not.
@@ -312,12 +341,14 @@ class TenancyMiddleware(BaseHTTPMiddleware):
                 return error_response(
                     "persona_forbidden",
                     "The requested persona belongs to a different tenant.",
+                    key="sane.error.persona_other_tenant",
                 )
             # A deactivated persona can't be used, by header or stored row.
             if not persona.active:
                 return error_response(
                     "persona_forbidden",
                     "The requested persona is inactive.",
+                    key="sane.error.persona_requested_inactive",
                 )
 
             request.state.persona_id = persona.persona_id
