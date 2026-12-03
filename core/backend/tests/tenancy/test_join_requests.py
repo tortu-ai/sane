@@ -147,6 +147,7 @@ async def test_decline_then_ask_again(sign_up: SignUp, db_session: AsyncSession)
     ]
 
 
+@pytest.mark.isolation
 async def test_only_members_managers_decide(sign_up: SignUp) -> None:
     ada, bob, gid, bob_id = await _setup(sign_up)
     # Bob (pending) can't see the requests or approve himself.

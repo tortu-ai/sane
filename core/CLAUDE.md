@@ -23,7 +23,7 @@
 - **Package manager:** uv (Astral) — see `pyproject.toml`, `uv.lock`
 - **Framework:** FastAPI + Pydantic v2
 - **ORM:** SQLAlchemy 2.0 (async) with Alembic migrations
-- **Drivers:** `aiosqlite` (dev), `asyncpg` (prod)
+- **Driver:** `asyncpg` — Postgres only, in dev, tests and prod (SQLite is refused at startup)
 - **Auth:** `passlib[bcrypt]` rounds=12, session tokens via `secrets.token_hex(32)`
 - **Crypto:** `cryptography` (Fernet) for connection credentials
 - **Lint/format:** ruff (line-length=100, target-version=py311)
@@ -41,7 +41,7 @@
 - **Package manager:** pnpm
 
 ### Infrastructure
-- **Dev:** Docker Compose (SQLite + hot-reload)
+- **Dev:** Docker Compose (Postgres container + hot-reload)
 - **Prod:** Docker Compose (PostgreSQL + nginx + uvicorn workers)
 - **CI:** GitHub Actions (ruff, pytest, tsc, pnpm build, pip-audit, pnpm audit)
 
@@ -120,7 +120,7 @@ Title_Case_With_Underscores (per house rules). Not dashes, not spaces.
 - Auth module: 100% coverage (Phase 1 gate)
 - Other modules: 80%+ coverage
 - E2E tests (Playwright) for critical user flows before feature complete
-- In-memory SQLite for unit tests — never touch dev DB
+- Tests run on Postgres (`TEST_DATABASE_URL`), a fresh database cloned from a template per test — never touch dev DB
 
 ### Immutability
 - Prefer immutable data structures; never mutate function inputs
@@ -145,7 +145,7 @@ See `AGENTS.md` for the full Tortu agent roster (COS, BLD, PMX, QAE, UID, OPS, R
 | Path | What |
 |---|---|
 | `backend/sane_core/` | FastAPI application (auth, registry, connections, workspace, content, plugins, themes) |
-| `backend/alembic/` | Database migrations |
+| `backend/sane_core/alembic/` | Sane's migrations (shipped in the package; `alembic.ini` points here) |
 | `backend/tests/` | pytest suites |
 | `frontend/app/` | Next.js App Router routes |
 | `ui/` | `@tortu-ai/sane-ui`: theme tokens, shadcn primitives, shell frame, opt-in PWA shell (pnpm workspace package) |

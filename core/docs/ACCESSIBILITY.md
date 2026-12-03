@@ -33,8 +33,10 @@ screen changes.
 
 `pnpm test:a11y` (`e2e/playwright.config.ts`) starts two servers:
 
-- the API, from `e2e/start-backend.sh`: a fresh SQLite database migrated to
-  head, then uvicorn, with `ENV=test` and throwaway values from `e2e/env.ts`;
+- the API, from `e2e/start-backend.sh`: a fresh Postgres database (dropped
+  and made again each run; `A11Y_DATABASE_URL`, default
+  `postgres:postgres@localhost:5432`) migrated to head, then uvicorn, with
+  `ENV=test` and throwaway values from `e2e/env.ts`;
 - the screens, with `next start` on the production build.
 
 `e2e/global-setup.ts` then signs a user up through the ordinary password
@@ -45,7 +47,10 @@ settings render. There is no test-only way in.
 ## Run it
 
 From `core/frontend`, with the backend's dependencies installed
-(`uv sync` in `core/backend`):
+(`uv sync` in `core/backend`) and a Postgres server the suite may create
+databases on (`A11Y_DATABASE_URL`, default
+`postgresql+asyncpg://postgres:postgres@localhost:5432/sane_a11y_<API port>`;
+the database is dropped and made again on every run):
 
 ```sh
 pnpm exec playwright install chromium   # once

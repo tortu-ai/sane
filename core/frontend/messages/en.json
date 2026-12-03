@@ -1,0 +1,222 @@
+{
+  "sane": {
+    "app": {
+      "description": "Unified operations workspace — a personal app OS."
+    },
+    "common": {
+      "loading": "Loading…",
+      "tryAgain": "Try again",
+      "somethingWrong": "Something went wrong. Please try again.",
+      "unreachable": "Couldn't reach the server.",
+      "email": "Email",
+      "password": "Password",
+      "copy": "Copy",
+      "copied": "Copied"
+    },
+    "validation": {
+      "email": "Enter a valid email",
+      "passwordRequired": "Password is required",
+      "passwordMin": "Password must be at least {min} characters"
+    },
+    "login": {
+      "title": {
+        "login": "Welcome back",
+        "register": "Create your account"
+      },
+      "description": {
+        "login": "Sign in to reach your workspace.",
+        "register": "Register to stand up your instance."
+      },
+      "loadingOptions": "Loading sign-in options…",
+      "notice": {
+        "oauth_cancelled": "You cancelled the sign-in. Please try again when ready.",
+        "oauth_invalid": "That sign-in attempt couldn't be verified. Please try again.",
+        "oauth_rejected": "That account isn't accepted by this app. Try a different sign-in method.",
+        "signup_closed": "Sign-ups are closed here. Ask someone who runs this app for an invite.",
+        "account_deleted": "This account was deleted, so it can't sign in.",
+        "default": "Sign-in couldn't be completed. Please try again."
+      },
+      "oauth": {
+        "google": "Continue with Google",
+        "microsoft": "Continue with Microsoft",
+        "other": "Continue with {provider}"
+      },
+      "or": "or",
+      "submit": {
+        "working": "Working…",
+        "login": "Sign in",
+        "register": "Create account"
+      },
+      "switch": {
+        "newHere": "New here?",
+        "createAccount": "Create an account",
+        "haveAccount": "Already have an account?",
+        "signIn": "Sign in"
+      },
+      "noMethods": "No sign-in methods are configured. Contact your administrator.",
+      "errors": {
+        "invalidCredentials": "That email and password don't match an account.",
+        "emailTaken": "That email is already registered. Sign in instead."
+      },
+      "magicLink": {
+        "label": "Email me a sign-in link",
+        "sending": "Sending…",
+        "send": "Send sign-in link"
+      }
+    },
+    "checkEmail": {
+      "title": "Check your email",
+      "description": "If that address can sign in, a link is on its way.",
+      "body": "The sign-in link expires in {minutes} minutes and can only be used once. If you do not see the email, check your spam folder, then try again.",
+      "back": "Back to sign in"
+    },
+    "verify": {
+      "signingIn": "Signing you in…",
+      "signedIn": "Signed in.",
+      "oneMoment": "One moment.",
+      "missing": {
+        "title": "No sign-in link found",
+        "description": "Open the link from your email, or request a new one below."
+      },
+      "refused": {
+        "title": "That link can no longer be used",
+        "description": "Sign-in links expire {minutes} minutes after they are sent, and each link can only be used once. Request a new one below."
+      },
+      "resent": {
+        "title": "Check your email",
+        "description": "If that address can sign in, a link is on its way.",
+        "body": "The sign-in link expires in {minutes} minutes and can only be used once."
+      },
+      "sending": "Sending…",
+      "send": "Send a new link",
+      "closed": {
+        "title": "Sign-ups are closed here",
+        "description": "This app only creates accounts for people it has been told about. Ask someone who runs it for an invite."
+      }
+    },
+    "account": {
+      "title": "Account",
+      "subtitle": "Personal settings and preferences.",
+      "profile": {
+        "title": "Profile",
+        "subtitle": "Your identity within Sane.",
+        "avatarAlt": "Profile avatar",
+        "changeAvatar": "Change avatar",
+        "changeAvatarSoon": "Avatar upload is coming with the profile backend.",
+        "gravatarNote": "Showing your Gravatar by default. Upload comes next.",
+        "emailHelp": "Used for login and notifications."
+      },
+      "language": {
+        "title": "Language",
+        "subtitle": "The language Sane uses for you, and how it shows dates and numbers.",
+        "label": "Language",
+        "browserDefault": "Same as my browser",
+        "saving": "Saving…",
+        "saveFailed": "Couldn't save your language. Try again.",
+        "machineTranslated": "This language was translated by a machine and is still being checked.",
+        "example": "Example: {date} · {number}"
+      },
+      "appearance": {
+        "title": "Appearance",
+        "subtitle": "Choose how Sane looks for you.",
+        "colorMode": "Color mode",
+        "colorModeHelp": "System follows your OS preference."
+      },
+      "yourData": {
+        "title": "Your data",
+        "subtitle": "Download what Sane and this app keep about you, or delete it.",
+        "export": {
+          "button": "Export my data",
+          "preparing": "Preparing…",
+          "help": "A JSON file. Passwords, sign-in tokens and stored credentials are never in it.",
+          "done": "Your data was downloaded.",
+          "failed": "Couldn't export your data. Try again."
+        },
+        "delete": {
+          "button": "Delete my data",
+          "help": "Deletes your account and your data, and signs you out everywhere.",
+          "dialogTitle": "Delete your data?",
+          "dialogBody": "Your account is deleted, your data in Sane and this app is removed, and you are signed out everywhere. You can't undo this. Export your data first if you want a copy.",
+          "confirmLabel": "Type your email ({email}) to confirm",
+          "cancel": "Cancel",
+          "deleting": "Deleting…",
+          "failed": "Couldn't delete your data. Try again."
+        }
+      }
+    },
+    "theme": {
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System"
+    },
+    "settings": {
+      "title": "Settings",
+      "nav": "Settings sections",
+      "sections": {
+        "modules": "Modules",
+        "connections": "Connections",
+        "domains": "Domains",
+        "appearance": "Appearance",
+        "security": "Security",
+        "system": "System",
+        "devTools": "Developer Tools"
+      },
+      "modules": {
+        "subtitle": "Enable or disable modules. Core modules cannot be disabled."
+      },
+      "connections": {
+        "subtitle": "Credentials and integrations.",
+        "soon": "Connection management coming with Connections module build-out."
+      },
+      "domains": {
+        "subtitle": "Work contexts within this Sane instance. Only Sane admins can create domains.",
+        "modules": "Modules: {list}"
+      },
+      "appearance": {
+        "subtitle": "Default look and feel for all users.",
+        "soon": "Theme and module color customization coming soon."
+      },
+      "security": {
+        "subtitle": "Session and auth configuration.",
+        "soon": "Security settings coming with auth enhancements."
+      },
+      "system": {
+        "subtitle": "Instance info and diagnostics.",
+        "version": "Version",
+        "stack": "Stack",
+        "database": "Database"
+      },
+      "devTools": {
+        "intro": "Exposes admin-only endpoints for agent-paired work, impersonation, schema inspection, and log tailing. All calls are audited. Disable when finished. (ADR-0008)",
+        "loadFailed": "Failed to load dev-tools state.",
+        "updateFailed": "Failed to update state.",
+        "enable": "Enable developer tools",
+        "enabledBy": "Enabled by {who} on {when}.",
+        "unknownUser": "unknown",
+        "auditAlert": "Audit log is at {rows, number} rows (threshold {threshold, number}). Consider archiving and truncating.",
+        "tokenTitle": "Automation token",
+        "tokenHelp": "Mint a 1-hour session token for browser automation. Shown once.",
+        "generating": "Generating…",
+        "generateNew": "Generate new token",
+        "generate": "Generate automation token",
+        "generateFailed": "Failed to generate token.",
+        "clipboardFailed": "Clipboard unavailable — copy manually.",
+        "onlyChance": "This is your only chance to copy this token. Refreshing the page will hide it.",
+        "expires": "Expires {when}.",
+        "auditRows": "Audit log: {count, plural, one {# row} other {# rows}}."
+      }
+    },
+    "demo": {
+      "banner": {
+        "hours": "Demo: data resets {hours, plural, one {every hour} other {every # hours}}",
+        "minutes": "Demo: data resets {minutes, plural, one {every minute} other {every # minutes}}"
+      },
+      "signIn": {
+        "label": "Try the demo",
+        "pending": "Opening the demo…",
+        "note": "Signs you in as a demo user. Anything you change is reset.",
+        "error": "Couldn't open the demo. Please try again."
+      }
+    }
+  }
+}
