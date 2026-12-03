@@ -34,7 +34,11 @@
   --muted-foreground: oklch(0.50 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
+  /* 0.50, not shadcn's 0.577: a destructive button sets this color as text
+   * on its own 10% tint (Delete my data on the account page), and 0.577 is
+   * 3.99:1 there, under WCAG AA's 4.5:1. 0.50 gives 5.56:1 at rest and
+   * 4.59:1 on the 20% hover tint. */
+  --destructive: oklch(0.5 0.2 27.325);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
