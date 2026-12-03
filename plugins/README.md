@@ -41,9 +41,10 @@ a plugin folder. A socket name is a contract, so it stays as it is.
 
 ## Status
 
-`maps` has code, and `oauth-connect`'s code ships inside sane-core as a
-built-in so sign-in is on by default (see its README). The other 13 plugins
-exist as documented stubs: README and Spec-Kit scaffolds with no source yet.
+`maps` and `costs` have code, and `oauth-connect`'s code ships inside
+sane-core as a built-in so sign-in is on by default (see its README). The
+other 13 plugins exist as documented stubs: README and Spec-Kit scaffolds
+with no source yet.
 
 | Plugin | Socket | What it does |
 |---|---|---|
@@ -60,6 +61,7 @@ exist as documented stubs: README and Spec-Kit scaffolds with no source yet.
 | [`blog-publish/`](./blog-publish/) | none (opt-in) | Blog destinations (Ghost real, Substack/Medium stubbed, WordPress planned) |
 | [`cloud-storage-connect/`](./cloud-storage-connect/) | none (opt-in) | Cloud storage targets (S3, Google Drive, Dropbox, R2) |
 | [`maps/`](./maps/) | none (opt-in) | Map layers, legend, cached GeoJSON/ArcGIS feeds, point-in-zone and route checks. **Has code** (`sane-plugin-maps` 0.1.0) |
+| [`costs/`](./costs/) | none (opt-in) | The app's declared fixed costs and monthly totals per currency, read with a service key (`costs.read`). **Has code** (`sane-plugin-costs` 0.1.0) |
 | [`ledger/`](./ledger/) | none (opt-in) | Personal financial accounting (eventual QuickBooks alternative) |
 | [`socials/`](./socials/) | none (opt-in) | Social media lifecycle management. Incubation |
 

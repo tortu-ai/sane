@@ -116,3 +116,36 @@ def test_valid_master_key_loads(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CONNECTIONS_MASTER_KEY", key)
 
     assert Settings(_env_file=None).connections_master_key == key  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize("env", ["development", "production", "test"])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "sqlite+aiosqlite:///./sane.db",
+        "sqlite+aiosqlite:////data/sane.db",
+        "SQLite:///:memory:",
+    ],
+)
+def test_sqlite_database_url_refused_in_every_env(
+    monkeypatch: pytest.MonkeyPatch, env: str, url: str
+) -> None:
+    """Sane runs only on Postgres: a SQLite DATABASE_URL fails startup, whatever ENV says."""
+    monkeypatch.setenv("ENV", env)
+    monkeypatch.setenv("ALLOWED_ORIGINS", "https://example.com")
+    monkeypatch.setenv("CONNECTIONS_MASTER_KEY", Fernet.generate_key().decode())
+    monkeypatch.setenv("DATABASE_URL", url)
+    with pytest.raises(ValueError, match="runs only on Postgres"):
+        Settings()
+
+
+def test_non_postgres_database_url_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", "mysql+aiomysql://u:p@localhost/sane")
+    with pytest.raises(ValueError, match="must be a Postgres URL"):
+        Settings()
+
+
+def test_postgres_database_url_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
+    url = "postgresql+asyncpg://sane:pw@db:5432/sane"
+    monkeypatch.setenv("DATABASE_URL", url)
+    assert Settings().database_url == url

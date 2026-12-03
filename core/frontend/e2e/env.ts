@@ -3,15 +3,16 @@
  * Ports, URLs and the API's environment for the accessibility suite, shared
  * by playwright.config.ts and global-setup.ts.
  *
- * Everything here is a throwaway test value: ENV=test, a temp SQLite file,
- * a placeholder secret.
+ * Everything here is a throwaway test value: ENV=test, a scratch Postgres
+ * database (dropped and made again by start-backend.sh on every run), a
+ * placeholder secret. Sane runs only on Postgres; A11Y_DATABASE_URL picks
+ * the server and database, default postgres:postgres@localhost:5432.
  *
  * Next bakes its /api/* rewrite into the build, so the API listens wherever
  * the build points: NEXT_PUBLIC_API_URL, else http://localhost:8000 (the
  * default in next.config.ts). Build and test with the same value. The
  * screens' port is A11Y_WEB_PORT, else 3000.
  */
-import os from "node:os";
 import path from "node:path";
 
 export const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -26,18 +27,20 @@ export const backendDir = path.resolve(__dirname, "..", "..", "backend");
 /** Where global-setup.ts saves the signed-in session. */
 export const storageStatePath = path.join(__dirname, ".auth", "admin.json");
 
-const dbFile = path.join(os.tmpdir(), `sane-a11y-${apiPort}.db`);
+// Never a real database: start-backend.sh drops and recreates it.
+const databaseUrl =
+  process.env.A11Y_DATABASE_URL ??
+  `postgresql+asyncpg://postgres:postgres@localhost:5432/sane_a11y_${apiPort}`;
 
 export const backendEnv: Record<string, string> = {
   ENV: "test",
   DEBUG: "false",
   SECRET_KEY: "a11y-secret-key-placeholder-not-used-in-production-0000000000",
   ALLOWED_ORIGINS: webUrl,
-  DATABASE_URL: `sqlite+aiosqlite:///${dbFile}`,
+  DATABASE_URL: databaseUrl,
   // Logs magic links instead of mailing them, so the login page offers the
   // magic-link form without a mail provider key.
   MAGIC_LINK_PROVIDER: "console",
   EMAIL_FROM: "Sane a11y <a11y@example.com>",
-  A11Y_DB_FILE: dbFile,
   A11Y_API_PORT: apiPort,
 };

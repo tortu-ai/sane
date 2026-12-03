@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""FastAPI dependencies: refuse a request unless the caller has a permission."""
+"""FastAPI dependencies: refuse a request unless the caller has a permission,
+or unless the caller is a Sane super admin."""
 
 from __future__ import annotations
 
@@ -15,15 +16,6 @@ from sane_core.auth.models import User
 from sane_core.deps import DbSession
 from sane_core.errors import AuthzError
 from sane_core.tenancy.scope import TenantScope, get_tenant_scope
-
-
-class SaneAdminRequiredError(AuthzError):
-    """The caller is signed in but isn't a Sane super admin."""
-
-    slug = "admin_required"
-
-    def __init__(self) -> None:
-        super().__init__("Only a Sane admin can do this.")
 
 
 def require_permission(permission: str) -> Callable[..., Awaitable[TenantScope]]:
@@ -55,11 +47,22 @@ def require_permission(permission: str) -> Callable[..., Awaitable[TenantScope]]
     return _dependency
 
 
+class SaneAdminRequiredError(AuthzError):
+    """Only a Sane super admin may do this (403 ``admin_required``)."""
+
+    slug = "admin_required"
+
+    def __init__(self) -> None:
+        super().__init__(key="sane.error.admin_required")
+
+
 async def require_sane_admin(user: CurrentUser) -> User:
     """A dependency that returns the signed-in user if they are a Sane super admin.
 
-    Not signed in is a 401; signed in but not a super admin is a 403
-    (``admin_required``). Use it on install-wide admin routes::
+    Anyone else signed in gets 403 ``admin_required``; no session is 401.
+    For instance-wide routes that belong to no group (the admin pages'
+    user list, translation overrides), where :func:`require_permission`
+    doesn't apply::
 
         @router.get("/users")
         async def list_users(admin: SaneAdmin): ...
@@ -70,4 +73,4 @@ async def require_sane_admin(user: CurrentUser) -> User:
 
 
 SaneAdmin = Annotated[User, Depends(require_sane_admin)]
-"""Type alias for routes: ``async def route(admin: SaneAdmin): ...``"""
+"""Type alias for admin-only routes: ``async def route(admin: SaneAdmin): ...``"""

@@ -3,11 +3,30 @@
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 
+/** The toggle's words; pass translated ones (English by default). */
+export interface ThemeToggleLabels {
+  light: string;
+  dark: string;
+  system: string;
+  /** The group's name when no `labelledBy` element names it. */
+  colorMode: string;
+}
+
+const ENGLISH: ThemeToggleLabels = {
+  light: "Light",
+  dark: "Dark",
+  system: "System",
+  colorMode: "Color mode",
+};
+
 /**
  * Theme selector — lets the user choose light, dark, or system theme.
  * Uses next-themes under the hood (already configured in root layout).
  */
-export function ThemeToggle({ labelledBy }: { labelledBy?: string } = {}) {
+export function ThemeToggle({
+  labelledBy,
+  labels = ENGLISH,
+}: { labelledBy?: string; labels?: ThemeToggleLabels } = {}) {
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
@@ -29,16 +48,16 @@ export function ThemeToggle({ labelledBy }: { labelledBy?: string } = {}) {
   }
 
   const options = [
-    { value: "light", label: "Light" },
-    { value: "dark", label: "Dark" },
-    { value: "system", label: "System" },
+    { value: "light", label: labels.light },
+    { value: "dark", label: labels.dark },
+    { value: "system", label: labels.system },
   ] as const;
 
   return (
     <div
       role="group"
       aria-labelledby={labelledBy}
-      aria-label={labelledBy ? undefined : "Color mode"}
+      aria-label={labelledBy ? undefined : labels.colorMode}
       className="flex gap-1 rounded-lg bg-surface-2 p-1"
     >
       {options.map((opt) => (
