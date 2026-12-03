@@ -110,7 +110,10 @@ async def test_users_list_search_sort_page(world: World) -> None:
         "is_sane_admin",
         "created_at",
         "deleted_at",
+        "picture_url",
+        "picture_small_url",
     }
+    assert first["picture_url"] is None
 
     resp = await world.root.get(f"{ADMIN}/users", params={"sort": "email", "order": "asc"})
     emails = [u["email"] for u in resp.json()["items"]]

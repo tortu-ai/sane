@@ -78,6 +78,22 @@ dependencies = [
     # Translations: reads the .po string files and negotiates languages
     # (sane_core.i18n). BSD-3-Clause.
     "babel>=2.19.0",
+
+    # Profile pictures (sane_core.users.picture): decode, crop, shrink and
+    # re-encode every upload so no original bytes or metadata are kept.
+    # Pillow (MIT-CMU; its wheels bundle permissively licensed codecs).
+    # ADR_S0020. HEIC is the `heic` extra below.
+    "pillow>=12.0",
+]
+
+[project.optional-dependencies]
+# HEIC/HEIF photos (iPhone) for profile pictures: pillow-heif. Its source is
+# BSD-3-Clause, but its binary wheels are GPL-2.0 as a whole (they bundle the
+# x265 encoder) and Sane ships no GPL code, so it is opt-in: an app that
+# wants HEIC depends on `sane-core[heic]` and accepts that licence for its
+# own build. Without it, a HEIC upload is refused as unreadable. ADR_S0020.
+heic = [
+    "pillow-heif>=1.0",
 ]
 
 # Built-ins ride the same discovery path external plugins will use
@@ -103,6 +119,8 @@ dev = [
     "ruff>=0.8.0",
     "pip-audit>=2.7.0",
     "pip-licenses>=6.0.0",
+    # The tests decode HEIC too; dev tools are never shipped (see `heic`).
+    "pillow-heif>=1.0",
 ]
 # Transition coverage: the extracted plugin packages, installed back into the
 # dev environment so the suite exercises the real packaged fulfillers.
