@@ -17,36 +17,35 @@ which use the same procedure with elevated priority.
 
 ### Added
 
-- **User profile fields and soft delete** (`sane_core.users`). Users have a
-  `display_name` and a `preferred_language` (a BCP-47 tag whose language Sane
-  ships: `en`, `es` or `fr`; stored in canonical case, anything else is a
-  422). Both show in `GET /api/v1/auth/me` and change through the new
-  `PATCH /api/v1/auth/me`. `soft_delete_user` sets `users.deleted_at`, ends
-  the user's sessions and revokes open invites to their email; the row and
-  everything pointing at it are kept. A deleted user can't sign in by any
-  method (`AccountDeletedError`, `account_deleted`, 403; password login
-  answers its usual 401) and can't be invited.
-- **Connections owned by a user, a group or the app** (`connections.owner_kind`
-  + `owner_id`). Existing connections become user-owned. Service functions
-  take `owner=` as a `User` or a `ConnectionOwner` (`.user`, `.group`,
-  `.app`); signatures that took a `User` still work.
-- **Connection key rotation.** Each connection records the key version that
-  encrypted it (`connections.key_version`). `CONNECTIONS_MASTER_KEY` stays
-  valid as version 1; `CONNECTIONS_KEYS` adds more (`2:<key>,3:<key>`) and the
-  highest encrypts new secrets. `python -m sane_core.cli connections
-  rotate-keys` re-encrypts older secrets with the newest key. Sane still
-  refuses to start without a key.
-- **Service keys** (`sane_core.service_keys`, table `service_keys`): API keys
-  for Helm, app-to-app calls and devices. A key (`sane_<prefix>_<secret>`) is
-  shown once; only its SHA-256 hash and a 12-character prefix are stored. A
-  key is owned by the app (any group) or by one group, carries registered
-  permissions, and can expire and be revoked. `require_service_permission`
-  authenticates `Authorization: Bearer` and checks the permission (401
-  `service_key_invalid`, 403 without the permission or outside its group).
-- **Data-model write-up** (`docs/DATA_MODEL.md`) with the table rules: UUID
-  ids, time-zone-aware timestamps, JSONB on Postgres (the new
-  `sane_core.database.JSONDocument` type), app-prefixed table names.
-
+- **Maps plugin** (`plugins/maps`, package `sane-plugin-maps` 0.1.0, opt-in:
+  fills no socket). Apps register layers (GeoJSON URL, ArcGIS
+  FeatureServer/MapServer layer with paging, or inline features) with style
+  hints and legend entries. Feeds are fetched through the outbound URL guard
+  with a timeout, no redirects and a size cap, and cached so each is fetched
+  at most once per interval behind one `refresh(layer)` coroutine. Read-only
+  routes under `/api/v1/plugins/maps` serve layers, the legend, cached
+  GeoJSON, and point-in-zone and route checks (shapely). New workspace member
+  and CI workflow (`plugin-maps.yml`); the backend image copies its manifest.
+- **`<MapView>`** (`components/maps/`), a MapLibre GL map with OpenStreetMap
+  raster tiles and the "© OpenStreetMap contributors" credit, a configurable
+  tile URL (`NEXT_PUBLIC_MAPS_TILE_URL`), layer toggles and a legend, plus the
+  maps API client (`lib/api/maps.ts`). New dependency: `maplibre-gl`
+  (BSD-3-Clause). The unit test project now compiles JSX so tests can render
+  components to static markup.
+- **Groups API** at `/api/v1/groups` (`sane_core.tenancy.router`): create a
+  group, list my groups, choose the session's active group, rename a group,
+  list members, change a member's role, remove a member or leave, and invite
+  by email (list, send, revoke, accept). Each route needs a signed-in user and
+  checks a Sane permission in the group named in the path; a non-member gets
+  `group_not_found`. Errors use the shared envelope. Only an admin can make
+  someone an admin. Invites are emailed through the configured sender when
+  there is one, and the accept link (`<frontend>/groups/accept?token=...`) is
+  returned once to the inviter either way. `GROUP_CREATION=sane_admin` limits
+  group creation to Sane super admins (default `anyone`). With tenancy on, add
+  `/api/v1/groups` to `TENANCY_EXEMPT_PREFIXES`.
+- Email providers gain `send_message(to, subject, text, html)`, so features
+  other than magic links can send through the one configured sender;
+  `Settings.email_configured` says whether one is set up.
 - **Groups, memberships, roles and invites** (`sane_core.tenancy`). A group is a
   `tenants` row. People join through a `memberships` row (one per person per
   group, status `pending`, `approved` or `removed`) that carries their role.
@@ -84,8 +83,6 @@ which use the same procedure with elevated priority.
 
 ### Security
 
-- **Settings errors no longer echo the bad value**, so a malformed key in the
-  environment is never printed at startup (`hide_input_in_errors`).
 - **Passwords are hashed with Argon2id** through pwdlib, replacing passlib
   (unmaintained, pinned to bcrypt < 5). Existing bcrypt hashes still verify
   and are rehashed to Argon2id the next time that user logs in.
