@@ -71,14 +71,21 @@ jobs:
         run: ls -la core/backend/dist/
 
       - name: Upload to GitHub Release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65  # v2
-        with:
-          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          files: core/backend/dist/*
-          body_path: core/CHANGELOG.md
-          draft: false
-          # Tags like core/v1.1.0a1, b1 or rc1 publish as a GitHub pre-release.
-          prerelease: ${{ contains(github.event.inputs.tag || github.ref_name, 'a') || contains(github.event.inputs.tag || github.ref_name, 'b') || contains(github.event.inputs.tag || github.ref_name, 'rc') }}
-          generate_release_notes: false  # CHANGELOG.md is the source of truth
+        # Attaches the files with the gh CLI. The release is usually made first
+        # (`gh release create core/vX --target <sha>` makes the tag and the
+        # release together); a tag pushed without one gets its release here.
+        # Only uploading leaves an existing release's text, flags and target as
+        # they are: action-gh-release also rewrote the release itself, and that
+        # update was refused to this workflow's token (core/v1.1.0a2 re-run).
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            # Tags like core/v1.1.0a1, b1 or rc1 publish as a GitHub pre-release.
+            pre=""
+            case "${TAG#core/v}" in *a[0-9]*|*b[0-9]*|*rc[0-9]*) pre="--prerelease" ;; esac
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag $pre \
+              --title "sane-core ${TAG#core/v}" --notes "See core/CHANGELOG.md"
+          fi
+          gh release upload "$TAG" core/backend/dist/* --repo "$GITHUB_REPOSITORY" --clobber
