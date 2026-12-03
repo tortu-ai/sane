@@ -186,6 +186,8 @@ function UsersTable() {
 
   const table = useTable({
     features: adminTableFeatures,
+    // A first click sorts ascending, also before the rows have loaded (see lib/admin/table).
+    sortDescFirst: false,
     columns,
     data: data?.items ?? EMPTY,
     rowCount: data?.total ?? 0,
