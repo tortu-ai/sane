@@ -18,6 +18,7 @@ from alembic import context
 
 # Import all models so Alembic's autogenerate sees them.
 # Add imports here as modules land:
+from sane_core.audit import models as _audit_models  # noqa: F401
 from sane_core.auth import models as _auth_models  # noqa: F401
 from sane_core.config import get_settings
 from sane_core.connections import models as _conn_models  # noqa: F401
