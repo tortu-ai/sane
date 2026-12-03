@@ -48,6 +48,7 @@ from sane_core.admin.schemas import (
 )
 from sane_core.auth.deps import CurrentSession, CurrentUser
 from sane_core.auth.models import User
+from sane_core.auth.two_step import TwoStepSetupRequiredError
 from sane_core.deps import DbSession
 from sane_core.errors import NotFoundError, SaneError
 from sane_core.service_keys import ServiceKey, ServiceKeyOwner, revoke_service_key
@@ -97,13 +98,19 @@ async def admin_access(user: CurrentUser, session: CurrentSession, db: DbSession
                 role=membership.role_key if approved and membership else None,
             )
             for spec in registry.permissions:
-                if await check_permission(
-                    db,
-                    user_id=user.id,
-                    tenant_id=group.id,
-                    permission=spec.key,
-                    is_sane_admin=user.is_sane_admin,
-                ):
+                try:
+                    allowed = await check_permission(
+                        db,
+                        user_id=user.id,
+                        tenant_id=group.id,
+                        permission=spec.key,
+                        is_sane_admin=user.is_sane_admin,
+                    )
+                except TwoStepSetupRequiredError:
+                    # Held, but usable only once two-step sign-in is on: the
+                    # page's own request says so and the screens send them there.
+                    allowed = True
+                if allowed:
                     held.append(spec.key)
     return AdminAccessOut(
         is_sane_admin=user.is_sane_admin,

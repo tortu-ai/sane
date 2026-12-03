@@ -29,6 +29,7 @@ import {
 } from "@/lib/api/auth";
 import { syncLocaleCookie } from "@/lib/i18n/locale-cookie";
 import { useAuthStore } from "@/lib/stores/auth";
+import { isTwoStepChallenge, TWO_STEP_PATH } from "@/lib/auth/two-step";
 
 type Mode = "login" | "register";
 type T = ReturnType<typeof useTranslations<"sane">>;
@@ -175,7 +176,19 @@ function LoginPageInner() {
   const onSubmit = async (values: FormValues) => {
     setSubmitError(null);
     try {
-      const user = mode === "login" ? await login(values) : await register(values);
+      let user;
+      if (mode === "login") {
+        // A user with two-step on gets a challenge instead of a session:
+        // the code comes next, on its own screen.
+        const result = await login(values);
+        if (isTwoStepChallenge(result)) {
+          router.push(TWO_STEP_PATH);
+          return;
+        }
+        user = result;
+      } else {
+        user = await register(values);
+      }
       // Switch the screens to the user's own language, if they chose one.
       if (syncLocaleCookie(user.preferred_language)) router.refresh();
       router.push("/dashboard");

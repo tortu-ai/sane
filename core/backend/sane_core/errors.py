@@ -61,6 +61,7 @@ SLUG_STATUS: dict[str, int] = {
     "persona_inactive": 409,
     "persona_not_found": 404,
     "admin_required": 403,
+    "two_step_setup_required": 403,
     "not_allowed": 403,
     "not_found": 404,
     "csrf_failed": 403,

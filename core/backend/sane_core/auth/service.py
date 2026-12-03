@@ -27,7 +27,7 @@ from pwdlib.hashers.bcrypt import BcryptHasher
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sane_core.auth.models import ExternalIdentity, Session, User
+from sane_core.auth.models import ExternalIdentity, Session, TotpAuthenticator, User
 from sane_core.auth.signup import check_signup_allowed
 from sane_core.config import get_settings
 from sane_core.errors import SaneError
@@ -339,6 +339,17 @@ async def _touch_identity(
 # ---------------------------------------------------------------------------
 
 
+async def user_has_two_step(db: AsyncSession, user_id: str) -> bool:
+    """True when the user has a confirmed two-step authenticator."""
+    result = await db.execute(
+        select(TotpAuthenticator.id).where(
+            TotpAuthenticator.user_id == user_id,
+            TotpAuthenticator.confirmed_at.is_not(None),
+        )
+    )
+    return result.first() is not None
+
+
 async def create_session(
     db: AsyncSession,
     *,
@@ -346,11 +357,21 @@ async def create_session(
     user_agent: str | None = None,
     ip_address: str | None = None,
     ttl_hours: int | None = None,
+    second_step_done: bool = False,
 ) -> tuple[Session, str]:
     """Create a new session for ``user`` and return (Session, raw_token).
 
     The caller is responsible for setting the cookie with the raw token.
     The DB stores only the SHA-256 hash.
+
+    Every sign-in method opens its session here, so this is where two-step
+    sign-in starts: when the user has two-step on, the session is created
+    *pending* (``two_step_pending``), lives only ``TWO_STEP_PENDING_MINUTES``,
+    and signs nobody in until ``POST /api/v1/auth/two-step/verify`` completes
+    it (:func:`complete_two_step_session`). Callers check
+    ``session.two_step_pending`` and send the person to the second step.
+    ``second_step_done=True`` skips that; only a caller that already holds a
+    full session for the same user (the dev automation token) may pass it.
 
     Pass ``ttl_hours`` to override the default session lifetime — used for
     short-lived automation tokens. Defaults to ``settings.session_expire_hours``.
@@ -362,28 +383,28 @@ async def create_session(
     settings = get_settings()
     raw_token = generate_session_token()
     token_hash = hash_session_token(raw_token)
-    hours = ttl_hours if ttl_hours is not None else settings.session_expire_hours
-    expires_at = datetime.now(UTC) + timedelta(hours=hours)
+    pending = not second_step_done and await user_has_two_step(db, user.id)
+    if pending:
+        lifetime = timedelta(minutes=settings.two_step_pending_minutes)
+    else:
+        hours = ttl_hours if ttl_hours is not None else settings.session_expire_hours
+        lifetime = timedelta(hours=hours)
 
     session = Session(
         user_id=user.id,
         token_hash=token_hash,
-        expires_at=expires_at,
+        expires_at=datetime.now(UTC) + lifetime,
         user_agent=user_agent,
         ip_address=ip_address,
+        two_step_pending=pending,
     )
     db.add(session)
     await db.flush()
     return session, raw_token
 
 
-async def get_session_by_token(db: AsyncSession, raw_token: str) -> Session | None:
-    """Return the (unexpired) Session matching the raw token, or None.
-
-    Expired sessions return None and are NOT auto-deleted here — a separate
-    sweep can prune them in Phase 2+. A session of a soft-deleted user also
-    returns None (deleting a user removes its sessions; this is the backstop).
-    """
+async def _session_for_token(db: AsyncSession, raw_token: str) -> Session | None:
+    """The unexpired session for the token, of a user who isn't deleted, or None."""
     token_hash = hash_session_token(raw_token)
     stmt = select(Session).where(Session.token_hash == token_hash)
     result = await db.execute(stmt)
@@ -391,6 +412,45 @@ async def get_session_by_token(db: AsyncSession, raw_token: str) -> Session | No
     if session is None or session.is_expired() or session.user.deleted_at is not None:
         return None
     return session
+
+
+async def get_session_by_token(db: AsyncSession, raw_token: str) -> Session | None:
+    """Return the (unexpired) signed-in Session matching the raw token, or None.
+
+    Expired sessions return None and are NOT auto-deleted here — a separate
+    sweep can prune them in Phase 2+. A session of a soft-deleted user also
+    returns None (deleting a user removes its sessions; this is the backstop).
+    A session still waiting for its second step returns None too: it is not
+    signed in, so no route, dependency or firewall that reads sessions
+    through here treats it as one. Only :func:`get_pending_session_by_token`
+    returns it.
+    """
+    session = await _session_for_token(db, raw_token)
+    if session is None or session.two_step_pending:
+        return None
+    return session
+
+
+async def get_pending_session_by_token(db: AsyncSession, raw_token: str) -> Session | None:
+    """Return the unexpired session waiting for its second step, or None."""
+    session = await _session_for_token(db, raw_token)
+    if session is None or not session.two_step_pending:
+        return None
+    return session
+
+
+async def complete_two_step_session(db: AsyncSession, session: Session) -> str:
+    """Finish a pending session after its second step; return its new raw token.
+
+    The session gets its full lifetime and a fresh token (the pending token
+    stops working), so nothing learned before the second step carries over.
+    """
+    raw_token = generate_session_token()
+    session.token_hash = hash_session_token(raw_token)
+    session.two_step_pending = False
+    session.expires_at = datetime.now(UTC) + timedelta(hours=get_settings().session_expire_hours)
+    await db.flush()
+    return raw_token
 
 
 async def delete_session_by_token(db: AsyncSession, raw_token: str) -> bool:

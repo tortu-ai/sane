@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { Suspense, useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { ThemeToggle } from "@tortu-ai/sane-ui/theme";
 
+import { TwoStepSection } from "@/components/account/Two_Step_Section";
 import { YourDataSection } from "@/components/account/Your_Data_Section";
 import { LANGUAGES, MACHINE_TRANSLATED_LANGUAGES, languageOf } from "@/i18n/config";
 import { updateProfile } from "@/lib/api/auth";
@@ -16,10 +17,10 @@ import { useAuthStore } from "@/lib/stores/auth";
 /**
  * User account / settings page.
  *
- * Houses personal preferences including profile avatar, language and
- * appearance, and the user's own data (export it, or delete it with the
- * account). Platform-level settings (modules, connections, security) live on
- * /settings.
+ * Houses personal preferences including profile avatar, language,
+ * appearance and two-step sign-in, and the user's own data (export it, or
+ * delete it with the account). Platform-level settings (modules, connections,
+ * security) live on /settings.
  */
 export default function AccountPage() {
   const t = useTranslations("sane");
@@ -103,6 +104,11 @@ export default function AccountPage() {
       </section>
 
       <LanguageSection />
+
+      {/* Two-step sign-in (useSearchParams needs a Suspense boundary) */}
+      <Suspense fallback={null}>
+        <TwoStepSection />
+      </Suspense>
 
       {/* Appearance */}
       <section className="rounded-xl bg-card p-6 ring-1 ring-foreground/10">

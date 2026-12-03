@@ -9,12 +9,11 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Header, HTTPException, Request, status
+from fastapi import APIRouter, Header, Request, status
 
-from sane_core.auth.deps import CurrentUser
 from sane_core.auth.service import create_session
 from sane_core.deps import DbSession
-from sane_core.dev.deps import DevToolsUser
+from sane_core.dev.deps import DevToolsUser, SaneAdminUser
 from sane_core.dev.schemas import (
     AutomationTokenResponse,
     DevConfigResponse,
@@ -35,11 +34,6 @@ router = APIRouter()
 _AUTOMATION_TOKEN_TTL_HOURS = 1
 
 
-def _not_found() -> HTTPException:
-    """404 used when the caller is not an admin. Same shape as disabled routes."""
-    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
-
-
 # ---------------------------------------------------------------------------
 # Config — admin-only, but NOT capability-gated. Admins need to see the toggle
 # even when dev tools are disabled so they can enable them.
@@ -51,9 +45,7 @@ def _not_found() -> HTTPException:
     response_model=DevConfigResponse,
     summary="Current dev-tools capability state (admin-only)",
 )
-async def get_config(user: CurrentUser, db: DbSession) -> DevConfigResponse:
-    if not user.is_sane_admin:
-        raise _not_found()
+async def get_config(user: SaneAdminUser, db: DbSession) -> DevConfigResponse:
     config = await get_sane_config(db)
     rows = await count_audit_log_rows(db)
     enabled_by_email = config.enabled_by.email if config.enabled_by is not None else None
@@ -72,11 +64,9 @@ async def get_config(user: CurrentUser, db: DbSession) -> DevConfigResponse:
 )
 async def toggle_config(
     payload: DevConfigToggleRequest,
-    user: CurrentUser,
+    user: SaneAdminUser,
     db: DbSession,
 ) -> DevConfigResponse:
-    if not user.is_sane_admin:
-        raise _not_found()
     config = await set_developer_tools_enabled(
         db, enabled=payload.developer_tools_enabled, actor=user
     )
@@ -118,12 +108,15 @@ async def create_automation_token(
     db: DbSession,
     user_agent: Annotated[str | None, Header()] = None,
 ) -> AutomationTokenResponse:
+    # The caller already holds a full session (with its second step done, if
+    # they have two-step), so the token is minted signed in.
     session, raw_token = await create_session(
         db,
         user=user,
         user_agent=f"automation:{user_agent or 'unknown'}",
         ip_address=client_ip(request),
         ttl_hours=_AUTOMATION_TOKEN_TTL_HOURS,
+        second_step_done=True,
     )
     await write_audit_log(
         db,

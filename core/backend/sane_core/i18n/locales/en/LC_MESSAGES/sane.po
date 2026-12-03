@@ -171,6 +171,30 @@ msgstr "There is no override for that string in that language."
 msgid "sane.error.translation_placeholders"
 msgstr "The text uses placeholders the original doesn't have: {names}."
 
+msgid "sane.error.two_step_already_enabled"
+msgstr "Two-step sign-in is already on."
+
+msgid "sane.error.two_step_code_invalid"
+msgstr "That code didn't work. Check it and try again."
+
+msgid "sane.error.two_step_demo_account"
+msgstr "The demo account can't turn on two-step sign-in: everyone shares it."
+
+msgid "sane.error.two_step_not_enabled"
+msgstr "Two-step sign-in isn't on."
+
+msgid "sane.error.two_step_not_started"
+msgstr "Start setting up two-step sign-in first."
+
+msgid "sane.error.two_step_setup_required"
+msgstr "Admins must turn on two-step sign-in first."
+
+msgid "sane.error.two_step_setup_required_hint"
+msgstr "Turn it on under Account, Two-step sign-in."
+
+msgid "sane.error.two_step_sign_in_expired"
+msgstr "This sign-in has expired. Sign in again."
+
 msgid "sane.error.unknown_role"
 msgstr "Role '{role}' isn't registered."
 

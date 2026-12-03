@@ -4,8 +4,9 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from sane_core.demo.banner import DemoInfo
 from sane_core.users.languages import SUPPORTED_LANGUAGES, normalize_language_tag
@@ -128,4 +129,69 @@ class ProvidersResponse(BaseModel):
             "Present only with DEMO on: the demo banner's facts. The login page then "
             "offers the one-click demo sign-in (POST /api/v1/auth/demo)."
         ),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Two-step sign-in
+# ---------------------------------------------------------------------------
+
+
+class TwoStepChallenge(BaseModel):
+    """A sign-in that still needs its second step.
+
+    Password login and magic-link verify answer this instead of the user when
+    the account has two-step on. The session cookie is set, but the session
+    signs nobody in until ``POST /api/v1/auth/two-step/verify`` takes a code.
+    """
+
+    two_step_required: Literal[True] = True
+
+
+SignInResult = UserPublic | TwoStepChallenge
+"""What a sign-in route answers: the user, or a two-step challenge."""
+
+
+class TotpCode(BaseModel):
+    """A code from the authenticator app."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=6, max_length=12, description="The 6-digit code.")
+
+
+class TwoStepCode(BaseModel):
+    """An authenticator code or a recovery code: send exactly one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: str | None = Field(default=None, min_length=6, max_length=12)
+    recovery_code: str | None = Field(default=None, min_length=8, max_length=40)
+
+    @model_validator(mode="after")
+    def _exactly_one(self) -> TwoStepCode:
+        if (self.code is None) == (self.recovery_code is None):
+            msg = "Send either code or recovery_code."
+            raise ValueError(msg)
+        return self
+
+
+class TwoStepEnrollmentOut(BaseModel):
+    """The new secret, shown once. Type it into the app, or open the link."""
+
+    secret: str = Field(description="Base32 TOTP secret.")
+    otpauth_uri: str = Field(description="otpauth:// link with the app's name as issuer.")
+
+
+class RecoveryCodesOut(BaseModel):
+    """Single-use recovery codes, shown once. Only their hashes are kept."""
+
+    recovery_codes: list[str]
+
+
+class TwoStepStatusOut(BaseModel):
+    enabled: bool
+    recovery_codes_left: int
+    required: bool = Field(
+        description="True for a Sane super admin while admins must use two-step sign-in."
     )

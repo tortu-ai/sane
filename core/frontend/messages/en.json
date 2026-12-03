@@ -221,6 +221,63 @@
         "note": "Signs you in as a demo user. Anything you change is reset.",
         "error": "Couldn't open the demo. Please try again."
       }
+    },
+    "twoStep": {
+      "useRecovery": "Use a recovery code",
+      "useApp": "Use a code from your authenticator app",
+      "checking": "Checking…",
+      "field": {
+        "codeLabel": "Code from your authenticator app",
+        "recoveryLabel": "Recovery code",
+        "codeHint": "Six digits. The app shows a new one every 30 seconds.",
+        "recoveryHint": "One of the codes you saved when you turned two-step on. Each works once."
+      },
+      "errors": {
+        "codeLength": "Enter the six digits from your authenticator app.",
+        "recoveryEmpty": "Enter one of your recovery codes.",
+        "tooMany": "Too many tries. Wait a minute, then try again.",
+        "codeWrong": "That code didn't work. Wait for the next one in your app and try again.",
+        "recoveryWrong": "That recovery code didn't work. Check it, or use one you haven't used yet."
+      },
+      "page": {
+        "title": "Two-step sign-in",
+        "description": "Enter the code from your authenticator app to finish signing in.",
+        "continue": "Continue",
+        "expired": "This sign-in took too long or has ended. Please sign in again.",
+        "back": "Back to sign-in",
+        "startOver": "Start over"
+      },
+      "section": {
+        "title": "Two-step sign-in",
+        "subtitle": "After your password or sign-in link, enter a code from an authenticator app.",
+        "mustTurnOn": "Admins must turn on two-step sign-in before they can use admin pages. Your other pages still work.",
+        "loadFailed": "Couldn't load two-step sign-in.",
+        "startFailed": "Couldn't start two-step sign-in.",
+        "off": "Two-step sign-in is off.",
+        "starting": "Starting…",
+        "turnOn": "Turn on two-step sign-in",
+        "on": "Two-step sign-in is on. You have {count, plural, one {# unused recovery code} other {# unused recovery codes}}.",
+        "newCodes": "Make new recovery codes",
+        "turnOff": "Turn off two-step sign-in",
+        "regenerateIntro": "New codes replace all the old ones. Enter a code from your authenticator app to make them.",
+        "regenerateSubmit": "Make new codes",
+        "disableIntro": "Enter a code from your authenticator app, or a recovery code, to turn two-step sign-in off. Your recovery codes stop working.",
+        "disableSubmit": "Turn off",
+        "cancel": "Cancel"
+      },
+      "enroll": {
+        "openApp": "Open your authenticator app and add an account. On this phone you can <link>open it in your authenticator app</link>. Otherwise type this setup key:",
+        "setupKey": "Setup key",
+        "noQr": "No QR code here: this page shows the key as text instead.",
+        "enterCode": "Enter the six-digit code the app shows.",
+        "submit": "Turn on"
+      },
+      "codes": {
+        "save": "Save these recovery codes now. They are shown only once.",
+        "help": "If you lose your phone, each code signs you in once. Keep them somewhere safe, like a password manager.",
+        "label": "Recovery codes",
+        "done": "I saved them"
+      }
     }
   }
 }

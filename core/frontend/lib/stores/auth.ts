@@ -13,9 +13,10 @@
 import { create } from "zustand";
 
 import { login as apiLogin, logout as apiLogout, me as apiMe } from "@/lib/api/auth";
-import type { LoginInput, RegisterInput, UserPublic } from "@/lib/api/auth";
+import type { LoginInput, RegisterInput, SignInResult, UserPublic } from "@/lib/api/auth";
 import { register as apiRegister } from "@/lib/api/auth";
-import { ApiError, setUnauthorizedHandler } from "@/lib/api/client";
+import { ApiError, setTwoStepSetupHandler, setUnauthorizedHandler } from "@/lib/api/client";
+import { isTwoStepChallenge, TWO_STEP_SETUP_PATH } from "@/lib/auth/two-step";
 
 interface AuthState {
   user: UserPublic | null;
@@ -37,7 +38,12 @@ interface AuthState {
    * the shell redirects to /login.
    */
   expireSession: () => Promise<void>;
-  login: (input: LoginInput) => Promise<UserPublic>;
+  /**
+   * Password sign-in. Resolves to the user, or to a two-step challenge when
+   * the account has two-step on: the caller sends the person to
+   * `/login/two-step`, and no user is stored until that step is done.
+   */
+  login: (input: LoginInput) => Promise<SignInResult>;
   register: (input: RegisterInput) => Promise<UserPublic>;
   logout: () => Promise<void>;
 }
@@ -81,9 +87,13 @@ export const useAuthStore = create<AuthState>((set) => ({
   login: async (input) => {
     set({ loading: true });
     try {
-      const user = await apiLogin(input);
-      set({ user, hydrated: true, loading: false, error: null });
-      return user;
+      const result = await apiLogin(input);
+      if (isTwoStepChallenge(result)) {
+        set({ user: null, loading: false });
+      } else {
+        set({ user: result, hydrated: true, loading: false, error: null });
+      }
+      return result;
     } catch (err) {
       set({ loading: false });
       throw err;
@@ -117,4 +127,14 @@ setUnauthorizedHandler(() => {
   if (useAuthStore.getState().user) {
     void useAuthStore.getState().expireSession();
   }
+});
+
+// An admin-only route refused an admin without two-step: go turn it on.
+setTwoStepSetupHandler(() => {
+  if (typeof window === "undefined") return;
+  if (window.location.pathname === "/account") {
+    window.location.hash = "two-step";
+    return;
+  }
+  window.location.assign(TWO_STEP_SETUP_PATH);
 });

@@ -99,6 +99,20 @@ for (const theme of THEMES) {
       await expect(page.getByLabel("Email")).toBeVisible();
       await expectNoViolations(page, testInfo, "verify-refused");
     });
+
+    test("two-step sign-in", async ({ page }, testInfo) => {
+      await page.goto("/login/two-step");
+      await expect(page.getByLabel("Code from your authenticator app")).toBeVisible();
+      await expectTheme(page, theme);
+      await expectNoViolations(page, testInfo, "two-step");
+    });
+
+    test("two-step sign-in, with a recovery code", async ({ page }, testInfo) => {
+      await page.goto("/login/two-step");
+      await page.getByRole("button", { name: "Use a recovery code" }).click();
+      await expect(page.getByLabel("Recovery code")).toBeVisible();
+      await expectNoViolations(page, testInfo, "two-step-recovery");
+    });
   });
 
   test.describe(`signed in, ${theme}`, () => {
@@ -132,6 +146,14 @@ for (const theme of THEMES) {
       await expect(page.getByRole("button", { name: "System" })).toBeVisible();
       await expectTheme(page, theme);
       await expectNoViolations(page, testInfo, "account");
+    });
+
+    test("account, sent to turn on two-step sign-in", async ({ page }, testInfo) => {
+      await page.goto("/account?two_step=required#two-step");
+      await expect(page.getByRole("heading", { name: "Two-step sign-in" })).toBeVisible();
+      await expect(page.getByText("Admins must turn on two-step sign-in")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Turn on two-step sign-in" })).toBeVisible();
+      await expectNoViolations(page, testInfo, "account-two-step-required");
     });
 
     const SETTINGS_SECTIONS = [
