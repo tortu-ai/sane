@@ -3,6 +3,8 @@
 #
 # Backend: ruff check, ruff format --check, pytest + coverage (sysmon backend
 # for correct async tracking). Coverage gate: 100% on sane_core/auth/*, 80% elsewhere.
+# The backend tests need Postgres at TEST_DATABASE_URL (default
+# postgres:postgres@localhost:5432/sane_test); see docs/SETUP.md.
 #
 # Frontend: tsc --noEmit, eslint, production build.
 
