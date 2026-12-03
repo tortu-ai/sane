@@ -26,6 +26,7 @@ from sane_core.content import models as _content_models  # noqa: F401
 from sane_core.database import Base
 from sane_core.dev import models as _dev_models  # noqa: F401
 from sane_core.registry import models as _registry_models  # noqa: F401
+from sane_core.service_keys import models as _service_key_models  # noqa: F401
 from sane_core.tenancy import models as _tenancy_models  # noqa: F401
 from sane_core.themes import models as _themes_models  # noqa: F401
 from sane_core.workspace import models as _workspace_models  # noqa: F401
