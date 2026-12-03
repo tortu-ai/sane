@@ -1,69 +1,71 @@
 # oauth-connect
 
-> **Status**: STUB. README is the canonical pre-spec reference; full design lands when this plugin goes through Spec-Kit (`/specify`).
+> **Status**: sign-in shipped (Google, Microsoft, magic link). Connecting
+> outside accounts is the next step.
 
 ## What this plugin is
 
-`plugins/oauth-connect/` is the **default OAuth capability plugin** locked in by triage decision D12. Connection providers are organized **by modality** (auth method) rather than per-platform: OAuth providers go in this plugin; API-key providers go in `plugins/api-key-connect/`. Users install the plugin once and enable the specific OAuth targets they need.
+One plugin for every way in and every outside account, on
+[Authlib](https://authlib.org/):
 
-The substrate's `connections/` module keeps the Fernet-encrypted credential primitives (the "safe" — encrypt, decrypt, store, base CRUD). This plugin owns the OAuth-specific machinery: provider flows, callback handlers, scope management, refresh logic.
+- **Sign-in**: Google and Microsoft (OpenID Connect) and magic link. Password
+  sign-in stays in sane-core (`sane_core/auth/`).
+- **Outside accounts** (next): provider settings, connect and callback routes,
+  and tokens stored through sane-core's Connections store.
 
-## What it does
+**Socket**: none. **On by default**: yes, every app needs sign-in.
 
-- Fulfills sane-core's `oauth-connect-socket` — provider-agnostic OAuth credential lifecycle (initiate flow → store tokens → refresh → revoke)
-- Ships **target adapters** for common OAuth providers:
-  - **Google OAuth** — Gmail, Drive, Calendar scopes
-  - **Apple Sign-In** — Sign in with Apple
-  - **GitHub OAuth** — repo / user / org scopes
-  - **Generic OAuth 2.0** — for any provider following the OAuth 2.0 spec (configurable endpoints, scopes)
-  - **Generic OIDC** — for any provider following OpenID Connect
-- Stores credentials via substrate's `connections/` Fernet primitives (does NOT reimplement encryption)
-- Provides setup UI for each target adapter (redirect URI configuration, scope picker, test-connection)
-- Surfaces token status (valid / expired / refresh-needed) to consumer plugins
+## Where the code lives, and why
 
-## Architecture
+The code ships inside the sane-core distribution as a built-in plugin, at
+[`core/backend/sane_core/plugins/builtin/oauth_connect/`](../../core/backend/sane_core/plugins/builtin/oauth_connect/),
+registered through sane-core's `sane.plugins` entry points like
+`design-agent`. It is not a separate package in this folder, because under the
+plugin host's contract a separate package can't be on by default:
 
-**Socket**: `oauth-connect` (planned in sane-core/services/sockets/connections/oauth/) — not yet defined in sane-core
-**Auto-install**: yes — most Sane apps need at least one OAuth target
-**Hub-install-only**: no — runs on any node
+- The host loads a non-core distribution only when the app pins it in
+  `[tool.sane.plugins]`, so every app would have to add a dependency and a pin
+  before anyone could sign in.
+- The plugin uses sane-core's users, sessions and settings, so sane-core
+  depending on it to install it by default would be a dependency cycle.
 
-```
-oauth-connect/
-├── adapters/
-│   ├── google.py
-│   ├── apple.py
-│   ├── github.py
-│   ├── generic_oauth2.py
-│   └── generic_oidc.py
-├── flows/                # shared OAuth machinery (PKCE, state, callbacks)
-├── sane-plugin.json
-├── ui/                   # per-target setup pages
-└── README.md
-```
+As a built-in it loads with no pin, rides the same discovery path, mounts its
+routes inside the host's route error boundary, and shows on
+`GET /api/v1/plugins`. `SANE_PLUGINS_DISABLED=oauth-connect` turns it off and
+leaves password sign-in only. If the plugin host later gets a way to ship a
+default-on external package, the module can move here unchanged.
 
-This plugin extracts the **Tier 3 OAuth providers** from sane-core's currently-empty `connections/providers/` directory. The substrate keeps Fernet primitives + delegated-token primitives + base CRUD; this plugin adds the OAuth-flavored provider integrations.
+## Routes
 
-## Source references
+The host mounts the plugin at `/api/v1/auth` (`api_prefix = "/auth"`), so the
+sign-in URLs are the ones sane-core always served:
 
-- `sane-core/backend/app/connections/crypto.py` — Fernet encryption primitives (stays in substrate; this plugin calls them).
-- `sane-core/backend/app/connections/tokens.py` — delegated-token primitives (substrate).
-- `sane-core/backend/app/connections/service.py` — base CRUD this plugin's adapters extend.
-- `sane-core/backend/app/connections/providers/` — currently empty; this plugin is what fills the OAuth slot.
-- `sane-core/KICKOFF.md` Phase 2 — Connections Hub design context.
-- Triage decision **D12** — modality-grouped connection plugins (`plugins/oauth-connect/` + `plugins/api-key-connect/` + `plugins/cloud-storage-connect/`).
-- Triage decision **D9** — connections three-way split (Fernet primitives stay substrate; provider integrations become plugins).
+| Route | What |
+|---|---|
+| `GET /api/v1/auth/oauth/{provider}/authorize` | Start Google or Microsoft sign-in |
+| `GET /api/v1/auth/oauth/{provider}/callback` | Provider redirect target |
+| `POST /api/v1/auth/magic-link/request` | Email a sign-in link (always 202) |
+| `POST /api/v1/auth/magic-link/verify` | Use a link and open a session |
 
-## Open questions for the Spec-Kit run
+`GET /api/v1/auth/providers` stays in core and asks this plugin which of its
+methods are on.
 
-1. Does the plugin own its own DB tables for OAuth-specific state (refresh tokens, scope grants, last-refreshed-at), or extend the substrate Connection model?
-2. PKCE-by-default or opt-in?
-3. How does the plugin surface OAuth callback URLs to operators given Sane apps may run at custom `<prefix>.localhost` URLs per the dev-server-config spec?
-4. Token refresh strategy — background poller, on-demand at consumer call-time, or hybrid?
-5. Per-target manifest declaration — pending S0004.
+## Security
 
-## Roadmap context
+- **State and PKCE** on every OAuth flow: Authlib makes the state and the
+  S256 verifier; both ride a Fernet-sealed, httpOnly cookie with a 10-minute
+  TTL, and the code exchange goes through Authlib's client.
+- **Exact redirect URIs from configuration**: `APP_BASE_URL` (else the first
+  `ALLOWED_ORIGINS` entry) plus the route path. The request's Host header is
+  never used.
+- **No open redirects**: the post-sign-in target is read only from the sealed
+  cookie and must be an app-relative path.
+- ID tokens: signature checked by joserfc against the provider's JWKS, claims
+  by Authlib's `CodeIDToken` (issuer, audience, expiry). Account linking and
+  pre-account-takeover rules are unchanged.
 
-This plugin extracts during the deconflation work codified in the 2026-06-10 MVP Readiness Assessment. It is **not** part of v0.1.0 of sane-core — it lands as part of the post-MVP extraction roadmap. References:
+## Settings
 
-- [Sane_Core_MVP_Readiness_Assessment_260610.md](../../../sane-dev/_research/Sane_Core_MVP_Readiness_Assessment_260610.md)
-- [Sane_Core_Triage_v1_Response_260611.md](../../../sane-dev/_research/Sane_Core_Triage_v1_Response_260611.md)
+All keys are in [`core/.env.example`](../../core/.env.example): `APP_BASE_URL`,
+`AUTH_GOOGLE_*`, `AUTH_MICROSOFT_*`, `AUTH_MAGIC_LINK_ENABLED`,
+`MAGIC_LINK_*`, `RESEND_API_KEY`, `EMAIL_FROM`.

@@ -3,8 +3,8 @@
 Pin-down tests: boot the host with an empty pin table (the seam spec 002
 built — an explicit pyproject path at a tmp_path carrying ``[tool.sane]``
 with no plugins table) and the entry-point provider filtered to sane-core's
-own distribution. The substrate must boot cleanly, list ``design-agent``
-only, resolve no ``core/publish`` / ``core/aggregate`` bindings, and record
+own distribution. The substrate must boot cleanly, list only its own
+built-ins (``design-agent`` and ``oauth-connect``), resolve no ``core/publish`` / ``core/aggregate`` bindings, and record
 the exact SKIPPED / degradation rows v0.4.0 recorded for non-publishing
 connection types — no crash, no silent success (SC-006 detail-text parity).
 
@@ -100,28 +100,29 @@ async def _register_user(client: AsyncClient) -> None:
 
 
 # ---------------------------------------------------------------------------
-# US2.1 — boots clean; design-agent only; no publish/aggregate bindings
+# US2.1 — boots clean; core built-ins only; no publish/aggregate bindings
 # ---------------------------------------------------------------------------
 
 
-def test_bare_substrate_boots_with_design_agent_only(_bare_host: list) -> None:
+def test_bare_substrate_boots_with_core_builtins_only(_bare_host: list) -> None:
     statuses = _bare_host
-    assert [s.plugin_id for s in statuses] == ["design-agent"]
-    assert statuses[0].state is PluginState.LOADED
-    assert statuses[0].distribution == "sane-core"
+    assert [s.plugin_id for s in statuses] == ["design-agent", "oauth-connect"]
+    for status in statuses:
+        assert status.state is PluginState.LOADED
+        assert status.distribution == "sane-core"
     assert registry.get("publish") is None
     assert registry.get("aggregate") is None
     assert registry.get("blog-targets") is None
 
 
-async def test_plugin_listing_shows_design_agent_only(
+async def test_plugin_listing_shows_core_builtins_only(
     client: AsyncClient, _bare_host: list
 ) -> None:
     await _register_user(client)
     response = await client.get("/api/v1/plugins")
     assert response.status_code == 200
     ids = [p["id"] for p in response.json()]
-    assert ids == ["design-agent"]
+    assert ids == ["design-agent", "oauth-connect"]
 
 
 def test_no_publish_or_aggregate_bindings_resolve(_bare_host: list) -> None:
