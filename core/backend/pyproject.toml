@@ -56,6 +56,14 @@ dependencies = [
     "structlog>=26.1.0",
     "asgi-correlation-id>=5.0.1",
     "sentry-sdk>=2.30,<3",          # 2.x has send_default_pii; 3.x replaced it
+
+    # Background jobs and the scheduler (sane_core.jobs): procrastinate (MIT)
+    # on Postgres through psycopg 3 (LGPL-3.0, used unmodified as a library).
+    # Pinned exactly: Alembic migration 20261203_1900 creates procrastinate's
+    # tables from this version's schema, so an upgrade needs a migration too
+    # (see docs/JOBS.md).
+    "procrastinate==3.12.0",
+    "psycopg[binary]>=3.3.9",
 ]
 
 # Built-ins ride the same discovery path external plugins will use

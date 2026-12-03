@@ -12,6 +12,7 @@ import sys
 
 from sane_core.cli.admin import add_admin_subparser
 from sane_core.cli.connections import add_connections_subparser
+from sane_core.cli.jobs import add_jobs_subparser
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -22,6 +23,7 @@ def main(argv: list[str] | None = None) -> int:
     subparsers = parser.add_subparsers(dest="command", required=True)
     add_admin_subparser(subparsers)
     add_connections_subparser(subparsers)
+    add_jobs_subparser(subparsers)
 
     args = parser.parse_args(argv)
     handler = args.func

@@ -9,5 +9,8 @@ admin grant <email> [--force]
 admin revoke <email>
     Demote a user from Sane admin.
 
+jobs worker [--queue NAME] [--concurrency N] [--once]
+    Run background tasks and periodic tasks (sane_core.jobs).
+
 See ADR-0008 §2 for the admin-role model.
 """
