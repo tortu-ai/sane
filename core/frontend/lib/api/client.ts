@@ -141,7 +141,10 @@ function isAuthPath(path: string): boolean {
 }
 
 export interface ApiOptions extends Omit<RequestInit, "body"> {
-  /** JSON-serializable request body. */
+  /**
+   * JSON-serializable request body, or a `FormData` (a file upload), which
+   * is sent as multipart with the browser's own boundary.
+   */
   body?: unknown;
 }
 
@@ -151,16 +154,18 @@ export async function api<T = unknown>(
 ): Promise<T> {
   const url = path.startsWith("http") ? path : `${BASE_URL}${path}`;
   const locale = readLocaleCookie();
+  const isForm = typeof FormData !== "undefined" && body instanceof FormData;
   const response = await fetch(url, {
     ...init,
     credentials: "include",
     headers: {
-      "Content-Type": "application/json",
+      // A FormData body sets its own multipart Content-Type and boundary.
+      ...(isForm ? {} : { "Content-Type": "application/json" }),
       Accept: "application/json",
       ...(locale ? { "Accept-Language": locale } : {}),
       ...headers,
     },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: isForm ? body : body !== undefined ? JSON.stringify(body) : undefined,
   });
 
   if (response.status === 204) {

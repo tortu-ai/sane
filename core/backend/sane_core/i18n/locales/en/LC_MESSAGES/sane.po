@@ -242,3 +242,18 @@ msgstr "That account has been deleted."
 
 msgid "sane.error.signup_not_allowed"
 msgstr "Sign-ups are closed here."
+
+msgid "sane.error.picture_too_large"
+msgstr "A picture can be at most {mb} MB."
+
+msgid "sane.error.picture_too_many_pixels"
+msgstr "A picture can have at most {megapixels} megapixels."
+
+msgid "sane.error.picture_unreadable"
+msgstr "That file isn't a picture Sane can read. Try a JPEG or PNG."
+
+msgid "sane.error.picture_missing"
+msgstr "Choose a picture to upload."
+
+msgid "sane.error.picture_not_found"
+msgstr "There's no profile picture."

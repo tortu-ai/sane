@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { LogOutIcon } from "lucide-react";
+import { Avatar } from "@tortu-ai/sane-ui/ui/avatar";
 
 import { signOut } from "@/lib/auth/sign-out";
 import { useAuthStore } from "@/lib/stores/auth";
@@ -21,8 +22,6 @@ export function SidebarUser() {
 
   if (!user) return null;
 
-  const initial = user.email.charAt(0).toUpperCase();
-
   return (
     <div className="flex items-center border-t border-border">
       <Link
@@ -31,9 +30,15 @@ export function SidebarUser() {
           isShellPage ? "bg-surface-1" : ""
         }`}
       >
-        <div className="flex h-[30px] w-[30px] flex-shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground">
-          {initial}
-        </div>
+        {/* Decorative: the name or email is right beside it. */}
+        <Avatar
+          src={user.picture_small_url}
+          name={user.display_name}
+          email={user.email}
+          seed={user.id}
+          alt=""
+          size={30}
+        />
         <div className="min-w-0">
           <div className="truncate text-xs font-medium">{user.email}</div>
         </div>

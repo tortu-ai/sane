@@ -6,7 +6,15 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    computed_field,
+    field_validator,
+    model_validator,
+)
 
 from sane_core.demo.banner import DemoInfo
 from sane_core.users.languages import SUPPORTED_LANGUAGES, normalize_language_tag
@@ -39,6 +47,22 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=256)
 
 
+#: Where the signed-in user's own picture is served (``sane_core.users.picture_router``).
+MY_PICTURE_PATH = "/api/v1/auth/me/picture"
+
+
+def picture_url_for(path: str, storage_id: str | None, *, small: bool = False) -> str | None:
+    """The URL of a picture, or ``None`` without one.
+
+    ``v`` changes whenever the picture does, so a browser may cache each URL
+    for good (the route answers ``immutable`` when ``v`` is current).
+    """
+    if storage_id is None:
+        return None
+    size = "&size=small" if small else ""
+    return f"{path}?v={storage_id[:16]}{size}"
+
+
 class UserPublic(BaseModel):
     """User-facing shape for user records. Never includes the password hash."""
 
@@ -50,6 +74,20 @@ class UserPublic(BaseModel):
     is_sane_admin: bool = False
     display_name: str | None = None
     preferred_language: str | None = None
+    picture_id: str | None = Field(default=None, exclude=True)
+    picture_small_id: str | None = Field(default=None, exclude=True)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def picture_url(self) -> str | None:
+        """The user's picture (512 px square WebP), or null: show initials."""
+        return picture_url_for(MY_PICTURE_PATH, self.picture_id)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def picture_small_url(self) -> str | None:
+        """The 128 px copy, for small avatars, or null."""
+        return picture_url_for(MY_PICTURE_PATH, self.picture_small_id, small=True)
 
 
 class ProfileUpdate(BaseModel):

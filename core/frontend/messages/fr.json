@@ -104,10 +104,18 @@
       "profile": {
         "title": "Profil",
         "subtitle": "Votre identité dans Sane.",
-        "avatarAlt": "Photo de profil",
-        "changeAvatar": "Changer de photo",
-        "changeAvatarSoon": "L'envoi de photo arrivera avec le service de profils.",
-        "gravatarNote": "Votre Gravatar est affiché par défaut. L'envoi arrive bientôt.",
+        "avatarAlt": "Votre photo de profil",
+        "uploadPicture": "Ajouter une photo",
+        "changePicture": "Changer de photo",
+        "removePicture": "Retirer la photo",
+        "uploading": "Envoi…",
+        "removing": "Retrait…",
+        "pictureHelp": "JPEG, PNG, WebP, GIF ou HEIC, jusqu'à {mb} Mo. Elle est recadrée en carré, et la position et les autres informations enregistrées dans la photo sont supprimées. Sans photo, vos initiales s'affichent.",
+        "pictureTooLarge": "Ce fichier dépasse {mb} Mo. Choisissez une image plus légère.",
+        "pictureUpdated": "Photo mise à jour.",
+        "pictureRemoved": "Photo retirée. Vos initiales s'affichent à la place.",
+        "uploadFailed": "Impossible de mettre à jour votre photo. Réessayez.",
+        "removeFailed": "Impossible de retirer votre photo. Réessayez.",
         "emailHelp": "Utilisé pour la connexion et les notifications."
       },
       "language": {

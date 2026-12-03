@@ -8,8 +8,8 @@ to look like Sane; the Sane console (`core/frontend`) uses it the same way.
   domain accents), the opt-in brand theme catalog (`data-theme` bank, ascend,
   nomad, anchor) and the Tailwind 4 `@theme` mapping.
 - **Primitives:** the shadcn-style components on Base UI (Badge, Button,
-  Card, Dialog, DropdownMenu, Input, Label, Select, Switch, Table, Textarea)
-  and `cn()`.
+  Card, Dialog, DropdownMenu, Input, Label, Select, Switch, Table, Textarea),
+  `Avatar` (a user's picture, or their initials) and `cn()`.
 - **Theme:** `ThemeProvider` (next-themes), `ThemeToggle` (light / dark /
   system) and `applyTokensToDocument()` for live theme previews.
 - **Shell:** `ShellFrame` (Sane's six-row grid: domain ribbon, toolbar,
@@ -114,7 +114,7 @@ import { cn } from "@tortu-ai/sane-ui/utils";
 | Entry point | What |
 |---|---|
 | `@tortu-ai/sane-ui` | everything below except the PWA shell |
-| `@tortu-ai/sane-ui/ui/<name>` | one primitive: `badge`, `button`, `button-variants`, `card`, `dialog`, `dropdown-menu`, `input`, `label`, `select`, `switch`, `table`, `textarea` |
+| `@tortu-ai/sane-ui/ui/<name>` | one primitive: `avatar`, `badge`, `button`, `button-variants`, `card`, `dialog`, `dropdown-menu`, `input`, `label`, `select`, `switch`, `table`, `textarea` |
 | `@tortu-ai/sane-ui/utils` | `cn()` |
 | `@tortu-ai/sane-ui/theme` | `ThemeProvider`, `ThemeToggle`, `applyTokensToDocument` |
 | `@tortu-ai/sane-ui/shell` | `ShellFrame`, `DomainRibbon`, `DetailDrawer` |
@@ -122,6 +122,19 @@ import { cn } from "@tortu-ai/sane-ui/utils";
 | `@tortu-ai/sane-ui/pwa/manifest` | `saneManifest` (app/manifest.ts) |
 | `@tortu-ai/sane-ui/pwa/worker` | `installSaneServiceWorker` and the caching rules (app/sw.ts) |
 | `@tortu-ai/sane-ui/styles.css`, `/tokens.css`, `/themes.css` | the stylesheets |
+
+`Avatar` shows a user's picture, or their initials on a coloured circle when
+there is none or it doesn't load. The initials come from the display name,
+else the email; every placeholder colour has at least 4.5:1 contrast with its
+text. `alt` is required: a text such as "Profile picture of Pat Lee", or `""`
+when the name is already beside it.
+
+```tsx
+import { Avatar } from "@tortu-ai/sane-ui/ui/avatar";
+
+<Avatar src={user.picture_small_url} name={user.display_name} email={user.email}
+        seed={user.id} alt="" size={32} />
+```
 
 No `transpilePackages` entry is needed: the package ships compiled
 JavaScript, and its client components carry `"use client"`.

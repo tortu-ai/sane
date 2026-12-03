@@ -262,6 +262,8 @@ class Settings(BaseSettings):
     # A user's own "export my data" and "delete my data" (/auth/me/export, /auth/me/delete).
     rate_limit_account_export: str = Field(default="5/minute;30/hour")
     rate_limit_account_delete: str = Field(default="5/minute;20/hour")
+    # Uploading a profile picture (POST /auth/me/picture): decoding is CPU work.
+    rate_limit_account_picture: str = Field(default="10/minute;60/hour")
     # Proxies whose X-Forwarded-For is believed when finding the client IP.
     # Empty (the default) trusts no forwarded header: the client is the TCP peer.
     trusted_proxies: str = Field(

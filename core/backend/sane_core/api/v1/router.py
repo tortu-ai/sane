@@ -20,6 +20,7 @@ from sane_core.plugins.router import router as plugins_router
 from sane_core.registry.router import router as registry_router
 from sane_core.tenancy.router import router as groups_router
 from sane_core.themes.router import router as themes_router
+from sane_core.users.picture_router import router as picture_router
 from sane_core.users.router import router as account_router
 from sane_core.workspace.router import router as workspace_router
 
@@ -34,6 +35,8 @@ api_v1_router.include_router(health_router, tags=["health"])
 api_v1_router.include_router(auth_router, prefix="/auth", tags=["auth"])
 # The signed-in user's own data: /auth/me/export and /auth/me/delete.
 api_v1_router.include_router(account_router, prefix="/auth", tags=["auth"])
+# The signed-in user's own profile picture: /auth/me/picture.
+api_v1_router.include_router(picture_router, prefix="/auth", tags=["auth"])
 api_v1_router.include_router(connections_router, prefix="/connections", tags=["connections"])
 api_v1_router.include_router(registry_router, prefix="/registry", tags=["registry"])
 

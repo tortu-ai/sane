@@ -447,6 +447,7 @@ def sane_sources() -> list[UserDataSource]:
     from sane_core.registry.models import RegisteredApp  # noqa: PLC0415
     from sane_core.tenancy.models import Membership  # noqa: PLC0415
     from sane_core.themes.models import Theme  # noqa: PLC0415
+    from sane_core.users.picture import erase_picture, export_picture  # noqa: PLC0415
 
     content_kept = "Kept for now: this table has no soft delete yet, so an admin removes it."
     return [
@@ -456,6 +457,12 @@ def sane_sources() -> list[UserDataSource]:
             export=_export_account,
             erase=_erase_account,
             left_out=("hashed_password",),
+        ),
+        UserDataSource(
+            key="sane.profile_picture",
+            owner=SANE,
+            export=export_picture,
+            erase=erase_picture,
         ),
         table_source(
             Session,

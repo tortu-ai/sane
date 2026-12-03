@@ -100,10 +100,18 @@
       "profile": {
         "title": "Profile",
         "subtitle": "Your identity within Sane.",
-        "avatarAlt": "Profile avatar",
-        "changeAvatar": "Change avatar",
-        "changeAvatarSoon": "Avatar upload is coming with the profile backend.",
-        "gravatarNote": "Showing your Gravatar by default. Upload comes next.",
+        "avatarAlt": "Your profile picture",
+        "uploadPicture": "Upload picture",
+        "changePicture": "Change picture",
+        "removePicture": "Remove picture",
+        "uploading": "Uploading…",
+        "removing": "Removing…",
+        "pictureHelp": "JPEG, PNG, WebP, GIF or HEIC, up to {mb} MB. It's cropped to a square, and the location and other details stored in the photo are removed. Without one, your initials show.",
+        "pictureTooLarge": "That file is over {mb} MB. Pick a smaller picture.",
+        "pictureUpdated": "Picture updated.",
+        "pictureRemoved": "Picture removed. Your initials show instead.",
+        "uploadFailed": "Couldn't update your picture. Try again.",
+        "removeFailed": "Couldn't remove your picture. Try again.",
         "emailHelp": "Used for login and notifications."
       },
       "language": {
