@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
-import { Button } from "./button";
+import { Button } from "@tortu-ai/sane-ui/ui/button";
 
 /**
  * Button primitive stories for sane-core's shadcn/@base-ui Button (six variants × eight sizes). Previews

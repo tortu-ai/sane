@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tortu-ai/sane-ui/ui/button";
 import { ShellGrid } from "@/components/shell/Shell_Grid";
 import { useAuthStore } from "@/lib/stores/auth";
 

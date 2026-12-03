@@ -1,14 +1,14 @@
 /**
  * Multi-theme catalog — an opt-in brand dimension for the Sane console.
  *
- * ADDITIVE BY DESIGN. sane-core's own token system lives in app/globals.css:
+ * ADDITIVE BY DESIGN. sane-core's own token system lives in tokens.css:
  * an OKLCH `:root` (light) / `.dark` palette driven by next-themes. This file
  * layers a SECOND, opt-in dimension on top of it — four brand themes (bank /
  * ascend / nomad / anchor), each in light + dark — scoped entirely under
  * [data-theme] / [data-mode] attribute selectors. None of these rules match
  * unless a `data-theme` attribute is present on an ancestor, so the default
  * single-theme (OKLCH `:root` / `.dark`) experience is untouched when no theme
- * is selected. globals.css @imports this file so the tokens are available; a
+ * is selected. sane.css @imports this file so the tokens are available; a
  * host that never sets data-theme pays only the (unused) custom-property
  * declarations. Note that --accent and --border share names with shadcn
  * tokens, so a selected brand theme overrides those two.

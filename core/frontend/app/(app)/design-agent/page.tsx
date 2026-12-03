@@ -2,23 +2,23 @@
 
 import { useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tortu-ai/sane-ui/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+} from "@tortu-ai/sane-ui/ui/card";
+import { Label } from "@tortu-ai/sane-ui/ui/label";
+import { Textarea } from "@tortu-ai/sane-ui/ui/textarea";
 import { ApiError } from "@/lib/api/client";
 import {
   designAgentChat,
   type ThemeTokensProposal,
 } from "@/lib/api/design_agent";
 import { createTheme } from "@/lib/api/themes";
-import { applyTokensToDocument } from "@/lib/theme-injector";
+import { applyTokensToDocument } from "@tortu-ai/sane-ui/theme";
 
 export default function DesignAgentPage() {
   const [prompt, setPrompt] = useState(

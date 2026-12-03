@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { MODULES, DOMAINS } from "@/lib/modules/Registry";
 import { useAuthStore } from "@/lib/stores/auth";
 import { ApiError } from "@/lib/api/client";
-import { Switch } from "@/components/ui/switch";
+import { Switch } from "@tortu-ai/sane-ui/ui/switch";
 import {
   createAutomationToken,
   getDevConfig,

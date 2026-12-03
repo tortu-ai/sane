@@ -47,3 +47,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# PWA shell (SANE_PWA=1): the built service worker
+/public/sw.js
+/public/sw.js.map
+/public/swe-worker-*.js

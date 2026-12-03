@@ -4,6 +4,9 @@
 # Backend: ruff check, ruff format --check, pytest + coverage (sysmon backend
 # for correct async tracking). Coverage gate: 100% on sane_core/auth/*, 80% elsewhere.
 #
+# UI package (ui/, @tortu-ai/sane-ui): typecheck, eslint, vitest, build. It
+# runs before the frontend, whose type check reads the package's dist/.
+#
 # Frontend: tsc --noEmit, eslint, production build.
 
 set -euo pipefail
@@ -26,6 +29,12 @@ echo "==================================================================="
 echo "  Backend — pytest with coverage"
 echo "==================================================================="
 (cd backend && COVERAGE_CORE=sysmon uv run pytest --cov=sane_core --cov-report=term)
+
+echo
+echo "==================================================================="
+echo "  UI package — typecheck, ESLint, unit tests, build"
+echo "==================================================================="
+(cd ui && pnpm typecheck && pnpm lint && pnpm test:unit && pnpm build)
 
 echo
 echo "==================================================================="

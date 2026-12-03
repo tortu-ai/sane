@@ -98,9 +98,16 @@ uv run uvicorn sane_core.main:app --reload --host 0.0.0.0 --port 8000
 
 ```bash
 cd frontend
-pnpm install
+pnpm install   # installs the whole pnpm workspace (core/) and builds ui/
 pnpm dev
 ```
+
+The JavaScript side of `core/` is one pnpm workspace: the console in
+`frontend/` and the shared UI package `@tortu-ai/sane-ui` in `ui/` (tokens,
+primitives, shell frame, opt-in PWA shell; see `ui/README.md`). The lockfile
+is `core/pnpm-lock.yaml`. `pnpm install` builds `ui/` to `ui/dist/`; while you
+edit the package, keep `pnpm --filter @tortu-ai/sane-ui dev` running so the
+console picks up the changes.
 
 Open `http://localhost:3000`.
 
@@ -118,6 +125,10 @@ uv run pytest --cov=sane_core --cov-report=term-missing
 
 # Auth coverage must be 100% (enforced in CI)
 uv run pytest --cov=sane_core/auth --cov-fail-under=100
+
+# UI package (typecheck, lint, unit tests, build)
+cd ui
+pnpm typecheck && pnpm lint && pnpm test:unit && pnpm build
 
 # Frontend type check
 cd frontend
@@ -138,7 +149,7 @@ pnpm build
 
 Runs:
 - `pip-audit` against `backend/uv.lock`
-- `pnpm audit` against `frontend/pnpm-lock.yaml`
+- `pnpm audit` against `pnpm-lock.yaml` (the whole pnpm workspace)
 
 Fails on HIGH or CRITICAL findings.
 
@@ -169,7 +180,12 @@ pnpm dlx shadcn@latest add button
 pnpm dlx shadcn@latest add form
 ```
 
-Component source lands in `components/ui/<component-name>.tsx`. Edit freely.
+The CLI writes the source to `frontend/components/ui/<component-name>.tsx`.
+Sane's primitives live in the UI package, so move the file to
+`ui/src/components/ui/`, change its imports to relative ones with a `.js`
+extension (`import { cn } from "../../lib/utils.js"`), and import it in the
+console as `@tortu-ai/sane-ui/ui/<component-name>`. Any new npm dependency it
+needs goes in `ui/package.json`.
 
 From extended registries:
 
@@ -220,7 +236,7 @@ cd frontend
 pnpm install --frozen-lockfile=false
 ```
 
-Then commit the updated `pnpm-lock.yaml` in a follow-up.
+Then commit the updated `core/pnpm-lock.yaml` in a follow-up.
 
 ---
 

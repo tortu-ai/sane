@@ -9,7 +9,7 @@ import { cva } from "class-variance-authority"
  * without pulling a JSX/React-Refresh transform or the @base-ui/react runtime
  * into the test project, and means Fast Refresh only invalidates the component
  * (not the variant map) on edit. button.tsx re-exports buttonVariants, so every
- * existing `import { buttonVariants } from "@/components/ui/button"` keeps
+ * existing `import { buttonVariants } from "@tortu-ai/sane-ui"` keeps
  * working unchanged. Class strings are byte-for-byte the previously-inlined
  * recipe — this is a structural move, not a restyle.
  */

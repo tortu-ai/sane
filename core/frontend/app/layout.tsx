@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 
-import { ThemeProvider } from "@/components/Theme_Provider";
+import { ThemeProvider } from "@tortu-ai/sane-ui/theme";
 
 import "./globals.css";
 
