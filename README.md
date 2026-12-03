@@ -9,7 +9,8 @@ The web-app substrate for 78 Ventures. One product, three components.
 | `plugins/` | sane-plugin-&lt;id&gt; | optional plugins, one folder each (`plugins/<id>/`)          |
 | `docs/`    | —         | docs for Sane as a whole                                       |
 
-Design history (ADRs, plans) lives in `tortu-internal/sane-mem`, not here.
+Where the code came from is in [`docs/HISTORY.md`](docs/HISTORY.md). Design
+history (decision records, plans) lives in a separate private repository.
 
 ## Words
 
