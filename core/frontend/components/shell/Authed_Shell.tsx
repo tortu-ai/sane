@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tortu-ai/sane-ui/ui/button";
 import { ShellGrid } from "@/components/shell/Shell_Grid";
 import { syncLocaleCookie } from "@/lib/i18n/locale-cookie";
 import { useAuthStore } from "@/lib/stores/auth";

@@ -8,7 +8,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
+} from "@tortu-ai/sane-ui/ui/card";
 
 /**
  * Landing page after a magic-link request.

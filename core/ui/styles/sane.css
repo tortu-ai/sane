@@ -1,0 +1,144 @@
+/**
+ * @tortu-ai/sane-ui: the Tailwind 4 entry for Sane's look.
+ *
+ * An app imports it after Tailwind and shadcn's base, in its own globals.css:
+ *
+ *   @import "tailwindcss";
+ *   @import "tw-animate-css";
+ *   @import "shadcn/tailwind.css";
+ *   @import "@tortu-ai/sane-ui/styles.css";
+ *
+ * It brings the opt-in brand theme catalog (themes.css), the tokens
+ * (tokens.css), the dark variant, the token-to-utility mapping (@theme) and
+ * the base layer, and tells Tailwind to scan this package's components so
+ * their classes are generated in the app's stylesheet.
+ */
+
+/* Opt-in [data-theme]/[data-mode] brand theme catalog
+ * (bank/ascend/nomad/anchor, light+dark).
+ * Purely additive: these rules only match when a data-theme attribute is
+ * set, so the default OKLCH :root/.dark theming in tokens.css is unaffected. */
+@import "./themes.css";
+@import "./tokens.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* The components ship compiled in dist/; Tailwind skips node_modules when it
+ * looks for class names, so point it here explicitly. */
+@source "../dist";
+
+/* ---------------------------------------------------------------------------
+ * Tailwind 4 @theme — token-to-class mapping
+ * Follows shadcn/ui conventions + Sane-specific LCH surface/viz tokens.
+ * -------------------------------------------------------------------------*/
+
+@theme inline {
+  /* Typography */
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-sans);
+
+  /* shadcn core tokens */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Sidebar surface tokens (shadcn) */
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Sane LCH surface hierarchy */
+  --color-surface-0: var(--surface-0);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+
+  /* Sane LCH semantic tokens */
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-error: var(--error);
+  --color-info: var(--info);
+
+  /* Sane LCH visualization palette — 8 hues, equal perceptual weight */
+  --color-viz-1: var(--viz-1);
+  --color-viz-2: var(--viz-2);
+  --color-viz-3: var(--viz-3);
+  --color-viz-4: var(--viz-4);
+  --color-viz-5: var(--viz-5);
+  --color-viz-6: var(--viz-6);
+  --color-viz-7: var(--viz-7);
+  --color-viz-8: var(--viz-8);
+
+  /* Alias chart-* → viz-* so shadcn's chart components stay compatible */
+  --color-chart-1: var(--viz-1);
+  --color-chart-2: var(--viz-2);
+  --color-chart-3: var(--viz-3);
+  --color-chart-4: var(--viz-4);
+  --color-chart-5: var(--viz-5);
+
+  /* Shell module tokens — mapped to Tailwind classes */
+  --color-mod-active: var(--mod-active);
+  --color-mod-neon: var(--mod-neon);
+  --color-mod-wash: var(--mod-wash);
+  --color-mod-wash-deep: var(--mod-wash-deep);
+  --color-mod-card: var(--mod-card);
+  --color-dom-active: var(--dom-active);
+
+  /* Radius scale */
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* ---------------------------------------------------------------------------
+ * Base styles
+ * -------------------------------------------------------------------------*/
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+
+  /* Tabular numbers for data-heavy UI */
+  .font-mono,
+  code,
+  pre,
+  td,
+  th,
+  [class*="text-3xl"],
+  [class*="text-2xl"],
+  [class*="text-4xl"] {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+}

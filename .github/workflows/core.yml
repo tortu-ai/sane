@@ -94,8 +94,71 @@ jobs:
     uses: ./.github/workflows/ci-frontend.yml
     with:
       working-directory: core/frontend
+      # core/ is a pnpm workspace (frontend + ui), with its lockfile there.
+      lockfile: core/pnpm-lock.yaml
       node-version: "20"
       pnpm-version: "10.33.0"
+
+  # -------------------------------------------------------------------------
+  # UI package — @tortu-ai/sane-ui (core/ui): typecheck, ESLint, Vitest
+  # (token fidelity, Button conformance, PWA caching rules), build; then the
+  # console built once with the opt-in PWA shell on.
+  # -------------------------------------------------------------------------
+
+  ui:
+    name: UI package
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: core/ui
+
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1  # v4
+        with:
+          version: "10.33.0"
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: "20"
+          cache: pnpm
+          cache-dependency-path: core/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: TypeScript check
+        run: pnpm typecheck
+
+      - name: ESLint
+        run: pnpm lint
+
+      - name: Vitest — tokens, Button, PWA caching rules
+        run: pnpm test:unit
+
+      - name: Build (ESM + .d.ts)
+        run: pnpm build
+
+      - name: PWA shell — console build with SANE_PWA=1
+        working-directory: core/frontend
+        env:
+          SANE_PWA: "1"
+        run: |
+          pnpm build
+          test -s public/sw.js
+          # The precache list holds build files and public assets only.
+          if grep -Eq "'url':'/api" public/sw.js; then
+            echo "::error::an /api URL is in the service worker precache list"
+            exit 1
+          fi
 
   # -------------------------------------------------------------------------
   # Licences — no GPL or AGPL dependency (reusable: ci-licenses.yml)
@@ -107,7 +170,10 @@ jobs:
     with:
       # The whole uv workspace (cli, core/backend, plugins/maps, plugins/costs), dev tools too.
       python-directory: .
-      node-directories: core/frontend
+      # The pnpm workspace in core/: the console and the UI package.
+      node-directories: |
+        core/frontend
+        core/ui
       ignore-packages: sane-workspace sane-core sane-cli sane-plugin-maps sane-plugin-costs
       # A dependency change also changes THIRD_PARTY_NOTICES. Warn rather than
       # fail, so a dependency bump is not blocked; regenerate before a release
@@ -239,7 +305,7 @@ jobs:
         with:
           node-version: "20"
           cache: pnpm
-          cache-dependency-path: core/frontend/pnpm-lock.yaml
+          cache-dependency-path: core/pnpm-lock.yaml
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
@@ -268,7 +334,7 @@ jobs:
   docker:
     name: Docker builds
     runs-on: ubuntu-latest
-    needs: [backend, isolation, frontend]
+    needs: [backend, isolation, frontend, ui]
 
     steps:
       - name: Checkout

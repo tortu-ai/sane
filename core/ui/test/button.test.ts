@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buttonVariants } from "@/components/ui/button-variants";
+import { buttonVariants } from "../src/components/ui/button-variants.js";
 import type { VariantProps } from "class-variance-authority";
 
 type ButtonProps = VariantProps<typeof buttonVariants>;

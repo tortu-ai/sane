@@ -8,17 +8,17 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
-import { DemoSignInView } from "@/components/demo/Demo_Sign_In";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@tortu-ai/sane-ui/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+} from "@tortu-ai/sane-ui/ui/card";
+import { Input } from "@tortu-ai/sane-ui/ui/input";
+import { Label } from "@tortu-ai/sane-ui/ui/label";
+import { DemoSignInView } from "@/components/demo/Demo_Sign_In";
 import { ApiError } from "@/lib/api/client";
 import {
   demoSignIn,

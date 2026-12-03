@@ -1,4 +1,7 @@
+import path from "node:path";
+
 import type { NextConfig } from "next";
+import { withSanePwa } from "@tortu-ai/sane-ui/pwa";
 import createNextIntlPlugin from "next-intl/plugin";
 
 // Translations: next-intl reads the locale and messages from i18n/request.ts.
@@ -10,6 +13,14 @@ const nextConfig: NextConfig = {
    * possible Docker image. See Dockerfile.frontend (Commit 5).
    */
   output: "standalone",
+
+  /**
+   * The pnpm workspace root (core/, where pnpm-lock.yaml sits). Standalone
+   * output mirrors the tree from here, so the server lands at
+   * .next/standalone/frontend/server.js and the workspace package
+   * @tortu-ai/sane-ui (core/ui) is traced in with it.
+   */
+  outputFileTracingRoot: path.join(__dirname, ".."),
 
   /**
    * Proxy /api/* to the FastAPI backend during local dev so the browser can
@@ -27,4 +38,10 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default withNextIntl(nextConfig);
+/**
+ * Translations (next-intl reads the locale and messages from i18n/request.ts)
+ * and the opt-in PWA shell from @tortu-ai/sane-ui (manifest + service worker
+ * on Serwist), which is off unless the build runs with SANE_PWA=1; see
+ * core/ui/README.md.
+ */
+export default withSanePwa({ enabled: process.env.SANE_PWA === "1" })(withNextIntl(nextConfig));

@@ -6,18 +6,18 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Badge } from "@tortu-ai/sane-ui/ui/badge";
+import { Button } from "@tortu-ai/sane-ui/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+} from "@tortu-ai/sane-ui/ui/card";
+import { Input } from "@tortu-ai/sane-ui/ui/input";
+import { Label } from "@tortu-ai/sane-ui/ui/label";
+import { Textarea } from "@tortu-ai/sane-ui/ui/textarea";
 import { ApiError } from "@/lib/api/client";
 import { listConnections, type ConnectionPublic } from "@/lib/api/connections";
 import { createPost, type PostPublic } from "@/lib/api/content";
