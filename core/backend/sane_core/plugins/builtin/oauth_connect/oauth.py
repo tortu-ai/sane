@@ -45,6 +45,7 @@ from joserfc import jwt as joserfc_jwt
 from joserfc.errors import JoseError
 from joserfc.jwk import KeySet
 
+from sane_core.auth.models import User
 from sane_core.auth.router import _set_session_cookie
 from sane_core.auth.service import (
     create_session,
@@ -52,6 +53,7 @@ from sane_core.auth.service import (
     get_user_by_email,
     get_user_by_external_identity,
 )
+from sane_core.auth.signup import SignupNotAllowedError
 from sane_core.config import Settings, get_settings
 from sane_core.deps import DbSession
 from sane_core.plugins.builtin.oauth_connect import flows
@@ -450,6 +452,40 @@ async def _would_link_unverified_email(
     return await get_user_by_email(db, email) is not None
 
 
+async def _sign_in_account(
+    db: DbSession,
+    *,
+    provider: str,
+    email: str,
+    subject: str,
+    tid: str | None,
+    claims: dict[str, Any],
+) -> User | None:
+    """Find, link or create the account; ``None`` when the sign-up gate refuses.
+
+    Google's email is verified (the callback checked ``email_verified``); a
+    Microsoft email proves ownership only for a personal account or with
+    ``xms_edov``. The sign-up gate admits only a proved email through its
+    allowlist or an invite.
+    """
+    email_proved = (
+        provider != "microsoft" or tid == MICROSOFT_CONSUMER_TID or claims.get("xms_edov") is True
+    )
+    try:
+        user, _created = await get_or_create_user_by_verified_email(
+            db,
+            email=email,
+            provider=provider,
+            subject=subject,
+            tenant_id=tid,
+            email_verified=email_proved,
+        )
+    except SignupNotAllowedError:
+        _log_login(provider, "refused", None)
+        return None
+    return user
+
+
 @router.get(
     "/oauth/{provider}/callback",
     summary="OAuth/OIDC callback — verify state, exchange code, open session",
@@ -565,13 +601,11 @@ async def callback(  # noqa: PLR0911, PLR0912, PLR0917 — distinct refusal bran
         return _login_redirect("oauth_rejected", settings)
 
     # --- Account create/link + session --------------------------------------
-    user, _created = await get_or_create_user_by_verified_email(
-        db,
-        email=email,
-        provider=provider,
-        subject=subject,
-        tenant_id=persisted_tid,
+    user = await _sign_in_account(
+        db, provider=provider, email=email, subject=subject, tid=persisted_tid, claims=claims
     )
+    if user is None:
+        return _login_redirect("signup_closed", settings)
     _session, raw_token = await create_session(
         db,
         user=user,
