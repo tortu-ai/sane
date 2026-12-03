@@ -29,6 +29,9 @@ export function DomainSelector() {
           {domain?.label ?? activeDomainId}
         </span>
       </div>
+      <label htmlFor={selectId} className="sr-only">
+        Domain
+      </label>
       <select
         id={selectId}
         value={activeDomainId}
