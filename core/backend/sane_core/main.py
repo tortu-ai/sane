@@ -12,6 +12,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from asgi_correlation_id import CorrelationIdMiddleware
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -21,9 +22,16 @@ from sane_core.api.v1.well_known import router as well_known_router
 from sane_core.config import get_settings
 from sane_core.database import get_sessionmaker, reset_engine
 from sane_core.errors import register_exception_handlers
+from sane_core.observability import (
+    REQUEST_ID_HEADER,
+    AccessLogMiddleware,
+    configure_logging,
+    init_error_tracking,
+)
 from sane_core.plugins import loader as plugin_loader
 from sane_core.registry.poller import run_poll_loop
 from sane_core.render import SecurityHeadersMiddleware
+from sane_core.security import OriginCheckMiddleware, install_rate_limits
 from sane_core.tenancy import TenancyMiddleware
 
 logger = logging.getLogger(__name__)
@@ -106,6 +114,11 @@ def create_sane_app(
     """
     settings = get_settings()
 
+    # Logs first, so everything after (plugin loading included) logs through
+    # structlog; error tracking only when SENTRY_DSN is set.
+    configure_logging(settings)
+    init_error_tracking(settings)
+
     app = FastAPI(
         title=title,
         description=description,
@@ -118,20 +131,20 @@ def create_sane_app(
     )
 
     # --- Middleware -----------------------------------------------------------
+    # Starlette runs the LAST added middleware first (outermost).
+
+    # CSRF: refuse unsafe requests whose Origin/Referer isn't an allowed origin
+    # (sane_core.security.csrf). Innermost, so CORS answers preflights first.
+    app.add_middleware(OriginCheckMiddleware, allowed_origins=settings.cors_origins)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=[REQUEST_ID_HEADER],
     )
-
-    # Security headers (render gate, Phase 0 SEC). Emits a restrictive
-    # Content-Security-Policy (absent before this) plus X-Content-Type-Options
-    # and X-Frame-Options on every response; a relaxed policy is used only on
-    # the dev-only docs routes. Added last so it wraps outermost and stamps
-    # every response, including CORS and error responses.
-    app.add_middleware(SecurityHeadersMiddleware)
 
     # --- Tenancy firewall (feature 533, opt-in) --------------------------------
     # Mounted only when tenancy is enabled — bare sane-core stays single-tenant
@@ -146,6 +159,23 @@ def create_sane_app(
             scoped_prefixes=tuple(settings.tenancy_scoped_prefix_list) or None,
             exempt_prefixes=tuple(settings.tenancy_exempt_prefix_list),
         )
+
+    # Security headers (render gate, Phase 0 SEC; built with `secure`). Emits a
+    # restrictive Content-Security-Policy plus the hardening headers on every
+    # response (HSTS in production); a relaxed CSP is used only on the dev-only
+    # docs routes. Added last so it wraps outermost and stamps every response,
+    # including CORS, CSRF, tenancy and error responses.
+    app.add_middleware(SecurityHeadersMiddleware, hsts=settings.is_production)
+
+    # Logs (sane_core.observability). One access line per request, then the
+    # request id outermost: it is set before anything else runs, so every log
+    # line, the access line and the error envelope's trace_id carry it.
+    app.add_middleware(AccessLogMiddleware)
+    app.add_middleware(CorrelationIdMiddleware, header_name=REQUEST_ID_HEADER)
+
+    # --- Rate limits (sane_core.security.ratelimit) ----------------------------
+    # One slowapi limiter on app.state; routes opt in with rate_limit(...).
+    install_rate_limits(app)
 
     # --- Core error envelope (roadmap P3) --------------------------------------
     # A SaneError raised from any core route becomes a consistent
