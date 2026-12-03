@@ -39,6 +39,7 @@ from sane_core.auth.models import User
 from sane_core.config import Settings, get_settings
 from sane_core.deps import DbSession
 from sane_core.errors import AuthzError
+from sane_core.security.ratelimit import rate_limit
 from sane_core.tenancy import groups as svc
 from sane_core.tenancy.groups import GroupError
 from sane_core.tenancy.models import Invite, Membership, MembershipStatus, Tenant
@@ -428,7 +429,10 @@ async def list_invites(
 
 
 @router.post(
-    "/{group_id}/invites", response_model=InviteCreated, status_code=status.HTTP_201_CREATED
+    "/{group_id}/invites",
+    response_model=InviteCreated,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("groups.invite"))],
 )
 async def create_invite(
     body: InviteCreate,

@@ -52,6 +52,7 @@ const NOTICE_MESSAGES: Record<string, string> = {
     "That account isn't accepted by this app. Try a different sign-in method.",
   signup_closed:
     "Sign-ups are closed here. Ask someone who runs this app for an invite.",
+  account_deleted: "This account was deleted, so it can't sign in.",
 };
 
 function noticeMessage(key: string | null): string | null {

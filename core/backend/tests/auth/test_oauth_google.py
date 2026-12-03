@@ -39,6 +39,7 @@ from sane_core.database import get_db, reset_engine
 from sane_core.main import create_app
 from sane_core.plugins.builtin.oauth_connect import oauth as oauth_mod
 from sane_core.plugins.builtin.oauth_connect.oauth import _seal_state, _unseal_state
+from sane_core.users import soft_delete_user
 
 # A test RSA key reused across cases — minted once to keep tests fast.
 _TEST_KEY = RSAKey.generate_key(2048, parameters={"kid": "test-key-1"})
@@ -299,6 +300,47 @@ async def test_callback_links_existing_email_account(
         assert users[0].hashed_password is None
         idents = (await session.execute(select(ExternalIdentity))).scalars().all()
         assert len(idents) == 1
+
+
+async def test_callback_deleted_account_redirects_with_notice(
+    monkeypatch: pytest.MonkeyPatch,
+    oauth_app: tuple[AsyncClient, async_sessionmaker],
+) -> None:
+    """A soft-deleted account lands on the login page with a notice, no session."""
+    client, sessionmaker = oauth_app
+    async with sessionmaker() as session:
+        user = await create_user(session, email="gone@example.com", password="password123")
+        await soft_delete_user(session, user)
+        await session.commit()
+
+    state, sealed = await _authorize_and_collect(client)
+    _patch_provider(monkeypatch, id_token=_mint_id_token(email="gone@example.com"))
+
+    client.cookies.set("oauth_state", sealed)
+    resp = await client.get(
+        f"/api/v1/auth/oauth/google/callback?code=abc&state={state}",
+        follow_redirects=False,
+    )
+    assert resp.status_code == 302
+    assert resp.headers["location"] == "/login?notice=account_deleted"
+    assert SESSION_COOKIE_NAME not in resp.cookies
+
+    async with sessionmaker() as session:
+        assert (await session.execute(select(Session))).scalars().all() == []
+
+
+async def test_authorize_is_rate_limited(
+    monkeypatch: pytest.MonkeyPatch,
+    oauth_app: tuple[AsyncClient, async_sessionmaker],
+) -> None:
+    client, _ = oauth_app
+    monkeypatch.setenv("RATE_LIMIT_OAUTH", "1/minute")
+    get_settings.cache_clear()
+    url = "/api/v1/auth/oauth/google/authorize"
+    assert (await client.get(url, follow_redirects=False)).status_code == 302
+    second = await client.get(url, follow_redirects=False)
+    assert second.status_code == 429
+    assert second.json()["error"] == "rate_limited"
 
 
 # ---------------------------------------------------------------------------
