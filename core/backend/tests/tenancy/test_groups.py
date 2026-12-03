@@ -113,6 +113,7 @@ async def test_invite_needs_the_invited_email(db: AsyncSession) -> None:
     assert issued.invite.accepted_at is None
 
 
+@pytest.mark.asvs("V6.4.1")
 @pytest.mark.parametrize("how", ["unknown", "revoked", "expired"])
 async def test_unusable_invites_look_the_same(db: AsyncSession, how: str) -> None:
     owner = await _user(db, "owner")
