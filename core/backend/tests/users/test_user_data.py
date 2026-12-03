@@ -9,7 +9,7 @@ from decimal import Decimal
 
 import pytest
 from cryptography.fernet import Fernet
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sane_core.audit import AuditEvent
@@ -259,7 +259,6 @@ async def _count(db: AsyncSession, model: type, *where: object) -> int:
 async def test_delete_my_data_erases_every_source_and_the_account(
     db_session: AsyncSession,
 ) -> None:
-    await db_session.execute(text("PRAGMA foreign_keys=ON"))
     user, _raw = await _person(db_session, "pat@example.com")
     other, _other_raw = await _person(db_session, "sam@example.com")
     await update_names(db_session, user)
