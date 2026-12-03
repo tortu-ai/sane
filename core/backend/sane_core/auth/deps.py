@@ -11,7 +11,7 @@ from typing import Annotated
 
 from fastapi import Cookie, Depends, HTTPException, status
 
-from sane_core.auth.models import User
+from sane_core.auth.models import Session, User
 from sane_core.auth.service import get_session_by_token, get_user_by_email
 from sane_core.deps import DbSession
 
@@ -51,3 +51,20 @@ async def get_current_user(
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
 """Type alias for routes: ``async def route(user: CurrentUser): ...``"""
+
+
+async def get_current_session(
+    db: DbSession,
+    session_cookie: Annotated[str | None, Cookie(alias=SESSION_COOKIE_NAME)] = None,
+) -> Session:
+    """Resolve the caller's sign-in session row (for per-session state) or raise 401."""
+    if not session_cookie:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+    session = await get_session_by_token(db, session_cookie)
+    if session is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+    return session
+
+
+CurrentSession = Annotated[Session, Depends(get_current_session)]
+"""Type alias for routes that change the sign-in session itself (e.g. its active group)."""
