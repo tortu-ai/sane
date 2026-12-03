@@ -39,8 +39,8 @@ async def test_providers_drop_plugin_methods_when_plugin_is_off(
     get_settings.cache_clear()
 
     on = (await client.get("/api/v1/auth/providers")).json()
-    assert on == {"password": True, "magic_link": True, "oauth": ["google"]}
+    assert on == {"password": True, "magic_link": True, "oauth": ["google"], "demo": None}
 
     monkeypatch.delitem(registry._REGISTRY, "oauth-connect")
     off = (await client.get("/api/v1/auth/providers")).json()
-    assert off == {"password": True, "magic_link": False, "oauth": []}
+    assert off == {"password": True, "magic_link": False, "oauth": [], "demo": None}

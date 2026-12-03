@@ -144,7 +144,10 @@ def main(argv: list[str]) -> int:
         print("secrets: no command to run", file=sys.stderr)
         return 2
     env, command = build(root, command, dict(os.environ))
-    os.execvpe(command[0], command, env)
+    # Runs the developer's own command with the secrets added to its
+    # environment, which is this script's whole job (Semgrep flags it as
+    # an exec with tainted env).
+    os.execvpe(command[0], command, env)  # nosemgrep
     return 0  # not reached
 
 

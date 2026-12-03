@@ -1,0 +1,225 @@
+{
+  "_meta": {
+    "machine_translated": "true",
+    "note": "Machine-translated from en.json; not yet checked by a Spanish speaker. Set machine_translated to false once reviewed."
+  },
+  "sane": {
+    "app": {
+      "description": "Espacio de trabajo unificado: un sistema operativo personal de aplicaciones."
+    },
+    "common": {
+      "loading": "Cargando…",
+      "tryAgain": "Reintentar",
+      "somethingWrong": "Algo salió mal. Inténtalo de nuevo.",
+      "unreachable": "No se pudo conectar con el servidor.",
+      "email": "Correo electrónico",
+      "password": "Contraseña",
+      "copy": "Copiar",
+      "copied": "Copiado"
+    },
+    "validation": {
+      "email": "Escribe un correo electrónico válido",
+      "passwordRequired": "La contraseña es obligatoria",
+      "passwordMin": "La contraseña debe tener al menos {min} caracteres"
+    },
+    "login": {
+      "title": {
+        "login": "Te damos la bienvenida",
+        "register": "Crea tu cuenta"
+      },
+      "description": {
+        "login": "Inicia sesión para entrar en tu espacio de trabajo.",
+        "register": "Regístrate para poner en marcha tu instancia."
+      },
+      "loadingOptions": "Cargando las opciones de inicio de sesión…",
+      "notice": {
+        "oauth_cancelled": "Cancelaste el inicio de sesión. Vuelve a intentarlo cuando quieras.",
+        "oauth_invalid": "No se pudo verificar ese intento de inicio de sesión. Inténtalo de nuevo.",
+        "oauth_rejected": "Esta aplicación no acepta esa cuenta. Prueba otra forma de iniciar sesión.",
+        "signup_closed": "Aquí no se aceptan registros. Pide una invitación a quien gestiona esta aplicación.",
+        "account_deleted": "Esta cuenta se eliminó, así que no puede iniciar sesión.",
+        "default": "No se pudo completar el inicio de sesión. Inténtalo de nuevo."
+      },
+      "oauth": {
+        "google": "Continuar con Google",
+        "microsoft": "Continuar con Microsoft",
+        "other": "Continuar con {provider}"
+      },
+      "or": "o",
+      "submit": {
+        "working": "Procesando…",
+        "login": "Iniciar sesión",
+        "register": "Crear cuenta"
+      },
+      "switch": {
+        "newHere": "¿Eres nuevo?",
+        "createAccount": "Crear una cuenta",
+        "haveAccount": "¿Ya tienes una cuenta?",
+        "signIn": "Iniciar sesión"
+      },
+      "noMethods": "No hay formas de iniciar sesión configuradas. Contacta con tu administrador.",
+      "errors": {
+        "invalidCredentials": "Ese correo y esa contraseña no coinciden con ninguna cuenta.",
+        "emailTaken": "Ese correo ya está registrado. Inicia sesión."
+      },
+      "magicLink": {
+        "label": "Envíame un enlace para iniciar sesión",
+        "sending": "Enviando…",
+        "send": "Enviar enlace de inicio de sesión"
+      }
+    },
+    "checkEmail": {
+      "title": "Revisa tu correo",
+      "description": "Si esa dirección puede iniciar sesión, te enviamos un enlace.",
+      "body": "El enlace caduca en {minutes} minutos y solo se puede usar una vez. Si no ves el correo, revisa la carpeta de spam y vuelve a intentarlo.",
+      "back": "Volver a iniciar sesión"
+    },
+    "verify": {
+      "signingIn": "Iniciando sesión…",
+      "signedIn": "Sesión iniciada.",
+      "oneMoment": "Un momento.",
+      "missing": {
+        "title": "No se encontró ningún enlace",
+        "description": "Abre el enlace de tu correo o pide uno nuevo abajo."
+      },
+      "refused": {
+        "title": "Ese enlace ya no se puede usar",
+        "description": "Los enlaces caducan {minutes} minutos después de enviarse y cada uno solo se puede usar una vez. Pide uno nuevo abajo."
+      },
+      "resent": {
+        "title": "Revisa tu correo",
+        "description": "Si esa dirección puede iniciar sesión, te enviamos un enlace.",
+        "body": "El enlace caduca en {minutes} minutos y solo se puede usar una vez."
+      },
+      "sending": "Enviando…",
+      "send": "Enviar un enlace nuevo",
+      "closed": {
+        "title": "Aquí no se aceptan registros",
+        "description": "Esta aplicación solo crea cuentas para las personas que conoce. Pide una invitación a quien la gestiona."
+      }
+    },
+    "account": {
+      "title": "Cuenta",
+      "subtitle": "Ajustes y preferencias personales.",
+      "profile": {
+        "title": "Perfil",
+        "subtitle": "Tu identidad en Sane.",
+        "avatarAlt": "Imagen de perfil",
+        "changeAvatar": "Cambiar imagen",
+        "changeAvatarSoon": "La subida de imágenes llegará con el servicio de perfiles.",
+        "gravatarNote": "Mostramos tu Gravatar por defecto. La subida llegará pronto.",
+        "emailHelp": "Se usa para iniciar sesión y para los avisos."
+      },
+      "language": {
+        "title": "Idioma",
+        "subtitle": "El idioma en que Sane te habla y cómo muestra fechas y números.",
+        "label": "Idioma",
+        "browserDefault": "El de mi navegador",
+        "saving": "Guardando…",
+        "saveFailed": "No se pudo guardar tu idioma. Inténtalo de nuevo.",
+        "machineTranslated": "Este idioma lo tradujo una máquina y aún se está revisando.",
+        "example": "Ejemplo: {date} · {number}"
+      },
+      "appearance": {
+        "title": "Apariencia",
+        "subtitle": "Elige cómo se ve Sane para ti.",
+        "colorMode": "Modo de color",
+        "colorModeHelp": "Sistema sigue la preferencia de tu sistema operativo."
+      },
+      "yourData": {
+        "title": "Tus datos",
+        "subtitle": "Descarga lo que Sane y esta aplicación guardan sobre ti, o elimínalo.",
+        "export": {
+          "button": "Exportar mis datos",
+          "preparing": "Preparando…",
+          "help": "Un archivo JSON. Nunca incluye contraseñas, tokens de inicio de sesión ni credenciales guardadas.",
+          "done": "Se descargaron tus datos.",
+          "failed": "No se pudieron exportar tus datos. Inténtalo de nuevo."
+        },
+        "delete": {
+          "button": "Eliminar mis datos",
+          "help": "Elimina tu cuenta y tus datos, y cierra tu sesión en todas partes.",
+          "dialogTitle": "¿Eliminar tus datos?",
+          "dialogBody": "Se elimina tu cuenta, se borran tus datos en Sane y en esta aplicación, y se cierra tu sesión en todas partes. No se puede deshacer. Exporta tus datos antes si quieres una copia.",
+          "confirmLabel": "Escribe tu correo electrónico ({email}) para confirmar",
+          "cancel": "Cancelar",
+          "deleting": "Eliminando…",
+          "failed": "No se pudieron eliminar tus datos. Inténtalo de nuevo."
+        }
+      }
+    },
+    "theme": {
+      "light": "Claro",
+      "dark": "Oscuro",
+      "system": "Sistema"
+    },
+    "settings": {
+      "nav": "Secciones de ajustes",
+      "sections": {
+        "modules": "Módulos",
+        "connections": "Conexiones",
+        "domains": "Dominios",
+        "appearance": "Apariencia",
+        "security": "Seguridad",
+        "system": "Sistema",
+        "devTools": "Herramientas de desarrollo"
+      },
+      "modules": {
+        "subtitle": "Activa o desactiva módulos. Los módulos básicos no se pueden desactivar."
+      },
+      "connections": {
+        "subtitle": "Credenciales e integraciones.",
+        "soon": "La gestión de conexiones llegará con el módulo de Conexiones."
+      },
+      "domains": {
+        "subtitle": "Contextos de trabajo dentro de esta instancia de Sane. Solo los administradores de Sane pueden crear dominios.",
+        "modules": "Módulos: {list}"
+      },
+      "appearance": {
+        "subtitle": "Aspecto predeterminado para todos los usuarios.",
+        "soon": "Pronto podrás personalizar el tema y los colores de los módulos."
+      },
+      "security": {
+        "subtitle": "Configuración de sesiones y autenticación.",
+        "soon": "Los ajustes de seguridad llegarán con las mejoras de autenticación."
+      },
+      "system": {
+        "subtitle": "Información y diagnóstico de la instancia.",
+        "version": "Versión",
+        "stack": "Tecnologías",
+        "database": "Base de datos"
+      },
+      "devTools": {
+        "intro": "Expone rutas solo para administradores: trabajo con agentes, suplantación, inspección del esquema y lectura de registros. Todas las llamadas quedan auditadas. Desactívalo al terminar. (ADR-0008)",
+        "loadFailed": "No se pudo cargar el estado de las herramientas de desarrollo.",
+        "updateFailed": "No se pudo actualizar el estado.",
+        "enable": "Activar herramientas de desarrollo",
+        "enabledBy": "Activadas por {who} el {when}.",
+        "unknownUser": "desconocido",
+        "auditAlert": "El registro de auditoría tiene {rows, number} filas (límite {threshold, number}). Considera archivarlo y vaciarlo.",
+        "tokenTitle": "Token de automatización",
+        "tokenHelp": "Crea un token de sesión de 1 hora para automatizar el navegador. Se muestra una sola vez.",
+        "generating": "Generando…",
+        "generateNew": "Generar un token nuevo",
+        "generate": "Generar token de automatización",
+        "generateFailed": "No se pudo generar el token.",
+        "clipboardFailed": "Portapapeles no disponible: cópialo a mano.",
+        "onlyChance": "Es tu única oportunidad de copiar este token. Si recargas la página, desaparecerá.",
+        "expires": "Caduca el {when}.",
+        "auditRows": "Registro de auditoría: {count, plural, one {# fila} other {# filas}}."
+      }
+    },
+    "demo": {
+      "banner": {
+        "hours": "Demo: los datos se restablecen {hours, plural, one {cada hora} other {cada # horas}}",
+        "minutes": "Demo: los datos se restablecen {minutes, plural, one {cada minuto} other {cada # minutos}}"
+      },
+      "signIn": {
+        "label": "Probar la demo",
+        "pending": "Abriendo la demo…",
+        "note": "Inicia sesión como usuario de demostración. Todo lo que cambies se restablece.",
+        "error": "No se pudo abrir la demo. Inténtalo de nuevo."
+      }
+    }
+  }
+}

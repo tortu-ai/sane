@@ -67,7 +67,8 @@ RUN groupadd --system --gid 1000 sane \
 
 WORKDIR /app
 
-# Copy the built venv + backend source (alembic.ini and migrations live there).
+# Copy the built venv + backend source (alembic.ini; the migrations ship in
+# sane_core/alembic, inside the package).
 COPY --from=builder --chown=sane:sane /app/.venv /app/.venv
 COPY --from=builder --chown=sane:sane /app/core/backend/ /app/
 

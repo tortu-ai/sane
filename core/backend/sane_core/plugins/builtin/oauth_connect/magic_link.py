@@ -46,7 +46,11 @@ from sane_core.auth.schemas import (
     MagicLinkVerify,
     UserPublic,
 )
-from sane_core.auth.service import create_session, get_or_create_user_by_verified_email
+from sane_core.auth.service import (
+    AccountDeletedError,
+    create_session,
+    get_or_create_user_by_verified_email,
+)
 from sane_core.auth.signup import SignupNotAllowedError
 from sane_core.config import Settings, get_settings
 from sane_core.deps import DbSession
@@ -358,7 +362,10 @@ async def verify_link(
 
     Returns the standard neutral 401 on any failure (unknown / expired /
     already used). Disabled method → 404. A new account the sign-up gate
-    refuses is ``signup_not_allowed`` (403).
+    refuses is ``signup_not_allowed`` (403), and a deleted account is
+    ``account_deleted`` (403): the link proved the email, so only its owner
+    learns either. The verify page turns ``account_deleted`` into a redirect
+    to ``/login?notice=account_deleted``, as the OAuth callback does.
     """
     settings = get_settings()
     _require_enabled(settings)
@@ -374,7 +381,7 @@ async def verify_link(
 
     try:
         user, _created = await get_or_create_user_by_verified_email(db, email=email)
-    except SignupNotAllowedError:
+    except (SignupNotAllowedError, AccountDeletedError):
         # The link proved the email, so only its owner learns the answer.
         _log_login("refused", None)
         raise

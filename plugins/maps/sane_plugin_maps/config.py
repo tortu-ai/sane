@@ -25,6 +25,9 @@ class MapsSettings(BaseSettings):
     # A feed is fetched at most once per this many seconds (per layer; a
     # layer's own refresh_seconds wins).
     feed_refresh_seconds: int = Field(default=300, ge=1)
+    # Refresh every feed on this cron schedule in Sane's job worker
+    # (``*/5 * * * *``; a sixth field adds seconds). Empty: no timer.
+    feed_refresh_cron: str = Field(default="")
     # After a failed fetch, wait this long (or the refresh interval, if
     # shorter) before trying again.
     feed_retry_seconds: int = Field(default=60, ge=1)
