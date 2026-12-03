@@ -10,7 +10,7 @@ How Sane's code measures up against OWASP ASVS 5.0 Level 1, requirement by requi
 
 | Control | Implementation | Phase |
 |---|---|---|
-| Password storage | bcrypt rounds=12 via `passlib[bcrypt]`, never plaintext | 1 |
+| Password storage | Argon2id via `pwdlib` (`sane_core/auth/service.py`), never plaintext. Hashes from before the passlib to pwdlib swap (bcrypt, cost 12) still verify and are rehashed to Argon2id at the next successful sign-in (`verify_and_upgrade_password`) | 1 |
 | Session tokens | `secrets.token_hex(32)`, httpOnly cookie, SameSite=Lax, Secure (prod) | 1 |
 | Session rotation | New token on login; invalidate on logout; expiry from `SESSION_EXPIRE_HOURS` | 1 |
 | OAuth login (Google, Microsoft) | Authorization-code + PKCE (S256) + `state`; Authlib JWKS rotation; ID-token `iss`/`aud`/`exp` enforced; Google requires `email_verified=true`; Microsoft authority chosen by `AUTH_MICROSOFT_ACCOUNT_TYPES` + app-side `tid` claim defense-in-depth (FR-005); email claim required on Microsoft tokens; client secrets from env | 2 |
@@ -32,7 +32,7 @@ How Sane's code measures up against OWASP ASVS 5.0 Level 1, requirement by requi
 | User-typed links | `sane_core.net.validate_link` / the `SafeLink` field type: http(s) only, a host, no user name or password, no spaces or control characters, at most 2048 characters. `check_outbound_url` runs the same checks before its private-address check | 1 |
 | Group isolation | A group's rows are read through `scope_to_tenant` (firewall routes) or a `/groups/{group_id}` permission check; someone outside a group gets `group_not_found` (404), the same as for a group that doesn't exist. A signed-in session's group is server-side (the session's active group); a session request naming another group in `X-Sane-Group` is refused (`group_forbidden`). A group's service key works only in its own group. Checked by the "Tenant isolation" CI job (below) | 1 |
 | XSS | React escapes by default. User HTML is sanitized on write with `sane_core.security.html.sanitize_html` (nh3 allowlist) and rendered only through the `SafeHtml` component. Post bodies use the same sanitizer with a wider profile (`sane_core.render.SafeHtml`); every allowlist is defined in `sane_core/security/html.py`. ESLint (`core/frontend/eslint.config.mjs`) fails on `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML` assignment, `insertAdjacentHTML`, `document.write` and `javascript:` URLs; Semgrep rules in `.semgrep/xss.yml` cover the same plus Python HTML sinks. See User HTML below | 1 |
-| SQL injection | SQLAlchemy ORM only, no raw SQL strings | All |
+| SQL injection | SQLAlchemy ORM and Core expressions. The few `text()` statements are fixed strings with bound parameters (demo, migrations), apart from one `CREATE SCHEMA` whose name is checked against `[a-z][a-z0-9_]*` first; `tests/test_asvs_core.py::test_sql_text_is_never_built_from_input` checks it | All |
 | Error responses | `HTTPException` with `{"detail": "..."}` — never expose stack traces | 1 |
 | Dependency audit | `pip-audit` (Python) + `pnpm audit` (Node, high or critical) on every PR and push to main + weekly scheduled run (`sec-continuous.yml`) | 1 |
 | Secrets in git | gitleaks on every PR (its commits) and push (the pushed commits); the whole history on the weekly run and before a release. Made-up values in test code are allowed by `.gitleaks.toml` (test folders and the exact fake values), so a full-history scan stays green; other reviewed false positives are listed in `.gitleaksignore` | 1 |
