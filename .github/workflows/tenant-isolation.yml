@@ -1,0 +1,69 @@
+name: tenant-isolation
+
+# The tenant isolation suite on its own, so a cross-group leak fails a small,
+# named check instead of hiding among the rest of the backend tests.
+#
+# Called by core.yml (job "Tenant isolation"). Any repo built the same way can
+# call it too, pointing working-directory at its backend:
+#
+#   isolation:
+#     name: Tenant isolation
+#     uses: tortu-ai/sane/.github/workflows/tenant-isolation.yml@<ref>
+#     with:
+#       working-directory: backend
+#
+# It runs every test marked `isolation` (pytest -m isolation) and fails when
+# any fails or none are found.
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Folder holding the backend's pyproject.toml.
+        type: string
+        default: core/backend
+      marker:
+        description: The pytest marker that selects the isolation tests.
+        type: string
+        default: isolation
+
+permissions:
+  contents: read
+
+jobs:
+  isolation:
+    name: Tenant isolation
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+
+    env:
+      # Test values only, never used in production (see tests/conftest.py).
+      ENV: test
+      DEBUG: "false"
+      SECRET_KEY: ci-secret-key-placeholder-not-used-in-production-0000000000
+      ALLOWED_ORIGINS: http://localhost:3000
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a  # v4
+        with:
+          version: "0.11.7"
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: uv sync --frozen  # default-groups installs dev
+
+      - name: Pytest — isolation suite only
+        # Exit code 5 (no tests collected) fails the job too, so an empty
+        # selection can't pass by accident.
+        env:
+          MARKER: ${{ inputs.marker }}
+        run: uv run pytest -m "$MARKER" -p no:cacheprovider

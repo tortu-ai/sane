@@ -18,10 +18,10 @@ from sane_core.service_keys.service import (
     authenticate_service_key,
     check_service_permission,
 )
+from sane_core.tenancy.middleware import GROUP_HEADER
 from sane_core.tenancy.models import Tenant
 
-#: Names the group an app-owned key is working in for this request.
-GROUP_HEADER = "X-Sane-Group"
+__all__ = ["GROUP_HEADER", "require_service_permission"]
 
 
 def _bearer(authorization: str | None) -> str | None:

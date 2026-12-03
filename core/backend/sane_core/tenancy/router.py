@@ -268,8 +268,14 @@ async def list_my_groups(user: CurrentUser, session: CurrentSession, db: DbSessi
 async def set_active_group(
     body: ActiveGroupSet, user: CurrentUser, session: CurrentSession, db: DbSession
 ) -> MyGroups:
-    """Choose which group this sign-in works in (``null`` clears the choice)."""
-    if body.group_id is not None:
+    """Choose which group this sign-in works in (``null`` clears the choice).
+
+    A group the caller isn't in and a group that doesn't exist get the same
+    answer (``not_a_member``), so this can't be used to find out which group
+    ids exist. Only a Sane super admin, who may pick any group, is told
+    ``group_not_found``.
+    """
+    if body.group_id is not None and user.is_sane_admin:
         await svc.get_group(db, body.group_id)
     await svc.set_active_group(db, db_session=session, user=user, tenant_id=body.group_id)
     return await list_my_groups(user, session, db)
