@@ -35,4 +35,9 @@ them into a section of `core/CHANGELOG.md`.
    it.
 
 5. Tag the merge commit `core/vX.Y.Z` and push the tag. `core-release.yml`
-   builds the wheel and publishes the GitHub Release.
+   first runs the release security gate (`sec-release.yml`: gitleaks over the
+   whole history, Semgrep, pip-audit, pnpm audit, and Trivy on both Docker
+   images, failing on HIGH or CRITICAL vulnerabilities that have a fix), then
+   builds the wheel and publishes the GitHub Release. If Trivy fails on a
+   base-image package, rebuild on a newer base image or upgrade the package
+   in the Dockerfile, and tag again.
