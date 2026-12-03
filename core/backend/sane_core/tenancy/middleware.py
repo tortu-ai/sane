@@ -279,6 +279,7 @@ class TenancyMiddleware(BaseHTTPMiddleware):
                 return error_response(
                     "persona_required",
                     "No authenticated principal for a tenant-scoped route.",
+                    key="sane.error.persona_no_principal",
                 )
 
             request.state.user_id = principal.user_id
@@ -306,6 +307,8 @@ class TenancyMiddleware(BaseHTTPMiddleware):
                     "group_required",
                     "Pick a group to work in first.",
                     hint="Set the session's active group.",
+                    key="sane.error.group_required",
+                    hint_key="sane.error.group_required_hint",
                 )
 
             persona_id = await self._resolve_active_persona_id(request, session, principal.user_id)
@@ -317,6 +320,8 @@ class TenancyMiddleware(BaseHTTPMiddleware):
                     "persona_required",
                     "No active persona for this caller.",
                     hint="Activate a persona (header or user_active_persona row).",
+                    key="sane.error.persona_none_active",
+                    hint_key="sane.error.persona_none_active_hint",
                 )
 
             persona = await self._load_persona(session, persona_id)
@@ -326,6 +331,8 @@ class TenancyMiddleware(BaseHTTPMiddleware):
                 return error_response(
                     "persona_required",
                     f"Active persona {persona_id!r} does not exist.",
+                    key="sane.error.persona_missing",
+                    params={"persona": persona_id},
                 )
 
             # Foreign-tenant borrow is refused everywhere, exempt or not.
@@ -333,12 +340,14 @@ class TenancyMiddleware(BaseHTTPMiddleware):
                 return error_response(
                     "persona_forbidden",
                     "The requested persona belongs to a different tenant.",
+                    key="sane.error.persona_other_tenant",
                 )
             # A deactivated persona can't be used, by header or stored row.
             if not persona.active:
                 return error_response(
                     "persona_forbidden",
                     "The requested persona is inactive.",
+                    key="sane.error.persona_requested_inactive",
                 )
 
             request.state.persona_id = persona.persona_id

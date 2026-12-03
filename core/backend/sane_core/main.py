@@ -19,9 +19,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from sane_core import __version__
 from sane_core.api.v1.router import api_v1_router
 from sane_core.api.v1.well_known import router as well_known_router
+from sane_core.auth.demo import router as demo_sign_in_router
+from sane_core.auth.methods import check_sign_in_methods
 from sane_core.config import get_settings
 from sane_core.database import get_sessionmaker, reset_engine
 from sane_core.errors import register_exception_handlers
+from sane_core.i18n import LocaleMiddleware
+from sane_core.i18n.service import run_override_refresh_loop
 from sane_core.observability import (
     REQUEST_ID_HEADER,
     AccessLogMiddleware,
@@ -31,8 +35,13 @@ from sane_core.observability import (
 from sane_core.plugins import loader as plugin_loader
 from sane_core.registry.poller import run_poll_loop
 from sane_core.render import SecurityHeadersMiddleware
-from sane_core.security import OriginCheckMiddleware, install_rate_limits
+from sane_core.security import (
+    SIGN_IN_CALLBACK_PATHS,
+    OriginCheckMiddleware,
+    install_rate_limits,
+)
 from sane_core.tenancy import TenancyMiddleware
+from sane_core.version_check import check_sane_version
 
 logger = logging.getLogger(__name__)
 
@@ -44,10 +53,12 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     Starts the Registry health poller as a background task and cancels it
     on shutdown alongside engine disposal. Setting
     ``REGISTRY_HEALTH_INTERVAL_SECONDS=0`` disables the poller (useful in
-    tests and CI).
+    tests and CI). Also reloads translation overrides every
+    ``I18N_OVERRIDES_REFRESH_SECONDS`` (0 turns that off).
     """
     settings = get_settings()
     poller_task: asyncio.Task | None = None
+    overrides_task: asyncio.Task | None = None
 
     if settings.registry_health_interval_seconds > 0:
         poller_task = asyncio.create_task(
@@ -59,16 +70,25 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             name="registry-health-poller",
         )
 
+    if settings.i18n_overrides_refresh_seconds > 0:
+        overrides_task = asyncio.create_task(
+            run_override_refresh_loop(
+                get_sessionmaker(), interval_seconds=settings.i18n_overrides_refresh_seconds
+            ),
+            name="i18n-overrides-refresh",
+        )
+
     try:
         yield
     finally:
         # Plugin shutdown hooks — load order, per-plugin error-isolated
         # (feature 002, ADR_S0013 §5). Never blocks the rest of teardown.
         await plugin_loader.shutdown_plugins()
-        if poller_task is not None:
-            poller_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await poller_task
+        for task in (poller_task, overrides_task):
+            if task is not None:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
         await reset_engine()
 
 
@@ -119,6 +139,10 @@ def create_sane_app(
     configure_logging(settings)
     init_error_tracking(settings)
 
+    # Refuse to start on a sane-core the app's manifest doesn't accept
+    # ([tool.sane].sane_core_version), before anything else is built.
+    check_sane_version(settings.sane_pyproject_path)
+
     app = FastAPI(
         title=title,
         description=description,
@@ -135,7 +159,12 @@ def create_sane_app(
 
     # CSRF: refuse unsafe requests whose Origin/Referer isn't an allowed origin
     # (sane_core.security.csrf). Innermost, so CORS answers preflights first.
-    app.add_middleware(OriginCheckMiddleware, allowed_origins=settings.cors_origins)
+    # The one exemption: sign-in callbacks a provider POSTs back to (form_post).
+    app.add_middleware(
+        OriginCheckMiddleware,
+        allowed_origins=settings.cors_origins,
+        exempt_paths=SIGN_IN_CALLBACK_PATHS,
+    )
 
     app.add_middleware(
         CORSMiddleware,
@@ -167,6 +196,12 @@ def create_sane_app(
     # including CORS, CSRF, tenancy and error responses.
     app.add_middleware(SecurityHeadersMiddleware, hsts=settings.is_production)
 
+    # Translations (sane_core.i18n): answer in the language Accept-Language
+    # asks for (a signed-in user's own preference takes over once the route
+    # knows who they are). Outside CSRF, CORS and the tenancy firewall, so
+    # their error envelopes are translated too.
+    app.add_middleware(LocaleMiddleware)
+
     # Logs (sane_core.observability). One access line per request, then the
     # request id outermost: it is set before anything else runs, so every log
     # line, the access line and the error envelope's trace_id carry it.
@@ -191,6 +226,10 @@ def create_sane_app(
     # the loader runs once per process.
     plugin_loader.ensure_loaded(api_v1_router)
 
+    # With the plugins loaded, refuse to start when nobody could sign in
+    # (e.g. passwords off and the oauth-connect plugin disabled). Not in ENV=test.
+    check_sign_in_methods(settings)
+
     # --- Routes ---------------------------------------------------------------
     # Distribution-provided routes mount BEFORE the substrate's built-in
     # routers. FastAPI is first-match-wins, so on a path collision the
@@ -200,6 +239,10 @@ def create_sane_app(
     # irrelevant and every substrate route stays reachable as before.
     for router in extra_routers or []:
         app.include_router(router)
+    # One-click demo sign-in (sane_core.auth.demo): mounted only with DEMO on,
+    # so with it off the route doesn't exist at all.
+    if settings.demo:
+        app.include_router(demo_sign_in_router, prefix="/api/v1/auth", tags=["auth"])
     app.include_router(api_v1_router, prefix="/api/v1")
     # /.well-known/* endpoints — unauthenticated discovery surface.
     app.include_router(well_known_router)

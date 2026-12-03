@@ -5,7 +5,7 @@ Security headers live with the render gate (:mod:`sane_core.render`) and the
 link checker with the other URL helpers (:mod:`sane_core.net`).
 """
 
-from sane_core.security.csrf import OriginCheckMiddleware
+from sane_core.security.csrf import SIGN_IN_CALLBACK_PATHS, OriginCheckMiddleware
 from sane_core.security.ratelimit import (
     RateLimitedError,
     client_ip,
@@ -16,6 +16,7 @@ from sane_core.security.ratelimit import (
 )
 
 __all__ = [
+    "SIGN_IN_CALLBACK_PATHS",
     "OriginCheckMiddleware",
     "RateLimitedError",
     "client_ip",

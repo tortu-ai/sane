@@ -18,6 +18,13 @@ Wired into ``create_sane_app`` so an unhandled :class:`SaneError` from a core
 route becomes a consistent enveloped response carrying a ``trace_id`` instead of
 FastAPI's bare ``{"detail": ...}`` or an untyped 500. Purely additive: existing
 successful responses and the plugin-route error boundary are untouched.
+
+Translated messages: ``error`` stays a stable machine slug; ``message`` (and
+``hint``) are in the request's language (:mod:`sane_core.i18n`). Sane's own
+errors carry a string ``key`` (``sane.error.unknown_role``) and ``params``; an
+error without a key keeps its own text in English and, in another language,
+falls back to the slug's generic message (``sane.error.<slug>``) when there is
+one. Every error response says its language in ``Content-Language``.
 """
 
 from __future__ import annotations
@@ -37,6 +44,7 @@ __all__ = [
     "ValidationError",
     "envelope",
     "error_response",
+    "localized_message",
     "register_exception_handlers",
 ]
 
@@ -77,6 +85,34 @@ def envelope(error: str, message: str, hint: str | None = None) -> dict:
     return body
 
 
+def localized_message(
+    slug: str,
+    message: str = "",
+    *,
+    key: str | None = None,
+    params: Mapping[str, object] | None = None,
+    locale: str | None = None,
+) -> str:
+    """The human message for an error, in *locale* (default: the request's).
+
+    With a *key* that has text, that text (overrides first, then the string
+    files, English as the fallback). Without one, *message* in English and
+    the slug's generic ``sane.error.<slug>`` text in other languages, when
+    there is one. Never empty.
+    """
+    from sane_core.i18n.catalog import has_text, translate  # noqa: PLC0415 — import cycle
+    from sane_core.i18n.locale import DEFAULT_LOCALE, current_locale, language_of  # noqa: PLC0415
+
+    locale = locale or current_locale()
+    values = dict(params or {})
+    if key and has_text(key):
+        return translate(key, locale, values)
+    generic = f"sane.error.{slug}"
+    if (language_of(locale) != DEFAULT_LOCALE or not message) and has_text(generic):
+        return translate(generic, locale, values)
+    return message or slug.replace("_", " ").capitalize()
+
+
 def error_response(
     error: str,
     message: str,
@@ -84,16 +120,29 @@ def error_response(
     status: int | None = None,
     hint: str | None = None,
     headers: Mapping[str, str] | None = None,
+    key: str | None = None,
+    params: Mapping[str, object] | None = None,
+    hint_key: str | None = None,
 ) -> JSONResponse:
     """Build a ``JSONResponse`` carrying the shared error envelope.
 
     ``status`` defaults from :data:`SLUG_STATUS` (400 for an unknown slug).
     ``headers`` are added to the response (e.g. ``Retry-After`` on a 429).
+    ``message`` and ``hint`` are translated as :func:`localized_message`
+    says; ``key``/``hint_key`` name their strings and ``params`` fill them.
     """
+    from sane_core.i18n.catalog import has_text, translate  # noqa: PLC0415 — import cycle
+    from sane_core.i18n.locale import current_locale  # noqa: PLC0415
+
+    locale = current_locale()
+    text = localized_message(error, message, key=key, params=params, locale=locale)
+    if hint_key and has_text(hint_key):
+        hint = translate(hint_key, locale, dict(params or {}))
+    all_headers = {"Content-Language": locale, **(headers or {})}
     return JSONResponse(
         status_code=status or SLUG_STATUS.get(error, 400),
-        content=envelope(error, message, hint),
-        headers=dict(headers) if headers else None,
+        content=envelope(error, text, hint),
+        headers=all_headers,
     )
 
 
@@ -110,9 +159,33 @@ class SaneError(Exception):
     # Extra response headers for this error (e.g. Retry-After); None for most.
     headers: Mapping[str, str] | None = None
 
-    def __init__(self, message: str = "", *, hint: str | None = None) -> None:
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        hint: str | None = None,
+        key: str | None = None,
+        params: Mapping[str, object] | None = None,
+    ) -> None:
+        """*key* names the message's string (``sane.error.unknown_role``) and
+        *params* fill its placeholders. With a key and no *message*, the
+        English text becomes the message (what ``str(exc)`` and logs show);
+        the response is translated either way.
+        """
+        if key and not message:
+            from sane_core.i18n.catalog import translate  # noqa: PLC0415 — import cycle
+
+            message = translate(key, "en", dict(params or {}), default="")
         super().__init__(message)
         self.hint = hint
+        self.key = key
+        self.params: dict[str, object] = dict(params or {})
+
+    def localized_message(self, locale: str | None = None) -> str:
+        """This error's message in *locale* (default: the request's)."""
+        return localized_message(
+            self.slug, str(self), key=self.key, params=self.params, locale=locale
+        )
 
 
 class NotFoundError(SaneError):
@@ -150,7 +223,12 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(SaneError)
     async def _sane_error(request: Request, exc: SaneError) -> JSONResponse:
-        message = str(exc) or exc.slug.replace("_", " ").capitalize()
         return error_response(
-            exc.slug, message, status=exc.status, hint=exc.hint, headers=exc.headers
+            exc.slug,
+            str(exc),
+            status=exc.status,
+            hint=exc.hint,
+            headers=exc.headers,
+            key=exc.key,
+            params=exc.params,
         )
