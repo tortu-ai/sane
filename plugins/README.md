@@ -52,7 +52,7 @@ built-in so sign-in is on by default (see its README).
 | [`app-registry/`](./app-registry/) | `app-registry` (planned) | Hub-side satellite registry (hub-install-only) |
 | [`theming/`](./theming/) | `theming` (planned) | Default theming plugin; ships Design Agent as an LLM-driven target adapter (D11) |
 | [`lumen/`](./lumen/) | `llm-provider` (planned) | Default LLM provider. Local-first (oMLX, Ollama, LM Studio, Goose); cloud opt-in |
-| [`oauth-connect/`](./oauth-connect/) | none (on by default, ships in sane-core) | Google, Microsoft and magic-link sign-in on Authlib; outside accounts next |
+| [`oauth-connect/`](./oauth-connect/) | none (on by default, ships in sane-core) | Google, Microsoft and magic-link sign-in, and connecting Google accounts, on Authlib |
 | [`api-key-connect/`](./api-key-connect/) | `api-key-connect` (planned) | Default API-key provider (GitHub PAT, WordPress, Stripe, generic) |
 | [`quarry/`](./quarry/) | `datamine.acquire` (planned) | Pulls raw resources from sources (file, mail, web, code, RSS, APIs) |
 | [`foundry/`](./foundry/) | `datamine.refine` (planned) | Transforms raw → structured (classify, enrich, normalize, dedupe) |
