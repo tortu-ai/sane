@@ -18,6 +18,21 @@ New entries go in `core/changes/` as fragments (see
 
 <!-- towncrier release notes start -->
 
+## [1.1.0a2] — 2026-12-03
+
+### Security
+
+- **Docker images pass the release scan again.** Both runtime images now pull
+  their base OS's security fixes at build time, the backend image drops the
+  base image's unused pip, setuptools and wheel, and the frontend image drops
+  npm, which the runtime never runs. ([#43](https://github.com/tortu-ai/sane/pull/43))
+
+### Fixed
+
+- **Admin tables** sort ascending on a header's first click, also when it is clicked before the rows have loaded (it used to sort descending then). ([#43](https://github.com/tortu-ai/sane/pull/43))
+- **Migration tracks** connect with `search_path = public`, so a track whose schema has the database user's name (user `bugout`, schema `bugout`) no longer has `alembic check` and autogenerate see all its tables as missing. ([#44](https://github.com/tortu-ai/sane/pull/44))
+
+
 ## [1.1.0a1] — 2026-12-03
 
 ### BREAKING
