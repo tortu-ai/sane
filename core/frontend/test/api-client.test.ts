@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, api, parseErrorBody, setUnauthorizedHandler } from "@/lib/api/client";
+import {
+  ApiError,
+  api,
+  parseErrorBody,
+  setTwoStepSetupHandler,
+  setUnauthorizedHandler,
+} from "@/lib/api/client";
 
 function jsonResponse(status: number, body: unknown, statusText = ""): Response {
   return new Response(JSON.stringify(body), {
@@ -23,6 +29,7 @@ async function captureError(promise: Promise<unknown>): Promise<ApiError> {
 afterEach(() => {
   vi.unstubAllGlobals();
   setUnauthorizedHandler(null);
+  setTwoStepSetupHandler(null);
 });
 
 describe("parseErrorBody", () => {
@@ -122,6 +129,35 @@ describe("api()", () => {
     );
     await captureError(api("/api/v1/auth/login", { method: "POST", body: {} }));
     await captureError(api("/api/v1/auth/me"));
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("sends an admin without two-step to set it up", async () => {
+    const handler = vi.fn();
+    setTwoStepSetupHandler(handler);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse(403, {
+          error: "two_step_setup_required",
+          message: "Admins must turn on two-step sign-in first.",
+          hint: "Turn it on under Account, Two-step sign-in.",
+        }),
+      ),
+    );
+    const err = await captureError(api("/api/v1/dev/config"));
+    expect(err.code).toBe("two_step_setup_required");
+    expect(handler).toHaveBeenCalledWith("/api/v1/dev/config");
+  });
+
+  it("leaves other 403s alone", async () => {
+    const handler = vi.fn();
+    setTwoStepSetupHandler(handler);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(403, { error: "forbidden", message: "No." })),
+    );
+    await captureError(api("/api/v1/groups/x"));
     expect(handler).not.toHaveBeenCalled();
   });
 

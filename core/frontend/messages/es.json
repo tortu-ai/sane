@@ -225,6 +225,63 @@
         "note": "Inicia sesión como usuario de demostración. Todo lo que cambies se restablece.",
         "error": "No se pudo abrir la demo. Inténtalo de nuevo."
       }
+    },
+    "twoStep": {
+      "useRecovery": "Usar un código de recuperación",
+      "useApp": "Usar un código de tu aplicación de autenticación",
+      "checking": "Comprobando…",
+      "field": {
+        "codeLabel": "Código de tu aplicación de autenticación",
+        "recoveryLabel": "Código de recuperación",
+        "codeHint": "Seis dígitos. La aplicación muestra uno nuevo cada 30 segundos.",
+        "recoveryHint": "Uno de los códigos que guardaste al activar el inicio de sesión en dos pasos. Cada uno funciona una vez."
+      },
+      "errors": {
+        "codeLength": "Introduce los seis dígitos de tu aplicación de autenticación.",
+        "recoveryEmpty": "Introduce uno de tus códigos de recuperación.",
+        "tooMany": "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
+        "codeWrong": "Ese código no ha funcionado. Espera al siguiente en tu aplicación y vuelve a intentarlo.",
+        "recoveryWrong": "Ese código de recuperación no ha funcionado. Revísalo o usa uno que no hayas usado."
+      },
+      "page": {
+        "title": "Inicio de sesión en dos pasos",
+        "description": "Introduce el código de tu aplicación de autenticación para terminar de iniciar sesión.",
+        "continue": "Continuar",
+        "expired": "Este inicio de sesión ha tardado demasiado o ha terminado. Vuelve a iniciar sesión.",
+        "back": "Volver a iniciar sesión",
+        "startOver": "Empezar de nuevo"
+      },
+      "section": {
+        "title": "Inicio de sesión en dos pasos",
+        "subtitle": "Después de tu contraseña o enlace de acceso, introduce un código de una aplicación de autenticación.",
+        "mustTurnOn": "Los administradores deben activar el inicio de sesión en dos pasos antes de usar las páginas de administración. Tus otras páginas siguen funcionando.",
+        "loadFailed": "No se pudo cargar el inicio de sesión en dos pasos.",
+        "startFailed": "No se pudo empezar a configurar el inicio de sesión en dos pasos.",
+        "off": "El inicio de sesión en dos pasos está desactivado.",
+        "starting": "Empezando…",
+        "turnOn": "Activar el inicio de sesión en dos pasos",
+        "on": "El inicio de sesión en dos pasos está activado. Te {count, plural, one {queda # código de recuperación sin usar} other {quedan # códigos de recuperación sin usar}}.",
+        "newCodes": "Crear nuevos códigos de recuperación",
+        "turnOff": "Desactivar el inicio de sesión en dos pasos",
+        "regenerateIntro": "Los códigos nuevos sustituyen a todos los anteriores. Introduce un código de tu aplicación de autenticación para crearlos.",
+        "regenerateSubmit": "Crear códigos nuevos",
+        "disableIntro": "Introduce un código de tu aplicación de autenticación, o un código de recuperación, para desactivar el inicio de sesión en dos pasos. Tus códigos de recuperación dejarán de funcionar.",
+        "disableSubmit": "Desactivar",
+        "cancel": "Cancelar"
+      },
+      "enroll": {
+        "openApp": "Abre tu aplicación de autenticación y añade una cuenta. En este teléfono puedes <link>abrirla en tu aplicación de autenticación</link>. Si no, escribe esta clave de configuración:",
+        "setupKey": "Clave de configuración",
+        "noQr": "Aquí no hay código QR: esta página muestra la clave como texto.",
+        "enterCode": "Introduce el código de seis dígitos que muestra la aplicación.",
+        "submit": "Activar"
+      },
+      "codes": {
+        "save": "Guarda ahora estos códigos de recuperación. Solo se muestran una vez.",
+        "help": "Si pierdes el teléfono, cada código te permite iniciar sesión una vez. Guárdalos en un lugar seguro, como un gestor de contraseñas.",
+        "label": "Códigos de recuperación",
+        "done": "Ya los he guardado"
+      }
     }
   }
 }

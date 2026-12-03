@@ -42,5 +42,9 @@ export const backendEnv: Record<string, string> = {
   // magic-link form without a mail provider key.
   MAGIC_LINK_PROVIDER: "console",
   EMAIL_FROM: "Sane a11y <a11y@example.com>",
+  // The scanned admin has no authenticator app, so the admin pages would only
+  // send them to turn two-step on. ENV=test allows switching the rule off; the
+  // two-step screens themselves are scanned on their own.
+  TWO_STEP_REQUIRED_FOR_ADMINS: "false",
   A11Y_API_PORT: apiPort,
 };

@@ -27,6 +27,7 @@ from sane_core.access.deps import (
 from sane_core.access.registry import (
     ADMIN_ROLE,
     SANE,
+    SANE_ADMIN_PERMISSIONS,
     SANE_PERMISSIONS,
     SANE_ROLES,
     AccessClashError,
@@ -40,6 +41,7 @@ from sane_core.access.registry import (
 __all__ = [
     "ADMIN_ROLE",
     "SANE",
+    "SANE_ADMIN_PERMISSIONS",
     "SANE_PERMISSIONS",
     "SANE_ROLES",
     "AccessClashError",

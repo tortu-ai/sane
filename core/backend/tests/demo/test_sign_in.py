@@ -7,7 +7,9 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sane_core.auth.deps import SESSION_COOKIE_NAME
-from sane_core.auth.models import Session
+from sane_core.auth.models import Session, User
+from sane_core.auth.service import create_user
+from sane_core.auth.two_step import is_demo_account, two_step_satisfied
 from sane_core.demo import DEMO_SIGN_IN_EMAIL, DemoMark, seed_demo
 from sane_core.main import create_app
 
@@ -112,3 +114,35 @@ async def test_sign_in_is_rate_limited_with_login(
 
 def test_sign_in_route_is_absent_from_an_app_built_with_demo_off() -> None:
     assert "/api/v1/auth/demo" not in _paths(create_app())
+
+
+# -- two-step sign-in and the shared demo account ------------------------------------
+
+
+async def test_demo_account_needs_no_two_step_and_cannot_turn_it_on(
+    demo_on: None, admins_need_two_step: None, client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """Everyone shares the demo account, so two-step would lock the next visitor out."""
+    await seed_demo(db_session)
+    await db_session.commit()
+    assert (await client.post("/api/v1/auth/demo", headers=ORIGIN)).status_code == 200
+    group = (await client.get("/api/v1/admin/access")).json()["active_group"]
+
+    # An admin-only permission works without two-step for the demo group's admin.
+    assert (await client.get(f"/api/v1/groups/{group['id']}/audit")).status_code == 200
+    resp = await client.post("/api/v1/auth/two-step/enroll", headers=ORIGIN)
+    assert resp.status_code == 409
+    assert resp.json()["error"] == "two_step_demo_account"
+
+
+async def test_other_accounts_on_a_demo_site_still_need_two_step(
+    demo_on: None, admins_need_two_step: None, db_session: AsyncSession
+) -> None:
+    await seed_demo(db_session)
+    user = await create_user(db_session, email="someone@example.org")
+    demo_user = (
+        await db_session.execute(select(User).where(User.email == DEMO_SIGN_IN_EMAIL))
+    ).scalar_one()
+    assert not await is_demo_account(db_session, user.id)
+    assert not await two_step_satisfied(db_session, user_id=user.id)
+    assert await two_step_satisfied(db_session, user_id=demo_user.id)

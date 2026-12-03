@@ -174,6 +174,30 @@ msgstr "No hay una corrección para ese texto en ese idioma."
 msgid "sane.error.translation_placeholders"
 msgstr "El texto usa marcadores que el original no tiene: {names}."
 
+msgid "sane.error.two_step_already_enabled"
+msgstr "El inicio de sesión en dos pasos ya está activado."
+
+msgid "sane.error.two_step_code_invalid"
+msgstr "Ese código no ha funcionado. Revísalo e inténtalo de nuevo."
+
+msgid "sane.error.two_step_demo_account"
+msgstr "La cuenta de demostración no puede activar el inicio de sesión en dos pasos: la comparte todo el mundo."
+
+msgid "sane.error.two_step_not_enabled"
+msgstr "El inicio de sesión en dos pasos no está activado."
+
+msgid "sane.error.two_step_not_started"
+msgstr "Primero empieza a configurar el inicio de sesión en dos pasos."
+
+msgid "sane.error.two_step_setup_required"
+msgstr "Los administradores deben activar primero el inicio de sesión en dos pasos."
+
+msgid "sane.error.two_step_setup_required_hint"
+msgstr "Actívalo en Cuenta, Inicio de sesión en dos pasos."
+
+msgid "sane.error.two_step_sign_in_expired"
+msgstr "Este inicio de sesión ha caducado. Vuelve a iniciar sesión."
+
 msgid "sane.error.unknown_role"
 msgstr "El rol '{role}' no está registrado."
 

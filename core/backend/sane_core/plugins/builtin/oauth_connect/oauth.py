@@ -36,6 +36,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from dataclasses import replace as _replace
 from typing import Annotated, Any
+from urllib.parse import urlencode
 
 import httpx
 from authlib.oidc.core import CodeIDToken
@@ -45,7 +46,7 @@ from joserfc import jwt as joserfc_jwt
 from joserfc.errors import JoseError
 from joserfc.jwk import KeySet
 
-from sane_core.auth.models import User
+from sane_core.auth.models import Session, User
 from sane_core.auth.router import _set_session_cookie
 from sane_core.auth.service import (
     AccountDeletedError,
@@ -65,6 +66,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 OAUTH_STATE_COOKIE = "oauth_state"
+# The screen that asks for the second step of a two-step sign-in.
+TWO_STEP_PATH = "/login/two-step"
 OAUTH_STATE_TTL_SECONDS = flows.STATE_TTL_SECONDS
 # Where providers send the browser back. Absolute path on the configured
 # origin (``APP_BASE_URL``); the plugin mounts its router at ``/auth``.
@@ -463,8 +466,8 @@ async def _sign_in(
     subject: str,
     tid: str | None,
     claims: dict[str, Any],
-) -> tuple[User, str]:
-    """Find, link or create the account and open a session; return the user and raw token.
+) -> tuple[User, Session, str]:
+    """Find, link or create the account and open a session; return it with the raw token.
 
     Google's email is verified (the callback checked ``email_verified``); a
     Microsoft email proves ownership only for a personal account or with
@@ -485,13 +488,13 @@ async def _sign_in(
         tenant_id=tid,
         email_verified=email_proved,
     )
-    _session, raw_token = await create_session(
+    session, raw_token = await create_session(
         db,
         user=user,
         user_agent=request.headers.get("user-agent"),
         ip_address=client_ip(request),
     )
-    return user, raw_token
+    return user, session, raw_token
 
 
 @router.get(
@@ -611,7 +614,7 @@ async def callback(  # noqa: PLR0911, PLR0912, PLR0915, PLR0917 — distinct ref
 
     # --- Account create/link + session --------------------------------------
     try:
-        user, raw_token = await _sign_in(
+        user, session, raw_token = await _sign_in(
             db,
             request,
             provider=provider,
@@ -629,7 +632,12 @@ async def callback(  # noqa: PLR0911, PLR0912, PLR0915, PLR0917 — distinct ref
         _log_login(provider, "refused", None)
         return _login_redirect("signup_closed", settings)
 
-    response = RedirectResponse(url=safe_next, status_code=302)
+    # With two-step on, the session waits for its second step: the sign-in
+    # screen asks for the code, then goes on to ``next``.
+    target = safe_next
+    if session.two_step_pending:
+        target = f"{TWO_STEP_PATH}?{urlencode({'next': safe_next})}"
+    response = RedirectResponse(url=target, status_code=302)
     _set_session_cookie(response, raw_token)
     _delete_state_cookie(response, settings)
     _log_login(provider, "ok", user.id)

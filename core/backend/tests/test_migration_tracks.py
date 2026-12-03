@@ -50,6 +50,10 @@ def _sane_config(buffer: io.StringIO | None = None) -> Config:
     return config
 
 
+# Where ``upgrade head`` ends: the move or any later migration on Sane's track.
+HEAD = ScriptDirectory.from_config(_sane_config()).get_current_head()
+
+
 @pytest.fixture
 def use_database(monkeypatch: pytest.MonkeyPatch):
     """Point Sane's settings (which the tracks read) at a test database."""

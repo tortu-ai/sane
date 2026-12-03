@@ -51,6 +51,7 @@ their own Alembic tracks in their own schemas, an app's manifest names the
 Sane version it needs, and Sane runs only on Postgres (see
 [Schemas and migration tracks](#schemas-and-migration-tracks)).
 
+- Two-step sign-in takes an authenticator app only; passkeys come later.
 - `sane init` still copies Sane's first migrations into a new app's own
   Alembic history (ADR_S0001's snapshot); the app should run Sane's track
   from the installed package instead (`python -m sane_core.cli db upgrade`).
@@ -331,6 +332,44 @@ Sane's own sources:
 The audit log isn't exported or erased: it is Sane's record and names
 users only by id.
 
+## Two-step sign-in (`totp_authenticators`, `two_step_recovery_codes`)
+
+A user may turn on two-step sign-in with an authenticator app
+(`sane_core.auth.two_step`, TOTP through pyotp). Admins must
+(see [SECURITY.md](./SECURITY.md)).
+
+`totp_authenticators`, one row per user:
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `String(36)` | UUIDv7 |
+| `user_id` | FK `users.id`, unique | cascade on delete |
+| `encrypted_secret` | text | Fernet ciphertext of the base32 secret, made with the connections keys |
+| `key_version` | int | which configured key encrypted it (rotation as for connections) |
+| `confirmed_at` | timestamp, null | null while enrolling: two-step is on once a first code confirms it |
+| `last_used_step` | bigint, null | the 30-second step of the last accepted code; a code at or before it is refused (no replay) |
+| `created_at`, `updated_at` | timestamp | |
+
+`two_step_recovery_codes`, ten per user while two-step is on:
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `String(36)` | UUIDv7 |
+| `user_id` | FK `users.id`, indexed | cascade on delete |
+| `code_hash` | `String(64)`, unique | SHA-256 of the normalized code; the code itself is shown once and never stored |
+| `used_at` | timestamp, null | each code works once |
+| `created_at` | timestamp | |
+
+A recovery code has 80 bits of randomness, so a fast hash is enough (as for
+service keys). Making new codes deletes the old ones; turning two-step off
+deletes the authenticator and every code.
+
+**Pending sessions (`sessions.two_step_pending`).** For a user with two-step
+on, every sign-in method makes its session with `two_step_pending` true, for
+`TWO_STEP_PENDING_MINUTES`. Such a session signs nobody in: only
+`POST /api/v1/auth/two-step/verify` reads it. A right code clears the flag,
+gives the session a new token and its full lifetime.
+
 ## Connections (`connections`)
 
 A connection is a stored credential for an outside service (a GitHub token,
@@ -467,7 +506,9 @@ Sane records these today: `user.profile.update`, `user.delete`,
 `connections.rotate_keys`, `service_key.issue`, `service_key.revoke`,
 `membership.request`, `membership.approve`, `membership.decline`,
 `demo.seed`, `demo.wipe`, `translation_override.set`,
-`translation_override.delete`.
+`translation_override.delete`, `two_step.enable`, `two_step.disable`,
+`two_step.recovery_codes.regenerate`, `two_step.recovery_code.use`,
+`two_step.sign_in.fail`.
 
 ## Demo marks (`demo_marks`)
 
@@ -514,7 +555,9 @@ Every list is paged on the server: `limit` (1 to 100, default 25) and
 | `POST /api/v1/groups/{id}/service-keys` `{name, permissions, expires_at?}` | `service_keys.manage` in that group | issues a group key; each permission must be one the caller holds in the group |
 | `POST /api/v1/groups/{id}/service-keys/{key_id}/revoke` | `service_keys.manage` in that group | revokes one of the group's keys; another group's key answers 404 |
 
-Others get 403 (`admin_required` or `not_allowed`); someone outside the group
+Others get 403 (`admin_required` or `not_allowed`), and an admin without
+two-step sign-in gets 403 `two_step_setup_required` (`audit.view` and
+`service_keys.manage` are admin-only permissions); someone outside the group
 gets 404 `group_not_found`, as with the other group routes. The audit
 `action` filter matches exactly, or as a prefix when it ends with a dot
 (`membership.`); `actor` matches a user's id or email; `since` counts and
