@@ -70,6 +70,7 @@ services:
     container_name: sane_frontend
     environment:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://backend:8000}
+      SANE_SERVER_API_URL: http://backend:8000
       NODE_ENV: development
     ports:
       - "3000:3000"
