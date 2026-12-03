@@ -131,6 +131,8 @@ email. After that:
 - no sign-in method opens a session for them: `create_session` and
   `get_or_create_user_by_verified_email` raise `AccountDeletedError`
   (`account_deleted`, 403), and password login answers its usual neutral 401;
+  an OAuth callback or a magic link sends them to
+  `/login?notice=account_deleted` instead;
 - a leftover session token no longer authenticates;
 - they can't be invited to a group (`account_deleted`);
 - their row and every row pointing at it (memberships, connections, content)

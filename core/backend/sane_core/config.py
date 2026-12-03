@@ -217,6 +217,8 @@ class Settings(BaseSettings):
     rate_limit_magic_link_verify: str = Field(default="10/minute;60/hour")
     # Shared by OAuth sign-in's authorize and callback routes.
     rate_limit_oauth: str = Field(default="20/minute;200/hour")
+    # Shared by connecting an outside account's start and callback routes.
+    rate_limit_oauth_connect: str = Field(default="20/minute;200/hour")
     rate_limit_groups_invite: str = Field(default="10/minute;100/hour")
     # Proxies whose X-Forwarded-For is believed when finding the client IP.
     # Empty (the default) trusts no forwarded header: the client is the TCP peer.
@@ -532,6 +534,7 @@ class Settings(BaseSettings):
         "rate_limit_magic_link_request",
         "rate_limit_magic_link_verify",
         "rate_limit_oauth",
+        "rate_limit_oauth_connect",
         "rate_limit_groups_invite",
     )
     @classmethod
