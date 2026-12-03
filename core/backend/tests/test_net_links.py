@@ -27,6 +27,7 @@ def test_strips_surrounding_spaces() -> None:
     assert validate_link("  https://example.com/  ") == "https://example.com/"
 
 
+@pytest.mark.asvs("V1.2.2")
 @pytest.mark.parametrize(
     ("link", "reason"),
     [

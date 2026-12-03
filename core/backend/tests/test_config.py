@@ -25,6 +25,7 @@ def test_cors_origins_parsed_from_csv(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.cors_origins == ["http://a", "http://b", "http://c"]
 
 
+@pytest.mark.asvs("V3.4.2")
 def test_cors_wildcard_rejected_in_production(monkeypatch: pytest.MonkeyPatch) -> None:
     """ENV=production + '*' in ALLOWED_ORIGINS must fail startup."""
     monkeypatch.setenv("ENV", "production")

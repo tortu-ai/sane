@@ -59,6 +59,7 @@ def test_ensure_keypair_idempotent(_keys_dir: Path) -> None:
     assert pub2.stat().st_mtime_ns == mtime_pub
 
 
+@pytest.mark.asvs("V9.1.3")
 def test_ensure_keypair_fails_loudly_in_production(
     _keys_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -108,6 +109,7 @@ async def test_token_invalid_issuer_rejected(_keys_dir: Path, db_session) -> Non
         sso.validate_token(token, issuer="https://different-sane.test")
 
 
+@pytest.mark.asvs("V9.2.1")
 async def test_expired_token_rejected(_keys_dir: Path, db_session) -> None:
     user = await _make_user(db_session)
     # Issue a token already in the past — -1 minute puts exp well before now.
@@ -116,6 +118,7 @@ async def test_expired_token_rejected(_keys_dir: Path, db_session) -> None:
         sso.validate_token(token, issuer="https://sane.test")
 
 
+@pytest.mark.asvs("V9.1.1")
 async def test_token_forged_signature_rejected(_keys_dir: Path, db_session) -> None:
     """A token signed with a different key must fail validation against Sane's public key."""
     user = await _make_user(db_session)
@@ -153,6 +156,7 @@ def test_read_public_key_pem_returns_pem_string(_keys_dir: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.asvs("V4.1.1")
 async def test_public_key_endpoint_serves_pem(client: AsyncClient, _keys_dir: Path) -> None:
     response = await client.get("/.well-known/sane-public-key")
     assert response.status_code == 200

@@ -24,6 +24,8 @@ from sane_core.security.html import (
 )
 from tests.test_security_html import BAD_MARKERS, PAYLOADS
 
+pytestmark = pytest.mark.asvs("V1.3.1")
+
 REL = f'rel="{LINK_REL}"'
 
 USER_TAGS = {
@@ -213,6 +215,7 @@ def test_relative_link_kept_in_post_body_dropped_in_user_html(href: str) -> None
     assert sanitize_html(value) == f"<a {REL}>x</a>"
 
 
+@pytest.mark.asvs("V1.2.2")
 @pytest.mark.parametrize(
     "href",
     [

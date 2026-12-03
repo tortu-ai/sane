@@ -27,6 +27,7 @@ async def _post(client: AsyncClient, headers: dict[str, str]):
     return await client.post(LOGIN, json=BAD_LOGIN, headers=headers)
 
 
+@pytest.mark.asvs("V3.5.1")
 @pytest.mark.parametrize(
     "headers",
     [
@@ -71,6 +72,7 @@ async def test_safe_methods_are_not_checked(client: AsyncClient) -> None:
     assert resp.status_code == 200
 
 
+@pytest.mark.asvs("V3.5.1")
 async def test_origin_wins_over_referer(client: AsyncClient) -> None:
     resp = await _post(client, {"Origin": "https://evil.example", "Referer": f"{FRONTEND}/"})
     assert resp.status_code == 403
@@ -212,6 +214,7 @@ def _starlette(*, hsts: bool) -> Starlette:
     return app
 
 
+@pytest.mark.asvs("V3.4.1")
 async def test_hsts_when_asked_and_handler_headers_win() -> None:
     transport = ASGITransport(app=_starlette(hsts=True))
     async with AsyncClient(transport=transport, base_url="http://test") as client:
@@ -233,6 +236,7 @@ def _prod(monkeypatch: pytest.MonkeyPatch, origins: str) -> Settings:
     return Settings(_env_file=None)  # type: ignore[call-arg]
 
 
+@pytest.mark.asvs("V3.4.2")
 @pytest.mark.parametrize(
     "origins",
     ["http://app.example", "https://app.example,http://evil.example", "null", "ftp://x"],

@@ -6,6 +6,7 @@ import hashlib
 import re
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sane_core.auth.models import Session
@@ -26,6 +27,7 @@ from sane_core.auth.service import (
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.asvs("V11.4.1")
 def test_hash_password_produces_argon2id_output() -> None:
     hashed = hash_password("test-password-123")
     assert hashed.startswith("$argon2id$")
@@ -53,17 +55,20 @@ def test_verify_password_rejects_wrong_password() -> None:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.asvs("V7.2.3")
 def test_generate_session_token_is_64_hex_chars() -> None:
     token = generate_session_token()
     assert len(token) == 64
     assert re.fullmatch(r"[0-9a-f]{64}", token)
 
 
+@pytest.mark.asvs("V7.2.3")
 def test_generate_session_token_is_unique() -> None:
     tokens = {generate_session_token() for _ in range(100)}
     assert len(tokens) == 100  # no collisions in a small sample
 
 
+@pytest.mark.asvs("V11.4.1")
 def test_hash_session_token_matches_sha256() -> None:
     raw = "abc123" * 12
     expected = hashlib.sha256(raw.encode()).hexdigest()

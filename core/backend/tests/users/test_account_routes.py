@@ -75,6 +75,7 @@ async def test_both_routes_need_a_signed_in_user(client: AsyncClient) -> None:
     assert response.status_code == 401
 
 
+@pytest.mark.asvs("V15.3.1")
 async def test_export_downloads_my_data_without_secrets(
     client: AsyncClient, db_session: AsyncSession, other: User
 ) -> None:
@@ -139,6 +140,7 @@ async def test_delete_needs_the_email_typed_again(
     assert (await client.get("/api/v1/auth/me")).status_code == 200
 
 
+@pytest.mark.asvs("V7.4.2")
 async def test_delete_my_data_erases_everything_and_signs_me_out(
     app, client: AsyncClient, db_session: AsyncSession, other: User
 ) -> None:
