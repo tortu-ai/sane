@@ -150,16 +150,15 @@ to it without `sudo`.
 
 ## 5. Code + secrets layout on the host
 
-Clone the repo into `/opt/sane-core` and lay out the secrets file beside
-it:
+Clone the Sane monorepo into `/opt/sane`. sane-core lives in its `core/`
+folder; lay out the secrets file there:
 
 ```bash
-sudo mkdir -p /opt/sane-core
-sudo chown <DEPLOY_USER>:<DEPLOY_USER> /opt/sane-core
+sudo mkdir -p /opt/sane
+sudo chown <DEPLOY_USER>:<DEPLOY_USER> /opt/sane
 
-cd /opt
-git clone https://github.com/Tortu-Sane/sane-core.git
-cd /opt/sane-core
+git clone https://github.com/tortu-ai/sane.git /opt/sane
+cd /opt/sane/core
 ```
 
 Copy the secrets template and choose where secrets live:
@@ -240,9 +239,9 @@ The backend expects an RS256 private key at `./keys/sane_sso.pem` for
 issuing JWTs to Tier 1 satellite apps. Generate it before first boot:
 
 ```bash
-mkdir -p /opt/sane-core/keys
-openssl genrsa -out /opt/sane-core/keys/sane_sso.pem 2048
-chmod 600 /opt/sane-core/keys/sane_sso.pem
+mkdir -p /opt/sane/core/keys
+openssl genrsa -out /opt/sane/core/keys/sane_sso.pem 2048
+chmod 600 /opt/sane/core/keys/sane_sso.pem
 ```
 
 ---
@@ -257,7 +256,7 @@ Temporarily disable the HTTPS server block so nginx doesn't fail when
 the cert files don't yet exist:
 
 ```bash
-cd /opt/sane-core
+cd /opt/sane/core
 # Comment out everything in the HTTPS server config until cert issuance:
 sudo sed -i 's/^/# /' deploy/docker/nginx.https.conf
 ```
@@ -341,7 +340,7 @@ The HTTPS config references the cert path under `/etc/letsencrypt/live/<DOMAIN>/
 so substitute your real domain in:
 
 ```bash
-cd /opt/sane-core
+cd /opt/sane/core
 # Restore the file from git, then substitute <DOMAIN>:
 git checkout deploy/docker/nginx.https.conf
 sed -i "s/\${DOMAIN}/<DOMAIN>/g" deploy/docker/nginx.https.conf
@@ -405,7 +404,7 @@ If any of those fail, check the backend logs:
 
 ```bash
 ssh <DEPLOY_USER>@<DROPLET_IP>
-cd /opt/sane-core
+cd /opt/sane/core
 docker compose -f docker-compose.prod.yml logs backend --tail=200
 ```
 
@@ -466,14 +465,14 @@ a logical backup:
 
 ```bash
 docker compose -f docker-compose.prod.yml exec -T postgres \
-  pg_dump -U sane sane | gzip > /opt/sane-core/backups/sane-$(date +%Y%m%d-%H%M%S).sql.gz
+  pg_dump -U sane sane | gzip > /opt/sane/core/backups/sane-$(date +%Y%m%d-%H%M%S).sql.gz
 ```
 
 A simple cron entry on the host (`crontab -e`):
 
 ```cron
 # Nightly Postgres backup at 03:15 UTC
-15 3 * * * cd /opt/sane-core && mkdir -p backups && docker compose -f docker-compose.prod.yml exec -T postgres pg_dump -U sane sane | gzip > backups/sane-$(date +\%Y\%m\%d).sql.gz && find backups -mtime +14 -delete
+15 3 * * * cd /opt/sane/core && mkdir -p backups && docker compose -f docker-compose.prod.yml exec -T postgres pg_dump -U sane sane | gzip > backups/sane-$(date +\%Y\%m\%d).sql.gz && find backups -mtime +14 -delete
 ```
 
 For real backups copy them off the droplet (DO Spaces, S3, your laptop —
@@ -503,7 +502,7 @@ procedure (per S0001):
 
 ```bash
 ssh <DEPLOY_USER>@<DROPLET_IP>
-cd /opt/sane-core
+cd /opt/sane/core
 
 # 1. FLAG — note the version you're moving to:
 git fetch --tags
@@ -529,7 +528,7 @@ If the smoke test fails, see **Rollback** below.
 If the upgrade misbehaves, roll back to the prior tag:
 
 ```bash
-cd /opt/sane-core
+cd /opt/sane/core
 git checkout <PREVIOUS_TAG>
 scripts/with-secrets.sh docker compose -f docker-compose.prod.yml up -d --build
 ```
@@ -540,7 +539,7 @@ backup BEFORE running the rollback `up -d`:
 
 ```bash
 # Restore the latest dump
-gunzip -c /opt/sane-core/backups/sane-YYYYMMDD.sql.gz \
+gunzip -c /opt/sane/core/backups/sane-YYYYMMDD.sql.gz \
   | docker compose -f docker-compose.prod.yml exec -T postgres psql -U sane sane
 ```
 
@@ -561,9 +560,9 @@ Before kicking off the deploy, confirm:
 - [ ] ufw allows 22, 80, 443 only
 - [ ] Non-root deploy user created and SSH-accessible
 - [ ] Docker engine + compose plugin installed and user is in `docker` group
-- [ ] `/opt/sane-core/.env` populated (or pointed at 1Password) and `chmod 600`
-- [ ] `/opt/sane-core/keys/sane_sso.pem` exists and `chmod 600`
-- [ ] Backups directory exists at `/opt/sane-core/backups`
+- [ ] `/opt/sane/core/.env` populated (or pointed at 1Password) and `chmod 600`
+- [ ] `/opt/sane/core/keys/sane_sso.pem` exists and `chmod 600`
+- [ ] Backups directory exists at `/opt/sane/core/backups`
 - [ ] Stack came up clean (`docker compose ps` shows all healthy)
 - [ ] TLS cert issued and HTTPS endpoint returns `200`
 - [ ] Smoke test passes: `./scripts/deploy-smoke-test.sh https://<DOMAIN>`
