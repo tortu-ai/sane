@@ -19,6 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sane_core import __version__
 from sane_core.api.v1.router import api_v1_router
 from sane_core.api.v1.well_known import router as well_known_router
+from sane_core.auth.demo import router as demo_sign_in_router
 from sane_core.config import get_settings
 from sane_core.database import get_sessionmaker, reset_engine
 from sane_core.errors import register_exception_handlers
@@ -35,6 +36,7 @@ from sane_core.registry.poller import run_poll_loop
 from sane_core.render import SecurityHeadersMiddleware
 from sane_core.security import OriginCheckMiddleware, install_rate_limits
 from sane_core.tenancy import TenancyMiddleware
+from sane_core.version_check import check_sane_version
 
 logger = logging.getLogger(__name__)
 
@@ -132,6 +134,10 @@ def create_sane_app(
     configure_logging(settings)
     init_error_tracking(settings)
 
+    # Refuse to start on a sane-core the app's manifest doesn't accept
+    # ([tool.sane].sane_core_version), before anything else is built.
+    check_sane_version(settings.sane_pyproject_path)
+
     app = FastAPI(
         title=title,
         description=description,
@@ -219,6 +225,10 @@ def create_sane_app(
     # irrelevant and every substrate route stays reachable as before.
     for router in extra_routers or []:
         app.include_router(router)
+    # One-click demo sign-in (sane_core.auth.demo): mounted only with DEMO on,
+    # so with it off the route doesn't exist at all.
+    if settings.demo:
+        app.include_router(demo_sign_in_router, prefix="/api/v1/auth", tags=["auth"])
     app.include_router(api_v1_router, prefix="/api/v1")
     # /.well-known/* endpoints — unauthenticated discovery surface.
     app.include_router(well_known_router)

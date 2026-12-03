@@ -75,7 +75,7 @@ async def test_providers_baseline_password_only(client: AsyncClient) -> None:
     resp = await client.get("/api/v1/auth/providers")
     assert resp.status_code == 200
     body = resp.json()
-    assert body == {"password": True, "magic_link": False, "oauth": []}
+    assert body == {"password": True, "magic_link": False, "oauth": [], "demo": None}
 
 
 # ---------------------------------------------------------------------------
@@ -264,4 +264,5 @@ async def test_providers_all_methods_enabled(
         "password": True,
         "magic_link": True,
         "oauth": ["google", "microsoft"],
+        "demo": None,
     }
