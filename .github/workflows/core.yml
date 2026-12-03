@@ -190,8 +190,25 @@ jobs:
       run:
         working-directory: core/frontend
 
+    # The suite's API runs on Postgres like every Sane app: start-backend.sh
+    # makes a fresh database on this server each run (e2e/env.ts).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres  # throwaway CI database, not a secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     env:
       NEXT_TELEMETRY_DISABLED: "1"
+      A11Y_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/sane_a11y
       # The build bakes the /api/* proxy target in; the suite starts the API
       # at the same address (e2e/env.ts).
       NEXT_PUBLIC_API_URL: http://localhost:8000
