@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Small formatting and date helpers for the admin pages. */
 
-/** A server time for a table cell, in the viewer's locale; "" for none. */
-export function formatDateTime(iso: string | null | undefined): string {
+/**
+ * A server time for a table cell, in `locale` (the screen's; the browser's
+ * when left out) and the viewer's own time zone; "" for none.
+ */
+export function formatDateTime(iso: string | null | undefined, locale?: string): string {
   if (!iso) return "";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return date.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 }
 
 /** A date input's `YYYY-MM-DD` as the ISO time its day starts, in the viewer's zone. */

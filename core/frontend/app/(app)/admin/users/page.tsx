@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useState } from "react";
 import {
   createColumnHelper,
@@ -22,7 +23,6 @@ import {
 import { AdminPage, AdminSection, StatusMessage } from "@/components/admin/Admin_Page";
 import { ConfirmDialog } from "@/components/admin/Confirm_Dialog";
 import { DataTable } from "@/components/admin/Data_Table";
-import { formatDateTime } from "@/lib/admin/format";
 import {
   adminTableFeatures,
   firstPage,
@@ -30,6 +30,7 @@ import {
   toSortParams,
   type AdminTableFeatures,
 } from "@/lib/admin/table";
+import { useAdminDateTime } from "@/lib/admin/use-date-time";
 import {
   deleteUser,
   getUser,
@@ -43,33 +44,7 @@ import {
 import { ApiError } from "@/lib/api/client";
 import { useAuthStore } from "@/lib/stores/auth";
 
-// Plain English for now; these move to the translation catalog with #21.
-const TEXT = {
-  title: "Users",
-  description: "Everyone with an account on this install, deleted accounts included.",
-  tableTitle: "All users",
-  caption: "Users",
-  empty: "No users match.",
-  search: "Search by email or name",
-  show: "Show",
-  statuses: { all: "All users", active: "Active", deleted: "Deleted" } as Record<UserStatus, string>,
-  email: "Email",
-  name: "Display name",
-  admin: "Sane admin",
-  created: "Created",
-  deleted: "Deleted",
-  actions: "Actions",
-  view: "View",
-  remove: "Delete",
-  yes: "Yes",
-  no: "No",
-  confirmTitle: "Delete this user?",
-  confirmBody: (email: string) =>
-    `${email} will be signed out everywhere and can't sign in again. Their open invites are revoked. Their groups, connections and history are kept.`,
-  confirm: "Delete user",
-  deletedMessage: (email: string) => `Deleted ${email}.`,
-};
-
+const STATUSES: readonly UserStatus[] = ["all", "active", "deleted"];
 const SORTS: readonly UserSort[] = ["email", "display_name", "created_at", "deleted_at", "is_sane_admin"];
 const DEFAULT_SORT = { sort: "created_at" as UserSort, order: "desc" as const };
 const EMPTY: AdminUser[] = [];
@@ -77,14 +52,17 @@ const EMPTY: AdminUser[] = [];
 const helper = createColumnHelper<AdminTableFeatures, AdminUser>();
 
 export default function AdminUsersPage() {
+  const t = useTranslations("sane.admin.users");
   return (
-    <AdminPage page="users" title={TEXT.title} description={TEXT.description} printable>
+    <AdminPage page="users" title={t("title")} description={t("description")} printable>
       {() => <UsersTable />}
     </AdminPage>
   );
 }
 
 function UsersTable() {
+  const t = useTranslations("sane.admin");
+  const formatDateTime = useAdminDateTime();
   const me = useAuthStore((s) => s.user);
   const searchId = useId();
   const statusId = useId();
@@ -120,7 +98,7 @@ function UsersTable() {
         setError(null);
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof ApiError ? err.detail : "Couldn't load users.");
+        if (!cancelled) setError(err instanceof ApiError ? err.detail : t("users.loadFailed"));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -128,32 +106,33 @@ function UsersTable() {
     return () => {
       cancelled = true;
     };
-  }, [q, status, sorting, pagination, version]);
+  }, [q, status, sorting, pagination, version, t]);
 
   const columns = useMemo(
     () =>
       helper.columns([
-        helper.accessor("email", { header: TEXT.email }),
+        helper.accessor("email", { header: t("common.email") }),
         helper.accessor("display_name", {
-          header: TEXT.name,
+          header: t("users.name"),
           cell: (info) => info.getValue() ?? "",
         }),
         helper.accessor("is_sane_admin", {
-          header: TEXT.admin,
+          header: t("users.admin"),
           sortDescFirst: true,
-          cell: (info) => (info.getValue() ? <Badge variant="secondary">{TEXT.yes}</Badge> : TEXT.no),
+          cell: (info) =>
+            info.getValue() ? <Badge variant="secondary">{t("common.yes")}</Badge> : t("common.no"),
         }),
         helper.accessor("created_at", {
-          header: TEXT.created,
+          header: t("users.created"),
           cell: (info) => formatDateTime(info.getValue()),
         }),
         helper.accessor("deleted_at", {
-          header: TEXT.deleted,
+          header: t("users.deleted"),
           cell: (info) => formatDateTime(info.getValue()),
         }),
         helper.display({
           id: "actions",
-          header: TEXT.actions,
+          header: t("common.actions"),
           cell: ({ row }) => {
             const user = row.original;
             return (
@@ -162,18 +141,18 @@ function UsersTable() {
                   variant="outline"
                   size="xs"
                   onClick={() => setViewing(user.id)}
-                  aria-label={`${TEXT.view} ${user.email}`}
+                  aria-label={t("users.viewUser", { email: user.email })}
                 >
-                  {TEXT.view}
+                  {t("users.view")}
                 </Button>
                 {user.deleted_at || user.id === me?.id ? null : (
                   <Button
                     variant="outline"
                     size="xs"
                     onClick={() => setDeleting(user)}
-                    aria-label={`${TEXT.remove} ${user.email}`}
+                    aria-label={t("users.deleteUser", { email: user.email })}
                   >
-                    {TEXT.remove}
+                    {t("users.delete")}
                   </Button>
                 )}
               </div>
@@ -181,7 +160,7 @@ function UsersTable() {
           },
         }),
       ]),
-    [me?.id],
+    [formatDateTime, me?.id, t],
   );
 
   const table = useTable({
@@ -204,11 +183,11 @@ function UsersTable() {
   });
 
   return (
-    <AdminSection title={TEXT.tableTitle}>
+    <AdminSection title={t("users.tableTitle")}>
       <div className="mb-3 flex flex-wrap items-end gap-3 print:hidden">
         <div className="min-w-56 flex-1">
           <label htmlFor={searchId} className="mb-1 block text-xs font-medium">
-            {TEXT.search}
+            {t("users.search")}
           </label>
           <input
             id={searchId}
@@ -220,7 +199,7 @@ function UsersTable() {
         </div>
         <div>
           <label htmlFor={statusId} className="mb-1 block text-xs font-medium">
-            {TEXT.show}
+            {t("users.show")}
           </label>
           <select
             id={statusId}
@@ -231,16 +210,16 @@ function UsersTable() {
             }}
             className="rounded-md border border-input bg-background px-2 py-1.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
-            {(Object.keys(TEXT.statuses) as UserStatus[]).map((s) => (
+            {STATUSES.map((s) => (
               <option key={s} value={s}>
-                {TEXT.statuses[s]}
+                {t(`users.statuses.${s}`)}
               </option>
             ))}
           </select>
         </div>
       </div>
       <StatusMessage error={error} message={message} />
-      <DataTable table={table} caption={TEXT.caption} empty={TEXT.empty} loading={loading} />
+      <DataTable table={table} caption={t("users.caption")} empty={t("users.empty")} loading={loading} />
 
       <UserDetailDialog userId={viewing} onClose={() => setViewing(null)} />
       <ConfirmDialog
@@ -248,13 +227,13 @@ function UsersTable() {
         onOpenChange={(open) => {
           if (!open) setDeleting(null);
         }}
-        title={TEXT.confirmTitle}
-        description={deleting ? TEXT.confirmBody(deleting.email) : ""}
-        confirmLabel={TEXT.confirm}
+        title={t("users.confirmTitle")}
+        description={deleting ? t("users.confirmBody", { email: deleting.email }) : ""}
+        confirmLabel={t("users.confirm")}
         onConfirm={async () => {
           if (!deleting) return;
           await deleteUser(deleting.id);
-          setMessage(TEXT.deletedMessage(deleting.email));
+          setMessage(t("users.deletedMessage", { email: deleting.email }));
           setVersion((v) => v + 1);
         }}
       />
@@ -263,6 +242,8 @@ function UsersTable() {
 }
 
 function UserDetailDialog({ userId, onClose }: { userId: string | null; onClose: () => void }) {
+  const t = useTranslations("sane");
+  const formatDateTime = useAdminDateTime();
   const [detail, setDetail] = useState<AdminUserDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -277,13 +258,13 @@ function UserDetailDialog({ userId, onClose }: { userId: string | null; onClose:
         }
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof ApiError ? err.detail : "Couldn't load this user.");
+        if (!cancelled) setError(err instanceof ApiError ? err.detail : t("admin.users.loadOneFailed"));
       });
     return () => {
       cancelled = true;
       setDetail(null);
     };
-  }, [userId]);
+  }, [userId, t]);
 
   return (
     <Dialog
@@ -294,8 +275,8 @@ function UserDetailDialog({ userId, onClose }: { userId: string | null; onClose:
     >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{detail?.display_name || detail?.email || "User"}</DialogTitle>
-          <DialogDescription>{detail ? detail.email : "Loading…"}</DialogDescription>
+          <DialogTitle>{detail?.display_name || detail?.email || t("admin.users.user")}</DialogTitle>
+          <DialogDescription>{detail ? detail.email : t("common.loading")}</DialogDescription>
         </DialogHeader>
         {error ? (
           <p role="alert" className="text-xs text-destructive">
@@ -305,17 +286,17 @@ function UserDetailDialog({ userId, onClose }: { userId: string | null; onClose:
         {detail ? (
           <div className="space-y-3 text-xs">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-              <dt className="text-muted-foreground">{TEXT.admin}</dt>
-              <dd>{detail.is_sane_admin ? TEXT.yes : TEXT.no}</dd>
-              <dt className="text-muted-foreground">{TEXT.created}</dt>
+              <dt className="text-muted-foreground">{t("admin.users.admin")}</dt>
+              <dd>{detail.is_sane_admin ? t("admin.common.yes") : t("admin.common.no")}</dd>
+              <dt className="text-muted-foreground">{t("admin.users.created")}</dt>
               <dd>{formatDateTime(detail.created_at)}</dd>
-              <dt className="text-muted-foreground">{TEXT.deleted}</dt>
-              <dd>{detail.deleted_at ? formatDateTime(detail.deleted_at) : TEXT.no}</dd>
+              <dt className="text-muted-foreground">{t("admin.users.deleted")}</dt>
+              <dd>{detail.deleted_at ? formatDateTime(detail.deleted_at) : t("admin.common.no")}</dd>
             </dl>
             <div>
-              <h3 className="mb-1 text-sm font-medium">Groups</h3>
+              <h3 className="mb-1 text-sm font-medium">{t("admin.users.groups")}</h3>
               {detail.groups.length === 0 ? (
-                <p className="text-muted-foreground">Not in any group.</p>
+                <p className="text-muted-foreground">{t("admin.users.noGroups")}</p>
               ) : (
                 <ul className="space-y-1">
                   {detail.groups.map((g) => (

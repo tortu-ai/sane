@@ -2,6 +2,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 
 import { AdminLinkList } from "@/components/admin/Admin_Links";
 import { adminLinks } from "@/lib/admin/access";
@@ -9,28 +10,27 @@ import { useAdminAccess } from "@/lib/admin/use-admin-access";
 
 /** The admin area's front page: the admin pages this person may open. */
 export default function AdminHomePage() {
+  const t = useTranslations("sane");
   const { access, error, loading } = useAdminAccess();
   const links = adminLinks(access);
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Admin</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Users, members, the audit log and service keys. You see the pages you may use.
-        </p>
+        <h1 className="text-2xl font-bold tracking-tight">{t("admin.home.title")}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{t("admin.home.description")}</p>
       </div>
       {loading && !access ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
       ) : error && !access ? (
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
       ) : links.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          There’s nothing to administer here for you.{" "}
+          {t("admin.home.nothing")}{" "}
           <Link href="/settings" className="text-primary underline underline-offset-2">
-            Go to settings
+            {t("admin.goToSettings")}
           </Link>
         </p>
       ) : (
