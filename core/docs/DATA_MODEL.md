@@ -118,3 +118,26 @@ secret is decrypted with the version it records. To rotate:
 
 Sane refuses to start with no key at all (outside `ENV=test`), and a startup
 error never prints a key.
+
+## Service keys (`service_keys`)
+
+API keys for Helm, app-to-app calls and devices
+(`sane_core.service_keys`). A key looks like `sane_<prefix>_<secret>` and is
+shown once, when it is issued.
+
+| Column | Type | Notes |
+|---|---|---|
+| `name` | `String(200)` | what it is for |
+| `owner_kind`, `owner_id` | | `app` (the app's id; works in any group) or `group` (a `tenants.id`; works only there) |
+| `prefix` | `String(16)` | 12 hex characters from the key, unique; shown in lists |
+| `key_hash` | `String(64)` | SHA-256 of the whole key, unique; the key itself is never stored |
+| `permissions` | JSONB | registered permission keys from `sane_core.access` |
+| `expires_at`, `revoked_at`, `last_used_at` | timestamp, null | |
+| `created_by_id` | FK `users.id`, null | |
+
+A key has 256 bits of randomness, so a fast hash is enough. A route takes a
+key with the `require_service_permission("<permission>")` dependency, which
+reads `Authorization: Bearer sane_...`, answers 401 (`service_key_invalid`)
+for a missing, unknown, revoked or expired key and 403 when the key lacks the
+permission. An app key may name the group it works in with the
+`X-Sane-Group` header; a group's key works only in its own group.
