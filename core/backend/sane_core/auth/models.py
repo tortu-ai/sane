@@ -123,7 +123,7 @@ class Session(Base):
     def is_expired(self, *, now: datetime | None = None) -> bool:
         """Return True if this session has passed its expiry."""
         reference = now or datetime.now(UTC)
-        # SQLite stores timezone-naive datetimes for aware inputs; coerce on read.
+        # Postgres hands back aware datetimes; a naive one (set in Python) is UTC.
         expires = self.expires_at
         if expires.tzinfo is None:
             expires = expires.replace(tzinfo=UTC)
