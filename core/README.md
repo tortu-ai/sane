@@ -164,6 +164,7 @@ Reference docs in this repo:
 | [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) | Condensed architecture overview (tiers, modules, plugin host) |
 | [`docs/APP_CONTRACT.md`](./docs/APP_CONTRACT.md) | Sane App Contract (manifest + API spec) for connecting apps |
 | [`docs/SECURITY.md`](./docs/SECURITY.md) | Security baseline + threat model |
+| [`docs/ACCESSIBILITY.md`](./docs/ACCESSIBILITY.md) | WCAG 2.1 AA gate: what axe checks and how to run it |
 | [`docs/PLUGIN_DEV.md`](./docs/PLUGIN_DEV.md) | How to build a plugin |
 | `CLAUDE.md` / `AGENTS.md` | AI development context; agent roster and handoff protocol |
 

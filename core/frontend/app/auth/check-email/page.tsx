@@ -21,7 +21,7 @@ export default function CheckEmailPage() {
     <main className="flex min-h-screen items-center justify-center p-6 bg-surface-0">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-2xl">Check your email</CardTitle>
+          <CardTitle role="heading" aria-level={1} className="text-2xl">Check your email</CardTitle>
           <CardDescription>
             If that address can sign in, a link is on its way.
           </CardDescription>

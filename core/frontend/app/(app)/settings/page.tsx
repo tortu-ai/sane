@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { MODULES, DOMAINS } from "@/lib/modules/Registry";
 import { useAuthStore } from "@/lib/stores/auth";
 import { ApiError } from "@/lib/api/client";
@@ -33,13 +33,17 @@ export default function SettingsPage() {
 
   return (
     <div className="mx-auto grid max-w-4xl grid-cols-[180px_1fr] gap-5">
+      {/* The shell's toolbar shows "Settings" visually; this names the page
+          for screen readers and anchors the h2 panel headings below. */}
+      <h1 className="sr-only">Settings</h1>
       {/* Section nav */}
-      <nav className="flex flex-col gap-0.5">
+      <nav aria-label="Settings sections" className="flex flex-col gap-0.5">
         {sections.map((s) => (
           <button
             key={s.id}
             type="button"
             onClick={() => setSection(s.id)}
+            aria-current={section === s.id ? "true" : undefined}
             className={`rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
               section === s.id
                 ? "bg-surface-1 font-medium text-primary"
@@ -68,7 +72,7 @@ export default function SettingsPage() {
 function ModulesPanel() {
   return (
     <div>
-      <h3 className="text-[15px] font-semibold">Modules</h3>
+      <h2 className="text-[15px] font-semibold">Modules</h2>
       <p className="mb-4 text-xs text-muted-foreground">
         Enable or disable modules. Core modules cannot be disabled.
       </p>
@@ -92,7 +96,7 @@ function ModulesPanel() {
 function ConnectionsPanel() {
   return (
     <div>
-      <h3 className="text-[15px] font-semibold">Connections</h3>
+      <h2 className="text-[15px] font-semibold">Connections</h2>
       <p className="mb-4 text-xs text-muted-foreground">
         Credentials and integrations.
       </p>
@@ -106,7 +110,7 @@ function ConnectionsPanel() {
 function DomainsPanel() {
   return (
     <div>
-      <h3 className="text-[15px] font-semibold">Domains</h3>
+      <h2 className="text-[15px] font-semibold">Domains</h2>
       <p className="mb-4 text-xs text-muted-foreground">
         Work contexts within this Sane instance. Only Sane admins can create domains.
       </p>
@@ -134,7 +138,7 @@ function DomainsPanel() {
 function AppearancePanel() {
   return (
     <div>
-      <h3 className="text-[15px] font-semibold">Appearance</h3>
+      <h2 className="text-[15px] font-semibold">Appearance</h2>
       <p className="mb-4 text-xs text-muted-foreground">
         Default look and feel for all users.
       </p>
@@ -148,7 +152,7 @@ function AppearancePanel() {
 function SecurityPanel() {
   return (
     <div>
-      <h3 className="text-[15px] font-semibold">Security</h3>
+      <h2 className="text-[15px] font-semibold">Security</h2>
       <p className="mb-4 text-xs text-muted-foreground">
         Session and auth configuration.
       </p>
@@ -162,7 +166,7 @@ function SecurityPanel() {
 function SystemPanel() {
   return (
     <div>
-      <h3 className="text-[15px] font-semibold">System</h3>
+      <h2 className="text-[15px] font-semibold">System</h2>
       <p className="mb-4 text-xs text-muted-foreground">
         Instance info and diagnostics.
       </p>
@@ -199,6 +203,7 @@ function DeveloperToolsPanel() {
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [tokenLoading, setTokenLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const toggleLabelId = useId();
 
   const refresh = useCallback(async () => {
     try {
@@ -286,7 +291,7 @@ function DeveloperToolsPanel() {
   if (loadError) {
     return (
       <div>
-        <h3 className="text-[15px] font-semibold">Developer Tools</h3>
+        <h2 className="text-[15px] font-semibold">Developer Tools</h2>
         <p className="mt-3 text-xs text-destructive" role="alert">
           {loadError}
         </p>
@@ -297,7 +302,7 @@ function DeveloperToolsPanel() {
   if (!config) {
     return (
       <div>
-        <h3 className="text-[15px] font-semibold">Developer Tools</h3>
+        <h2 className="text-[15px] font-semibold">Developer Tools</h2>
         <p className="mt-3 text-xs text-muted-foreground">Loading…</p>
       </div>
     );
@@ -313,7 +318,7 @@ function DeveloperToolsPanel() {
 
   return (
     <div>
-      <h3 className="text-[15px] font-semibold">Developer Tools</h3>
+      <h2 className="text-[15px] font-semibold">Developer Tools</h2>
       <p className="mb-4 text-xs text-muted-foreground">
         Exposes admin-only endpoints for agent-paired work, impersonation,
         schema inspection, and log tailing. All calls are audited. Disable
@@ -323,7 +328,9 @@ function DeveloperToolsPanel() {
       {/* Toggle */}
       <div className="mb-5 flex items-center justify-between rounded-md bg-surface-2 px-3 py-2.5">
         <div>
-          <div className="text-xs font-medium">Enable developer tools</div>
+          <div id={toggleLabelId} className="text-xs font-medium">
+            Enable developer tools
+          </div>
           {config.developer_tools_enabled && enabledAt && (
             <div className="mt-0.5 text-[11px] text-muted-foreground">
               Enabled by {config.developer_tools_enabled_by_email ?? "unknown"}
@@ -333,6 +340,7 @@ function DeveloperToolsPanel() {
           )}
         </div>
         <Switch
+          aria-labelledby={toggleLabelId}
           checked={config.developer_tools_enabled}
           disabled={toggling}
           onCheckedChange={(checked) => void onToggle(checked)}

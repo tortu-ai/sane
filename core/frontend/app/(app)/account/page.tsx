@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useAuthStore } from "@/lib/stores/auth";
 import { ThemeToggle } from "@/components/Theme_Toggle";
 
@@ -25,6 +25,9 @@ export default function AccountPage() {
     setAvatarOk(true);
   }
   const initial = (user?.email ?? "?").charAt(0).toUpperCase();
+  const emailId = useId();
+  const emailHintId = useId();
+  const colorModeId = useId();
 
   return (
     <div className="mx-auto max-w-2xl space-y-8">
@@ -73,14 +76,18 @@ export default function AccountPage() {
 
         <div className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-medium">Email</label>
+            <label htmlFor={emailId} className="mb-1 block text-xs font-medium">
+              Email
+            </label>
             <input
+              id={emailId}
+              aria-describedby={emailHintId}
               type="email"
               readOnly
               value={user?.email ?? ""}
-              className="w-full rounded-md border border-input bg-surface-2 px-3 py-2 text-sm text-foreground outline-none"
+              className="w-full rounded-md border border-input bg-surface-2 px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             />
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p id={emailHintId} className="mt-1 text-xs text-muted-foreground">
               Used for login and notifications.
             </p>
           </div>
@@ -95,10 +102,11 @@ export default function AccountPage() {
         </p>
         <div className="space-y-4">
           <div>
-            <label className="mb-2 block text-xs font-medium">
+            {/* Names the toggle's button group (not a form control). */}
+            <div id={colorModeId} className="mb-2 block text-xs font-medium">
               Color Mode
-            </label>
-            <ThemeToggle />
+            </div>
+            <ThemeToggle labelledBy={colorModeId} />
             <p className="mt-2 text-xs text-muted-foreground">
               System follows your OS preference.
             </p>
