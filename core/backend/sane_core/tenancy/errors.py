@@ -22,6 +22,7 @@ __all__ = ["SLUG_STATUS", "envelope", "error_response"]
 SLUG_STATUS: dict[str, int] = {
     "persona_required": 403,
     "group_required": 403,
+    "group_forbidden": 403,
     "persona_forbidden": 403,
     "persona_not_found": 404,
     # Admin account-switch surface (P4): the caller's REAL identity is not a

@@ -1,0 +1,6 @@
+## Machine translation: needs review by a fluent speaker.
+Hola:
+
+$message
+
+Recibes este correo porque tienes una cuenta aquí.
