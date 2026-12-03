@@ -63,6 +63,7 @@ services:
       - DEBUG=false
       - SECRET_KEY
       - CONNECTIONS_MASTER_KEY
+      - CONNECTIONS_KEYS
       - MEDIA_STORE_KEY
       - SESSION_EXPIRE_HOURS
       - ALLOWED_ORIGINS

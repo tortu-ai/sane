@@ -85,3 +85,36 @@ email. After that:
 
 The user reads and changes their own profile through `GET` and `PATCH`
 `/api/v1/auth/me` (`display_name`, `preferred_language`).
+
+## Connections (`connections`)
+
+A connection is a stored credential for an outside service (a GitHub token,
+an LLM key, a Google OAuth grant). It belongs to a user, a group or the app.
+
+| Column | Type | Notes |
+|---|---|---|
+| `owner_kind` | `String(16)` | `user`, `group` or `app` |
+| `owner_id` | `String(100)` | a `users.id`, a `tenants.id`, or the app's id (`bugout`) |
+| `provider_type`, `name` | | unique per owner |
+| `encrypted_credentials` | text | Fernet ciphertext of a JSON document |
+| `key_version` | int | which configured key encrypted it |
+| `scope`, `health_status`, `last_used_at` | | |
+
+`owner_id` points at a different table for each kind, so it has no foreign
+key; `create_connection` checks a user or group owner exists. Service
+functions take `owner=` as a `User` (that user) or a
+`sane_core.connections.service.ConnectionOwner` (`.user(id)`, `.group(id)`,
+`.app(id)`).
+
+**Keys and rotation.** `CONNECTIONS_MASTER_KEY` is key version 1.
+`CONNECTIONS_KEYS` adds more as `'<version>:<key>'` pairs
+(`2:<key>,3:<key>`). The highest version encrypts new secrets, and each
+secret is decrypted with the version it records. To rotate:
+
+1. add a key with a higher version to `CONNECTIONS_KEYS` and restart;
+2. run `python -m sane_core.cli connections rotate-keys`, which re-encrypts
+   every older secret with the new key and lists any it couldn't read;
+3. remove an old key only once no row uses its version.
+
+Sane refuses to start with no key at all (outside `ENV=test`), and a startup
+error never prints a key.
