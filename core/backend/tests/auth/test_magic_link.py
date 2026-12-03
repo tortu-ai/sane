@@ -177,6 +177,7 @@ async def test_verify_with_valid_token_opens_session(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.asvs("V2.3.1", "V6.4.1")
 async def test_verify_second_use_returns_neutral_401(
     ml_app: tuple[AsyncClient, async_sessionmaker, _CapturingProvider],
 ) -> None:
@@ -195,6 +196,7 @@ async def test_verify_second_use_returns_neutral_401(
     assert second.json() == {"detail": VERIFY_REFUSED_DETAIL}
 
 
+@pytest.mark.asvs("V6.4.1")
 async def test_verify_expired_token_returns_neutral_401(
     ml_app: tuple[AsyncClient, async_sessionmaker, _CapturingProvider],
 ) -> None:

@@ -39,6 +39,7 @@ async def _count(db: AsyncSession, model: type, *where: object) -> int:
     return (await db.execute(select(func.count()).select_from(model).where(*where))).scalar_one()
 
 
+@pytest.mark.asvs("V7.4.2")
 async def test_soft_delete_ends_sessions_revokes_invites_and_keeps_rows(
     db: AsyncSession,
 ) -> None:
@@ -70,6 +71,7 @@ async def test_soft_delete_ends_sessions_revokes_invites_and_keeps_rows(
     assert user.deleted_at == first
 
 
+@pytest.mark.asvs("V7.4.2")
 async def test_no_sign_in_path_opens_a_session(db: AsyncSession) -> None:
     user = await create_user(db, email=EMAIL, password=None, email_verified=True)
     db.add(ExternalIdentity(user_id=user.id, provider="google", subject="g-1", email_at_link=EMAIL))
@@ -87,6 +89,7 @@ async def test_no_sign_in_path_opens_a_session(db: AsyncSession) -> None:
         await get_or_create_user_by_verified_email(db, email=EMAIL)
 
 
+@pytest.mark.asvs("V7.4.2")
 async def test_a_leftover_session_no_longer_authenticates(db: AsyncSession) -> None:
     user = await create_user(db, email=EMAIL, password=PASSWORD)
     _session, raw = await create_session(db, user=user)

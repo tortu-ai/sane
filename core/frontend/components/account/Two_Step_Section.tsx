@@ -362,7 +362,7 @@ function CodeForm({
   };
 
   return (
-    <form onSubmit={submit} className="space-y-3" noValidate>
+    <form method="post" onSubmit={submit} className="space-y-3" noValidate>
       {intro ? <p className="text-sm">{intro}</p> : null}
       <TwoStepCodeField
         key={recovery ? "recovery" : "code"}

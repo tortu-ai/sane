@@ -35,6 +35,7 @@ from tests.tenancy.conftest import SCOPED_PREFIX, ScopedThing, _build_scoped_rou
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.asvs("V8.2.2")
 @pytest.mark.isolation
 async def test_cross_persona_same_tenant_is_absent(seeded_session):
     """Two personas in the SAME tenant must not see each other's rows.

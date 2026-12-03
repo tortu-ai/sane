@@ -6,6 +6,8 @@ import pytest
 
 from sane_core.users import SUPPORTED_LANGUAGES, UnsupportedLanguageError, normalize_language_tag
 
+pytestmark = pytest.mark.asvs("V2.2.1")
+
 
 def test_sane_ships_english_spanish_and_french() -> None:
     assert SUPPORTED_LANGUAGES == ("en", "es", "fr")
