@@ -1,4 +1,4 @@
-# Sane dev environment — hot reload, SQLite, no reverse proxy.
+# Sane dev environment — hot reload, Postgres, no reverse proxy.
 #
 # Usage:
 #     scripts/dev.sh          # starts backend + frontend with file watching
@@ -7,10 +7,32 @@
 # Secrets come through scripts/with-secrets.sh, from the values in .env or
 # from 1Password, whichever .env's SECRETS_PROVIDER picks (see .env.example).
 #
-# For production deploy, use docker-compose.prod.yml (which adds nginx +
-# postgres and removes the source-tree bind-mounts).
+# Sane runs only on Postgres, in dev too. The postgres service below is the
+# dev database; its port is published on 127.0.0.1 only, so the test suite and
+# a backend run outside Docker can reach it (see docs/SETUP.md):
+#     scripts/with-secrets.sh docker compose up -d postgres
+#
+# For production deploy, use docker-compose.prod.yml (which adds nginx and
+# removes the source-tree bind-mounts).
 
 services:
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: sane_dev_postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sane}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set — see .env.example}
+      POSTGRES_DB: ${POSTGRES_DB:-sane}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - sane_dev_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sane} -d ${POSTGRES_DB:-sane}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   backend:
     build:
@@ -21,7 +43,8 @@ services:
     environment:
       ENV: development
       DEBUG: "true"
-      DATABASE_URL: sqlite+aiosqlite:////data/sane.db
+      # Composed from the postgres service, as in docker-compose.prod.yml.
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-sane}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set — see .env.example}@postgres:5432/${POSTGRES_DB:-sane}
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set — see .env.example}
       CONNECTIONS_MASTER_KEY: ${CONNECTIONS_MASTER_KEY:?CONNECTIONS_MASTER_KEY must be set — see .env.example}
       MEDIA_STORE_KEY: ${MEDIA_STORE_KEY:-}
@@ -59,8 +82,9 @@ services:
       - ./backend/sane_core:/app/sane_core:cached
       - ./backend/alembic:/app/alembic:cached
       - ./backend/tests:/app/tests:cached
-      # Persist the SQLite DB across container restarts.
-      - sane_dev_db:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
     command: ["uvicorn", "sane_core.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/sane_core"]
 
   frontend:
@@ -80,5 +104,5 @@ services:
     # inside the container and rebuilds only on container rebuild.
 
 volumes:
-  sane_dev_db:
-    name: sane_dev_db
+  sane_dev_postgres:
+    name: sane_dev_postgres

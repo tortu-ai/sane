@@ -49,7 +49,6 @@ otherwise. Each gap is closed by its own pull request.
 
 - Sane's tables sit in the default schema, and app tables are told to use a
   name prefix (rule 4), not a schema of their own.
-- Sane's tests and the default development setup run on SQLite.
 - There is one Alembic history; apps and plugins have no track of their own
   and no way to declare the Sane version they need.
 - Soft delete exists for users only; there is no "delete my data" action
@@ -69,11 +68,10 @@ migration of their own.
 2. **Times are time-zone aware, in UTC.** Every timestamp is
    `DateTime(timezone=True)` and is written as `datetime.now(UTC)`. Rows carry
    `created_at` and, when they change, `updated_at`
-   (`sane_core.database.TimestampMixin`). SQLite hands back naive datetimes;
-   read them as UTC.
+   (`sane_core.database.TimestampMixin`).
 3. **JSON is JSONB on Postgres.** A JSON column uses
-   `sane_core.database.JSONDocument`, which is `JSONB` on Postgres and plain
-   `JSON` on SQLite. Keep JSON for small, loosely shaped data (details,
+   `sane_core.database.JSONDocument`, which is `JSONB` on Postgres (Sane runs
+   only on Postgres, tests included). Keep JSON for small, loosely shaped data (details,
    settings); anything you filter or join on gets a real column.
 4. **App tables carry the app's prefix** (until decision 1 lands; then an
    app's tables move into the app's own schema). An app's tables are named
