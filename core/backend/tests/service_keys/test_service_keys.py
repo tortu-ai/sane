@@ -114,7 +114,7 @@ async def test_revoked_and_expired_keys_stop_working(db_session: AsyncSession) -
 
     expiring.key.expires_at = datetime.now(UTC) - timedelta(seconds=1)
     await db_session.flush()
-    await db_session.refresh(expiring.key)  # read back as SQLite stores it
+    await db_session.refresh(expiring.key)  # read back as Postgres stores it
     assert await authenticate_service_key(db_session, expiring.raw_key) is None
 
     with pytest.raises(NotFoundError):

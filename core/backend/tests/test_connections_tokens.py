@@ -223,7 +223,7 @@ async def test_delegated_token_repr_does_not_include_secret(
 
 
 def test_delegated_token_is_expired_handles_tz_naive_expires_at() -> None:
-    """SQLAlchemy can return a tz-naive datetime under some dialects — coerce to UTC."""
+    """A tz-naive expires_at (set in Python, not read back) is read as UTC."""
     token = tokens.DelegatedToken(
         connection_id="x",
         token_hash="x",

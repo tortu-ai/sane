@@ -42,6 +42,7 @@ from sane_core.plugins.builtin.oauth_connect.magic_link import (
     issue_token,
     reset_rate_limiters,
 )
+from sane_core.users.service import soft_delete_user
 
 # ---------------------------------------------------------------------------
 # Test capture provider — records every (to, link) for assertion
@@ -643,3 +644,28 @@ def test_build_link_refuses_without_a_configured_origin() -> None:
         _build_link(SimpleNamespace(cors_origins=[]), "tok")  # type: ignore[arg-type]
     link = _build_link(SimpleNamespace(cors_origins=["https://app.example/"]), "tok")  # type: ignore[arg-type]
     assert link == "https://app.example/auth/verify?token=tok"
+
+
+async def test_verify_for_a_deleted_account_answers_account_deleted(
+    ml_app: tuple[AsyncClient, async_sessionmaker, _CapturingProvider],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A deleted account's link opens no session; the verify page turns the
+    ``account_deleted`` answer into ``/login?notice=account_deleted``."""
+    client, sessionmaker, capturing = ml_app
+    async with sessionmaker() as session:
+        user = await create_user(session, email="gone@example.com", password=None)
+        await soft_delete_user(session, user)
+        await session.commit()
+    await client.post("/api/v1/auth/magic-link/request", json={"email": "gone@example.com"})
+    raw = _token_from_link(capturing.sent[0][1])
+
+    with caplog.at_level(logging.INFO, logger="sane_core.plugins.builtin.oauth_connect.magic_link"):
+        resp = await client.post("/api/v1/auth/magic-link/verify", json={"token": raw})
+    assert resp.status_code == 403
+    assert resp.json()["error"] == "account_deleted"
+    assert SESSION_COOKIE_NAME not in resp.cookies
+    assert any(
+        "auth.login method=magic_link outcome=refused user_id=null" in rec.message
+        for rec in caplog.records
+    )

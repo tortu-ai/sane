@@ -69,7 +69,7 @@ class RateLimitedError(SaneError):
     status = 429
 
     def __init__(self, retry_after: int) -> None:
-        super().__init__(RATE_LIMITED_MESSAGE)
+        super().__init__(RATE_LIMITED_MESSAGE, key="sane.error.rate_limited")
         self.retry_after = retry_after
         self.headers = {"Retry-After": str(retry_after)}
 
@@ -183,7 +183,10 @@ async def _slowapi_exceeded(request: Request, exc: RateLimitExceeded) -> JSONRes
         retry_after = _retry_after(request.app.state.limiter, current[0], *current[1])
     logger.info("ratelimit.exceeded scope=%s limit=%s", request.url.path, exc.detail)
     return error_response(
-        "rate_limited", RATE_LIMITED_MESSAGE, headers={"Retry-After": str(retry_after)}
+        "rate_limited",
+        RATE_LIMITED_MESSAGE,
+        headers={"Retry-After": str(retry_after)},
+        key="sane.error.rate_limited",
     )
 
 
