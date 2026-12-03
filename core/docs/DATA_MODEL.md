@@ -433,7 +433,11 @@ key with the `require_service_permission("<permission>")` dependency, which
 reads `Authorization: Bearer sane_...`, answers 401 (`service_key_invalid`)
 for a missing, unknown, revoked or expired key and 403 when the key lacks the
 permission. An app key may name the group it works in with the
-`X-Sane-Group` header; a group's key works only in its own group.
+`X-Sane-Group` header (any group that exists; one that doesn't is a 403); a
+group's key works only in its own group, and naming another is a 403. The
+header never picks a group for a signed-in session: behind the tenancy
+firewall, a session request that names a group other than the one it is
+working in is refused with `group_forbidden` (403).
 
 ## Audit log (`audit_events`)
 
@@ -556,7 +560,10 @@ back to `pending`). Each request, approval and decline writes an audit row
 Each sign-in session remembers one active group. `GET /api/v1/groups` lists
 the caller's approved groups with `active_group_id`; `PUT
 /api/v1/groups/active` `{group_id}` switches it (`null` clears it) and
-refuses a group the caller isn't an approved member of (`not_a_member`).
+refuses a group the caller isn't an approved member of (`not_a_member`,
+404). A group id that doesn't exist gets the same answer, so the route can't
+be used to find out which ids exist; only a Sane super admin, who may pick
+any group, is told `group_not_found`.
 
 The console shows this as the group switcher in the sidebar
 (`components/shell/Group_Switcher.tsx`): a labelled select of the user's

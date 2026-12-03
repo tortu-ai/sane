@@ -38,6 +38,9 @@ msgstr "Solo un administrador del grupo puede nombrar a otro administrador."
 msgid "sane.error.group_creation_admin_only"
 msgstr "Aquí solo un administrador de Sane puede crear grupos."
 
+msgid "sane.error.group_forbidden"
+msgstr "Esta solicitud nombra un grupo en el que no está trabajando."
+
 msgid "sane.error.group_not_found"
 msgstr "Ese grupo no existe."
 

@@ -25,6 +25,7 @@
 | CSRF | Origin check (`sane_core.security.csrf`): a POST/PUT/PATCH/DELETE whose `Origin` (or, without one, `Referer`) is not in `ALLOWED_ORIGINS` or the backend's own origin is refused with 403 `csrf_failed`. Requests with neither header (non-browser clients) pass. One explicit exemption list, `SIGN_IN_CALLBACK_PATHS`: a POST to the OAuth sign-in callback (`/api/v1/auth/oauth/{provider}/callback`) passes, because a provider answering with `response_mode=form_post` (Apple) posts it from its own page; that route checks the sealed state cookie and the PKCE verifier instead. Nothing else is exempt, not even the account-connect callback. On top of the SameSite=Lax session cookie; covers sibling subdomains and login CSRF. Chosen over tokens because it needs no frontend or plugin changes | 1 |
 | Security headers | Built with `secure` in `SecurityHeadersMiddleware`: strict CSP (relaxed only on dev docs), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Cross-Origin-Opener-Policy: same-origin`, a deny-all `Permissions-Policy` for camera/mic/geolocation/payment/usb, `X-Permitted-Cross-Domain-Policies: none`, and HSTS (1 year) in production. A header a handler set itself wins | 1 |
 | User-typed links | `sane_core.net.validate_link` / the `SafeLink` field type: http(s) only, a host, no user name or password, no spaces or control characters, at most 2048 characters. `check_outbound_url` runs the same checks before its private-address check | 1 |
+| Group isolation | A group's rows are read through `scope_to_tenant` (firewall routes) or a `/groups/{group_id}` permission check; someone outside a group gets `group_not_found` (404), the same as for a group that doesn't exist. A signed-in session's group is server-side (the session's active group); a session request naming another group in `X-Sane-Group` is refused (`group_forbidden`). A group's service key works only in its own group. Checked by the "Tenant isolation" CI job (below) | 1 |
 | SQL injection | SQLAlchemy ORM only, no raw SQL strings | All |
 | Error responses | `HTTPException` with `{"detail": "..."}` — never expose stack traces | 1 |
 | Dependency audit | `pip-audit` (Python) + `pnpm audit` (Node) in CI + weekly scheduled run | 1 |
@@ -127,6 +128,20 @@ If a security issue is discovered:
 - `pnpm audit` runs on every push to `main` + weekly cron
 - Any HIGH/CRITICAL finding fails the build
 - Dependabot is disabled — manual review on upgrades
+- **Tenant isolation** (`core.yml` job "Tenant isolation", from the reusable
+  `.github/workflows/tenant-isolation.yml`) runs only the tests marked
+  `isolation` (`uv run pytest -m isolation`) and fails on any failure or if
+  none are found. Everything in `core/backend/tests/isolation/` is marked
+  automatically. The suite finds Sane's group-scoped routes from the app
+  itself (`tests/isolation/routes.py`): any route with `{group_id}` or
+  `{tenant_id}` in its path is probed from outside the group (refused,
+  nothing of the other group in the answer, the other group's rows
+  unchanged), with spoofed group, user and forwarded-for headers, with
+  tenancy off and behind the firewall. A route that picks its group any other
+  way (request body, firewall scope, service key) fails the job until it has
+  a hand-written probe listed in `EXPLICIT_PROBES`. The full backend job runs
+  these tests too, so they still count toward coverage. Branch protection
+  should list "Tenant isolation / Tenant isolation" as a required check.
 
 ---
 

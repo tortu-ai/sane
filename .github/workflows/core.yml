@@ -6,9 +6,9 @@ name: sane-core
 on:
   push:
     branches: [main]
-    paths: ["core/**", ".github/workflows/core.yml"]
+    paths: ["core/**", ".github/workflows/core.yml", ".github/workflows/tenant-isolation.yml"]
   pull_request:  # any base, so stacked pull requests are checked too
-    paths: ["core/**", ".github/workflows/core.yml"]
+    paths: ["core/**", ".github/workflows/core.yml", ".github/workflows/tenant-isolation.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -117,6 +117,19 @@ jobs:
           retention-days: 14
 
   # -------------------------------------------------------------------------
+  # Tenant isolation — the isolation suite on its own (pytest -m isolation)
+  # -------------------------------------------------------------------------
+  # The backend job above runs these tests too (they count toward coverage);
+  # this job makes a cross-group leak fail a check of its own. Make
+  # "Tenant isolation / Tenant isolation" a required check on main.
+
+  isolation:
+    name: Tenant isolation
+    uses: ./.github/workflows/tenant-isolation.yml
+    with:
+      working-directory: core/backend
+
+  # -------------------------------------------------------------------------
   # Frontend — TypeScript, ESLint, build
   # -------------------------------------------------------------------------
 
@@ -169,7 +182,7 @@ jobs:
   docker:
     name: Docker builds
     runs-on: ubuntu-latest
-    needs: [backend, frontend]
+    needs: [backend, isolation, frontend]
 
     steps:
       - name: Checkout

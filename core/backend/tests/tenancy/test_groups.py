@@ -167,6 +167,7 @@ async def test_invite_rules(db: AsyncSession) -> None:
     assert err.value.code == "invalid_email"
 
 
+@pytest.mark.isolation
 async def test_revoke_invite_from_another_group_is_not_found(db: AsyncSession) -> None:
     owner = await _user(db, "owner")
     group = await create_group(db, owner=owner, slug="family")
@@ -244,6 +245,7 @@ async def test_last_admin_is_kept(db: AsyncSession) -> None:
     await set_member_role(db, tenant_id=group.id, user_id=kid.id, role_key="admin")
 
 
+@pytest.mark.isolation
 async def test_role_and_removal_need_a_member(db: AsyncSession) -> None:
     owner = await _user(db, "owner")
     stranger = await _user(db, "stranger")
@@ -260,6 +262,7 @@ async def test_role_and_removal_need_a_member(db: AsyncSession) -> None:
     assert err.value.code == "unknown_role"
 
 
+@pytest.mark.isolation
 async def test_active_group(db: AsyncSession) -> None:
     owner = await _user(db, "owner")
     stranger = await _user(db, "stranger")
