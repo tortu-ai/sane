@@ -82,7 +82,7 @@ Full contract spec: `docs/APP_CONTRACT.md`.
 
 See `docs/SECURITY.md` for the full table. Highlights:
 
-- Passwords: bcrypt rounds=12
+- Passwords: Argon2id via pwdlib (old bcrypt hashes rehashed at the next sign-in)
 - Sessions: `secrets.token_hex(32)` in httpOnly cookies
 - OAuth (Google, Microsoft personal/consumers): authorization-code + PKCE + state, verified emails only
 - Magic links: single-use `secrets.token_hex(32)`, 15-min expiry, SHA-256 hash at rest; sent via pluggable provider (default: Resend)
