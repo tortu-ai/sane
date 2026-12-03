@@ -11,6 +11,11 @@ Cookie flow:
 ``GET /providers`` is the login-page discovery endpoint added in feature
 001-auth-providers; the frontend renders methods from this response so
 adding/removing a method is config-only (SC-006).
+
+Password sign-in lives here. Google, Microsoft and magic-link sign-in live
+in the oauth-connect plugin (``sane_core.plugins.builtin.oauth_connect``),
+which mounts its routes under this same ``/auth`` prefix and reports its
+methods to ``/providers``.
 """
 
 from __future__ import annotations
@@ -37,7 +42,11 @@ from sane_core.auth.service import (
 )
 from sane_core.config import get_settings
 from sane_core.deps import DbSession
+from sane_core.plugins import registry as plugin_registry
 from sane_core.users.service import update_profile
+
+# The plugin that owns OAuth and magic-link sign-in (on by default).
+SIGN_IN_PLUGIN_ID = "oauth-connect"
 
 router = APIRouter()
 
@@ -56,14 +65,17 @@ async def providers() -> ProvidersResponse:
     treats ``"google" in resp.oauth`` as the single source of truth.
     """
     settings = get_settings()
+    magic_link = False
     oauth: list[str] = []
-    if settings.google_effectively_enabled:
-        oauth.append("google")
-    if settings.microsoft_effectively_enabled:
-        oauth.append("microsoft")
+    # OAuth and magic link come from the oauth-connect plugin. Turned off
+    # (SANE_PLUGINS_DISABLED) or failed to load, it isn't registered and
+    # its methods aren't offered.
+    plugin_cls = plugin_registry.get(SIGN_IN_PLUGIN_ID)
+    if plugin_cls is not None:
+        magic_link, oauth = plugin_cls.sign_in_methods(settings)  # type: ignore[attr-defined]
     return ProvidersResponse(
         password=settings.password_effectively_enabled,
-        magic_link=settings.magic_link_effectively_enabled,
+        magic_link=magic_link,
         oauth=oauth,
     )
 
@@ -234,14 +246,3 @@ async def update_me(payload: ProfileUpdate, user: CurrentUser, db: DbSession) ->
     changes = payload.model_dump(include=payload.model_fields_set)
     await update_profile(db, user, **changes)
     return UserPublic.model_validate(user)
-
-
-# OAuth sub-router (Google in Phase 3; Microsoft in Phase 5).
-# Magic-link sub-router (Phase 4).
-# Imported at the bottom because both modules import the cookie helper
-# from this module — keep the file order acyclic.
-from sane_core.auth.magic_link import router as _magic_link_router  # noqa: E402
-from sane_core.auth.oauth import router as _oauth_router  # noqa: E402
-
-router.include_router(_oauth_router)
-router.include_router(_magic_link_router)
