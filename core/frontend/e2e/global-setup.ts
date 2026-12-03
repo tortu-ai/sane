@@ -3,7 +3,8 @@
  * Signs in once for every signed-in page in a11y.spec.ts.
  *
  * Uses only what a real install offers: the ordinary password sign-up
- * (SIGNUP_MODE is open by default), the groups API, and the operator CLI
+ * (SIGNUP_MODE is open by default), the groups and service-key APIs (so the
+ * admin pages have rows to show), and the operator CLI
  * (`python -m sane_core.cli admin grant`, which needs direct database access
  * and has no HTTP route) to make the user a Sane admin so the admin-only
  * sections render. Nothing here adds a way in.
@@ -18,6 +19,8 @@ import { backendDir, backendEnv, storageStatePath, webUrl } from "./env";
 
 export const A11Y_EMAIL = "a11y-admin@example.com";
 const A11Y_PASSWORD = "a11y-password-not-a-secret";
+/** Asks to join the admin's group, so the admin pages have a request to show. */
+const A11Y_GUEST_EMAIL = "a11y-guest@example.com";
 
 async function ok(what: string, call: Promise<APIResponse>): Promise<APIResponse> {
   const res = await call;
@@ -52,6 +55,36 @@ export default async function globalSetup() {
     await ok(
       "choosing the active group",
       api.put("/api/v1/groups/active", { data: { group_id: first.id } }),
+    );
+
+    // Rows for the admin pages: a request to join, an open invite and a
+    // group service key (which also puts rows in the audit log).
+    const guest = await request.newContext({ baseURL: webUrl });
+    try {
+      await ok(
+        "signing up the guest",
+        guest.post("/api/v1/auth/register", {
+          data: { email: A11Y_GUEST_EMAIL, password: A11Y_PASSWORD },
+        }),
+      );
+      await ok(
+        "asking to join",
+        guest.post("/api/v1/groups/join-requests", { data: { slug: "a11y-crew" } }),
+      );
+    } finally {
+      await guest.dispose();
+    }
+    await ok(
+      "inviting someone",
+      api.post(`/api/v1/groups/${first.id}/invites`, {
+        data: { email: "a11y-invitee@example.com", role: "member" },
+      }),
+    );
+    await ok(
+      "issuing a group service key",
+      api.post(`/api/v1/groups/${first.id}/service-keys`, {
+        data: { name: "Accessibility sensor", permissions: ["group.view"] },
+      }),
     );
 
     execFileSync(

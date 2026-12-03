@@ -42,6 +42,7 @@ from sane_core.database import get_db
 from sane_core.main import create_app
 from sane_core.security import reset_rate_limits
 from sane_core.service_keys import ServiceKeyOwner, issue_service_key
+from sane_core.service_keys.models import ServiceKey, ServiceKeyOwnerKind
 from sane_core.tenancy import (
     Invite,
     Membership,
@@ -77,6 +78,7 @@ class World:
     bravo_invite_token: str
     alpha_revoked_invite: Invite
     alpha_key: str  # a service key owned by alpha
+    bravo_key: ServiceKey  # a service key owned by bravo
     maker: async_sessionmaker[AsyncSession]
 
     def uid(self, name: str) -> str:
@@ -93,6 +95,9 @@ class World:
             self.bravo.slug,
             self.bravo.display_name or "",
             self.bravo_invite.id,
+            self.bravo_key.id,
+            self.bravo_key.name,
+            self.bravo_key.prefix,
             *(self.uid(n) for n in names if n in self.users),
             *(f"{n}@example.com" for n in names),
         }
@@ -128,6 +133,14 @@ class World:
                 .where(Invite.tenant_id == tenant_id)
                 .order_by(Invite.id)
             )
+            keys = await db.execute(
+                select(ServiceKey.id, ServiceKey.name, ServiceKey.revoked_at)
+                .where(
+                    ServiceKey.owner_kind == ServiceKeyOwnerKind.GROUP,
+                    ServiceKey.owner_id == tenant_id,
+                )
+                .order_by(ServiceKey.id)
+            )
             audits = await db.execute(
                 select(func.count())
                 .select_from(AuditEvent)
@@ -137,6 +150,7 @@ class World:
                 "group": (group.slug, group.display_name) if group else None,
                 "members": [tuple(r) for r in members.all()],
                 "invites": [tuple(r) for r in invites.all()],
+                "service_keys": [tuple(r) for r in keys.all()],
                 "audit_rows": audits.scalar_one(),
             }
 
@@ -223,6 +237,12 @@ async def build_world(maker: async_sessionmaker[AsyncSession]) -> World:
             name="alpha sync",
             permissions=["group.view", "members.view", "members.manage", "members.invite"],
         )
+        bravo_key = await issue_service_key(
+            db,
+            owner=ServiceKeyOwner.group(bravo.id),
+            name="bravo deploy",
+            permissions=["group.view"],
+        )
         await db.commit()
 
     return World(
@@ -234,6 +254,7 @@ async def build_world(maker: async_sessionmaker[AsyncSession]) -> World:
         bravo_invite_token=bravo_invite.raw_token,
         alpha_revoked_invite=revoked.invite,
         alpha_key=alpha_key.raw_key,
+        bravo_key=bravo_key.key,
         maker=maker,
     )
 

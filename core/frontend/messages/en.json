@@ -159,6 +159,7 @@
         "appearance": "Appearance",
         "security": "Security",
         "system": "System",
+        "administration": "Administration",
         "devTools": "Developer Tools"
       },
       "modules": {
@@ -204,6 +205,9 @@
         "onlyChance": "This is your only chance to copy this token. Refreshing the page will hide it.",
         "expires": "Expires {when}.",
         "auditRows": "Audit log: {count, plural, one {# row} other {# rows}}."
+      },
+      "administration": {
+        "subtitle": "The admin pages you can use here. Group pages follow the group chosen in the sidebar."
       }
     },
     "demo": {
