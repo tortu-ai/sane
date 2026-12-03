@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
 import { getAdminAccess, type AdminAccess } from "@/lib/api/admin";
@@ -21,6 +22,7 @@ export interface AdminAccessState {
  * group-scoped pages follow the switcher.
  */
 export function useAdminAccess(): AdminAccessState {
+  const t = useTranslations("sane.admin");
   const [access, setAccess] = useState<AdminAccess | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -43,7 +45,7 @@ export function useAdminAccess(): AdminAccessState {
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(err instanceof ApiError ? err.detail : "Couldn't load your admin access.");
+        setError(err instanceof ApiError ? err.detail : t("loadAccessFailed"));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -51,7 +53,7 @@ export function useAdminAccess(): AdminAccessState {
     return () => {
       cancelled = true;
     };
-  }, [version]);
+  }, [version, t]);
 
   return { access, error, loading, reload };
 }

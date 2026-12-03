@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { Button } from "@tortu-ai/sane-ui/ui/button";
@@ -38,6 +39,7 @@ export function ConfirmDialog({
   confirmLabel,
   onConfirm,
 }: ConfirmDialogProps) {
+  const t = useTranslations("sane.admin.common");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,7 +55,7 @@ export function ConfirmDialog({
       await onConfirm();
       onOpenChange(false);
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "That didn't work. Try again.");
+      setError(err instanceof ApiError ? err.detail : t("failed"));
     } finally {
       setBusy(false);
     }
@@ -73,10 +75,10 @@ export function ConfirmDialog({
         ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={() => change(false)} disabled={busy}>
-            Cancel
+            {t("cancel")}
           </Button>
           <Button onClick={() => void confirm()} disabled={busy}>
-            {busy ? "Working…" : confirmLabel}
+            {busy ? t("working") : confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>
