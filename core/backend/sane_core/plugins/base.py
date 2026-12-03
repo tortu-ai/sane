@@ -18,6 +18,7 @@ from sane_core.plugins.sockets.base import SocketBinding
 
 if TYPE_CHECKING:
     from fastapi import APIRouter
+    from procrastinate import Blueprint
 
 
 @dataclass(frozen=True)
@@ -98,6 +99,8 @@ class BasePlugin(ABC):
       (research R7); ``api_prefix`` empty ⇒ ``/api/v1/plugins/{id}``.
     - ``fulfills`` — socket bindings, validated + bound by the loader.
     - ``shutdown()`` — called on app teardown, per-plugin error-isolated.
+    - ``job_blueprint()`` — background tasks and periodic tasks, added to
+      Sane's job app under the plugin's id (``sane_core.jobs``).
     """
 
     id: ClassVar[str]
@@ -136,6 +139,15 @@ class BasePlugin(ABC):
         rather than in ``__init__`` so the registry stays cheap.
         """
         raise NotImplementedError
+
+    @classmethod
+    def job_blueprint(cls) -> Blueprint | None:
+        """Return this plugin's background tasks, or None (the default) for none.
+
+        Build a fresh procrastinate ``Blueprint`` on each call: a blueprint can
+        join only one job app. Its tasks are named ``<plugin id>:<task>``.
+        """
+        return None
 
     async def shutdown(self) -> None:  # noqa: B027 — deliberate no-op default, not abstract
         """App-teardown hook. Default no-op.
