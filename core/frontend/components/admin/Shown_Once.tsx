@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { CopyIcon } from "lucide-react";
 
@@ -12,6 +13,7 @@ import { Button } from "@tortu-ai/sane-ui/ui/button";
  * again.
  */
 export function ShownOnce({ label, value, warning }: { label: string; value: string; warning: string }) {
+  const t = useTranslations("sane");
   const inputId = useId();
   const warningId = useId();
   const [copied, setCopied] = useState<"yes" | "no" | null>(null);
@@ -41,14 +43,18 @@ export function ShownOnce({ label, value, warning }: { label: string; value: str
         />
         <Button variant="outline" size="sm" onClick={() => void copy()}>
           <CopyIcon aria-hidden="true" />
-          Copy
+          {t("common.copy")}
         </Button>
       </div>
       <p id={warningId} className="text-xs font-medium text-foreground">
         {warning}
       </p>
       <p role="status" className="min-h-4 text-xs text-muted-foreground">
-        {copied === "yes" ? "Copied." : copied === "no" ? "Couldn't copy. Select the text and copy it yourself." : ""}
+        {copied === "yes"
+          ? t("admin.shownOnce.copied")
+          : copied === "no"
+            ? t("admin.shownOnce.copyFailed")
+            : ""}
       </p>
     </div>
   );

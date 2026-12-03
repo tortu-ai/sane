@@ -1,10 +1,11 @@
-import { createElement } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createColumnHelper, useTable } from "@tanstack/react-table";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DataTable } from "@/components/admin/Data_Table";
-import { adminLinks, activeGroupLabel, can, canOpen } from "@/lib/admin/access";
+import { adminLinks, activeGroupLabel, can, canOpen, type AdminPageId } from "@/lib/admin/access";
 import { dayAfter, dayStart, expiryFromDay, formatDateTime, formatDetails } from "@/lib/admin/format";
 import {
   adminTableFeatures,
@@ -34,6 +35,16 @@ import {
   removeMember,
   revokeInvite,
 } from "@/lib/api/groups";
+import en from "@/messages/en.json";
+import es from "@/messages/es.json";
+import fr from "@/messages/fr.json";
+
+type Catalog = typeof en;
+
+/** Render `element` the way the app does, inside the translations provider. */
+function render(element: ReactElement, locale = "en", messages: Catalog = en): string {
+  return renderToStaticMarkup(createElement(NextIntlClientProvider, { locale, messages }, element));
+}
 
 const NOBODY: AdminAccess = {
   is_sane_admin: false,
@@ -144,6 +155,15 @@ describe("formatting", () => {
     expect(formatDateTime("nope")).toBe("nope");
     expect(formatDateTime("2026-12-03T10:00:00Z")).not.toBe("");
   });
+
+  it("prints a time in the screen's locale, not the browser's", () => {
+    const iso = "2026-12-03T10:00:00Z";
+    expect(formatDateTime(iso, "fr")).toBe(
+      new Date(iso).toLocaleString("fr", { dateStyle: "medium", timeStyle: "short" }),
+    );
+    expect(formatDateTime(iso, "es")).toMatch(/dic/);
+    expect(formatDateTime(iso, "en")).toMatch(/Dec/);
+  });
 });
 
 describe("admin API", () => {
@@ -232,7 +252,7 @@ describe("DataTable markup", () => {
     helper.accessor("created_at", { header: "Created", enableSorting: false }),
   ]);
 
-  function Harness({ rows }: { rows: Row[] }) {
+  function Harness({ rows, rowCount = 42 }: { rows: Row[]; rowCount?: number }) {
     const table = useTable({
       features: adminTableFeatures,
       columns,
@@ -241,13 +261,13 @@ describe("DataTable markup", () => {
       state: { sorting: [{ id: "email", desc: true }], pagination: firstPage(10) },
       manualSorting: true,
       manualPagination: true,
-      rowCount: 42,
+      rowCount,
     });
     return createElement(DataTable<Row>, { table, caption: "Users", empty: "No users." });
   }
 
   it("renders a captioned table with sortable headers as buttons", () => {
-    const html = renderToStaticMarkup(
+    const html = render(
       createElement(Harness, { rows: [{ id: "1", email: "ada@example.com", created_at: "x" }] }),
     );
     expect(html).toContain("<caption");
@@ -263,7 +283,70 @@ describe("DataTable markup", () => {
   });
 
   it("says so when there are no rows", () => {
-    const html = renderToStaticMarkup(createElement(Harness, { rows: [] }));
+    const html = render(createElement(Harness, { rows: [], rowCount: 0 }));
     expect(html).toContain("No users.");
+    expect(html).toContain("No rows");
+  });
+
+  it("speaks the screen's language", () => {
+    const row = [{ id: "1", email: "ada@example.com", created_at: "x" }];
+    const spanish = render(createElement(Harness, { rows: row }), "es", es as unknown as Catalog);
+    expect(spanish).toContain("Página 1 de 5 (42 filas)");
+    expect(spanish).toContain("Filas por página");
+    expect(spanish).toContain(">Siguiente<");
+    const french = render(createElement(Harness, { rows: row, rowCount: 1 }), "fr", fr as unknown as Catalog);
+    expect(french).toContain("Page 1 sur 1 (1 ligne)");
+    expect(french).toContain("Lignes par page");
+  });
+});
+
+/** Every string under `sane.admin`, by dotted key. */
+function adminLeaves(file: unknown): Map<string, string> {
+  const out = new Map<string, string>();
+  const walk = (node: unknown, path: string) => {
+    if (typeof node === "string") out.set(path, node);
+    else if (node && typeof node === "object") {
+      for (const [key, value] of Object.entries(node)) walk(value, path ? `${path}.${key}` : key);
+    }
+  };
+  walk((file as { sane?: { admin?: unknown } }).sane?.admin, "");
+  return out;
+}
+
+/** An ICU message's arguments and plural/select shape, ignoring the words. */
+function icuShape(text: string): string[] {
+  return [...text.matchAll(/\{\s*(\w+)\s*(?:,\s*(\w+))?|<\/?(\w+)>/g)]
+    .map((m) => (m[3] ? `<${m[3]}>` : `${m[1]}${m[2] ? `,${m[2]}` : ""}`))
+    .sort();
+}
+
+describe("admin strings", () => {
+  const english = adminLeaves(en);
+
+  it("exist in English, Spanish and French with the same keys", () => {
+    expect(english.size).toBeGreaterThan(100);
+    for (const [language, file] of [["es", es], ["fr", fr]] as const) {
+      const own = adminLeaves(file);
+      expect([...own.keys()].sort(), language).toEqual([...english.keys()].sort());
+      for (const [key, text] of own) expect(text.trim(), `${language} ${key}`).not.toBe("");
+    }
+  });
+
+  it("keep the same placeholders, plural forms and tags in every language", () => {
+    for (const file of [es, fr]) {
+      const own = adminLeaves(file);
+      for (const [key, text] of english) expect(icuShape(own.get(key) ?? ""), key).toEqual(icuShape(text));
+    }
+  });
+
+  it("name and describe every admin page and every status shown", () => {
+    const pages: AdminPageId[] = ["users", "members", "audit", "keys"];
+    const needed = [
+      ...pages.flatMap((id) => [`pages.${id}.label`, `pages.${id}.description`]),
+      ...["all", "active", "deleted"].map((s) => `users.statuses.${s}`),
+      ...["active", "revoked", "expired"].map((s) => `keys.statuses.${s}`),
+    ];
+    for (const key of needed) expect(english.has(key), key).toBe(true);
+    expect(adminLinks(ROOT).every((link) => english.has(`pages.${link.id}.label`))).toBe(true);
   });
 });

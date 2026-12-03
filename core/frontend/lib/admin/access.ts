@@ -9,11 +9,11 @@ import type { AdminAccess } from "@/lib/api/admin";
 
 export type AdminPageId = "users" | "members" | "audit" | "keys";
 
+/** An admin page's link. Its name and description are the strings
+ * `sane.admin.pages.<id>.label` and `.description`. */
 export interface AdminLink {
   id: AdminPageId;
   href: string;
-  label: string;
-  description: string;
 }
 
 /** The active group's permission check (a super admin holds them all). */
@@ -40,30 +40,10 @@ export function canOpen(access: AdminAccess | null, page: AdminPageId): boolean 
 }
 
 const ALL_LINKS: AdminLink[] = [
-  {
-    id: "users",
-    href: "/admin/users",
-    label: "Users",
-    description: "Everyone with an account here. Sane admins only.",
-  },
-  {
-    id: "members",
-    href: "/admin/members",
-    label: "Members",
-    description: "The active group's members, invites and requests to join.",
-  },
-  {
-    id: "audit",
-    href: "/admin/audit",
-    label: "Audit log",
-    description: "Who changed what, and when.",
-  },
-  {
-    id: "keys",
-    href: "/admin/keys",
-    label: "Service keys",
-    description: "API keys for apps, devices and Helm.",
-  },
+  { id: "users", href: "/admin/users" },
+  { id: "members", href: "/admin/members" },
+  { id: "audit", href: "/admin/audit" },
+  { id: "keys", href: "/admin/keys" },
 ];
 
 /** The admin pages this person may open, in menu order. */
