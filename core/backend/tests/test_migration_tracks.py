@@ -15,15 +15,20 @@ import shutil
 from pathlib import Path
 
 import pytest
+from alembic import command
 from alembic.config import Config
 from sqlalchemy import text
 
-from alembic import command
 from sane_core.config import get_settings
-from sane_core.migrations import SchemaNameError, run_track, schema_metadata
+from sane_core.migrations import (
+    SANE_SCRIPT_LOCATION,
+    SchemaNameError,
+    run_track,
+    sane_config,
+    schema_metadata,
+)
 from tests.fakes import demo_app
 from tests.test_migration_app_type import (
-    BACKEND,
     _alembic,
     _execute,
     _insert_filled,
@@ -36,8 +41,9 @@ BEFORE, MOVE = "e9f0a1b2c3d4", "68c07f783a8b"
 
 def _sane_config(buffer: io.StringIO | None = None) -> Config:
     """Sane's own track, run in this process (no ini file, so logging is left alone)."""
-    config = Config(output_buffer=buffer) if buffer else Config()
-    config.set_main_option("script_location", str(BACKEND / "alembic"))
+    config = sane_config()
+    if buffer:
+        config.output_buffer = buffer
     return config
 
 
@@ -154,7 +160,7 @@ def _app_config(tmp_path: Path, buffer: io.StringIO | None = None) -> Config:
     if not folder.exists():
         (folder / "versions").mkdir(parents=True)
         (folder / "env.py").write_text(_APP_ENV)
-        shutil.copy(BACKEND / "alembic" / "script.py.mako", folder / "script.py.mako")
+        shutil.copy(SANE_SCRIPT_LOCATION / "script.py.mako", folder / "script.py.mako")
     config = Config(output_buffer=buffer) if buffer else Config()
     config.set_main_option("script_location", str(folder))
     return config

@@ -145,7 +145,7 @@ See `AGENTS.md` for the full Tortu agent roster (COS, BLD, PMX, QAE, UID, OPS, R
 | Path | What |
 |---|---|
 | `backend/sane_core/` | FastAPI application (auth, registry, connections, workspace, content, plugins, themes) |
-| `backend/alembic/` | Database migrations |
+| `backend/sane_core/alembic/` | Sane's migrations (shipped in the package; `alembic.ini` points here) |
 | `backend/tests/` | pytest suites |
 | `frontend/app/` | Next.js App Router routes |
 | `frontend/components/ui/` | shadcn primitives (owned source) |
