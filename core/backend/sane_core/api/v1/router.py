@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
+from sane_core.admin import admin_router, group_admin_router
 from sane_core.api.v1.health import router as health_router
 from sane_core.auth.router import router as auth_router
 from sane_core.connections.router import router as connections_router
@@ -34,6 +35,11 @@ api_v1_router.include_router(registry_router, prefix="/registry", tags=["registr
 
 # Groups — create, invite, members and roles (sane_core.tenancy.router).
 api_v1_router.include_router(groups_router, prefix="/groups", tags=["groups"])
+
+# Admin pages: install-wide (/admin, Sane super admins) and a group's own audit
+# log and service keys (/groups/{id}/audit, /groups/{id}/service-keys).
+api_v1_router.include_router(admin_router, prefix="/admin", tags=["admin"])
+api_v1_router.include_router(group_admin_router, prefix="/groups", tags=["groups"])
 
 # Sane App Contract — /api/v1/sane/content, /api/v1/sane/content/tags, /api/v1/sane/content/media.
 # sane-core's manifest advertises content capability; these endpoints satisfy that contract.

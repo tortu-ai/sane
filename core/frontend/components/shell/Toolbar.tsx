@@ -12,11 +12,13 @@ import { useActiveModule } from "@/lib/hooks/Use_Active_Module";
  * module pages. Keeps the title visibly separate from the work area below.
  */
 export function Toolbar() {
-  const { module, isDashboard, isShellPage } = useActiveModule();
+  const { module, isDashboard, isShellPage, isAdminPage } = useActiveModule();
 
   let label = "Sane";
   if (module) {
     label = module.name;
+  } else if (isAdminPage) {
+    label = "Admin";
   } else if (isShellPage) {
     label = "Settings";
   } else if (!isDashboard) {

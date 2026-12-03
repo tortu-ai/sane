@@ -13,8 +13,10 @@ interface ActiveModuleResult {
   module: SaneModule | null;
   /** True if the current page is the Sane Dashboard (no module active). */
   isDashboard: boolean;
-  /** True if on settings or account (pinned entries, not modules). */
+  /** True if on settings, account or admin (pinned entries, not modules). */
   isShellPage: boolean;
+  /** True on the admin pages (/admin/...). */
+  isAdminPage: boolean;
 }
 
 /**
@@ -31,6 +33,7 @@ interface ActiveModuleResult {
  *   /quarry/library    → moduleId="quarry", viewId="library"
  *   /settings          → isShellPage=true, moduleId=null
  *   /account           → isShellPage=true, moduleId=null
+ *   /admin/users       → isShellPage=true, isAdminPage=true, moduleId=null
  */
 export function useActiveModule(): ActiveModuleResult {
   const pathname = usePathname();
@@ -40,7 +43,9 @@ export function useActiveModule(): ActiveModuleResult {
   const secondSegment = segments[1] ?? "overview";
 
   const isDashboard = firstSegment === "dashboard" || segments.length === 0;
-  const isShellPage = firstSegment === "settings" || firstSegment === "account";
+  const isAdminPage = firstSegment === "admin";
+  const isShellPage =
+    firstSegment === "settings" || firstSegment === "account" || isAdminPage;
 
   // Avoid the local variable name ``module`` — Next.js's lint rule
   // @next/next/no-assign-module-variable forbids it because ``module`` is
@@ -56,5 +61,6 @@ export function useActiveModule(): ActiveModuleResult {
     module: activeModule,
     isDashboard,
     isShellPage,
+    isAdminPage,
   };
 }

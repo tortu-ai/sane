@@ -18,11 +18,18 @@ browser's color scheme, which the app follows by default).
 | Verify (`/auth/verify`) | no token; a used or expired link with the "send a new link" form |
 | Home (`/dashboard`) | the signed-in shell with the group switcher; a module opened in the sidebar |
 | Account (`/account`) | profile and color mode |
-| Settings (`/settings`) | every section, including Developer Tools (Sane admins only) |
+| Settings (`/settings`) | every section, including Developer Tools (Sane admins only) and Administration |
+| Admin home (`/admin`) | the list of admin pages the user may open |
+| Users (`/admin/users`) | the list; sorted by email; one user opened; the delete confirmation; the print view |
+| Members (`/admin/members`) | members, requests to join and open invites; the revoke confirmation |
+| Audit log (`/admin/audit`) | everything; filtered to one group and an action |
+| Service keys (`/admin/keys`) | group and app keys; issuing a key, with the new key shown once |
 
-Groups have no screens of their own yet beyond the switcher in the sidebar:
-members, invites and join requests are API only. They join the list when
-they get pages.
+The admin tables use plain table markup with a caption, column headers with
+`scope="col"`, and sortable headers as buttons inside the header cell with
+`aria-sort` on the cell. Filters and paging controls have labels, the page
+count is announced politely, and dialogs (confirmations, a user's groups, a
+new key) are Base UI dialogs that move focus in and give it back on close.
 
 What axe can't judge still needs a person: whether focus order makes sense,
 whether text alternatives say the right thing, and anything that only shows
@@ -40,7 +47,9 @@ screen changes.
 `e2e/global-setup.ts` then signs a user up through the ordinary password
 sign-up, creates two groups, and makes the user a Sane admin with the
 operator CLI (`python -m sane_core.cli admin grant`), so the admin-only
-settings render. There is no test-only way in.
+settings and pages render. It also has a second user ask to join a group,
+sends one invite and issues one group key, so the admin tables have rows.
+There is no test-only way in.
 
 ## Run it
 

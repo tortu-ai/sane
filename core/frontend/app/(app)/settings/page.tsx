@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useId, useState } from "react";
+import { AdminLinkList } from "@/components/admin/Admin_Links";
+import { adminLinks, type AdminLink } from "@/lib/admin/access";
+import { useAdminAccess } from "@/lib/admin/use-admin-access";
 import { MODULES, DOMAINS } from "@/lib/modules/Registry";
 import { useAuthStore } from "@/lib/stores/auth";
 import { ApiError } from "@/lib/api/client";
@@ -20,6 +23,10 @@ export default function SettingsPage() {
   const [section, setSection] = useState("modules");
   const user = useAuthStore((s) => s.user);
   const isAdmin = user?.is_sane_admin ?? false;
+  // The admin pages this person may open (super admin, or group admin of the
+  // active group); the section is hidden when there are none.
+  const { access } = useAdminAccess();
+  const admin = adminLinks(access);
 
   const sections = [
     { id: "modules", label: "Modules" },
@@ -28,6 +35,7 @@ export default function SettingsPage() {
     { id: "appearance", label: "Appearance" },
     { id: "security", label: "Security" },
     { id: "system", label: "System" },
+    ...(admin.length > 0 ? [{ id: "administration", label: "Administration" }] : []),
     ...(isAdmin ? [{ id: "dev-tools", label: "Developer Tools" }] : []),
   ];
 
@@ -63,6 +71,9 @@ export default function SettingsPage() {
         {section === "appearance" && <AppearancePanel />}
         {section === "security" && <SecurityPanel />}
         {section === "system" && <SystemPanel />}
+        {section === "administration" && admin.length > 0 && (
+          <AdministrationPanel links={admin} />
+        )}
         {section === "dev-tools" && isAdmin && <DeveloperToolsPanel />}
       </div>
     </div>
@@ -175,6 +186,19 @@ function SystemPanel() {
         <InfoRow label="Stack" value="FastAPI + Next.js 15 + SQLite" />
         <InfoRow label="Database" value="SQLite (dev)" />
       </div>
+    </div>
+  );
+}
+
+/** Links to the admin pages (users, members, audit log, service keys). */
+function AdministrationPanel({ links }: { links: AdminLink[] }) {
+  return (
+    <div>
+      <h2 className="text-[15px] font-semibold">Administration</h2>
+      <p className="mb-4 text-xs text-muted-foreground">
+        The admin pages you can use here. Group pages follow the group chosen in the sidebar.
+      </p>
+      <AdminLinkList links={links} />
     </div>
   );
 }
