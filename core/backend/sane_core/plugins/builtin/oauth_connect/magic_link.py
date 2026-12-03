@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Magic-link token service + rate limiter + route handlers.
 
+Part of the oauth-connect plugin (moved from ``sane_core.auth``); the
+email delivery providers stay in ``sane_core.auth.email``.
+
 Per data-model.md:
 - Raw token = ``secrets.token_hex(32)`` (64 hex chars).
 - DB stores only SHA-256 of the raw token (Constitution III pattern).
@@ -36,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from sane_core.auth.email import MagicLinkProvider, get_magic_link_provider
 from sane_core.auth.models import MagicLinkToken
+from sane_core.auth.router import _set_session_cookie
 from sane_core.auth.schemas import (
     MagicLinkRequest,
     MagicLinkRequested,
@@ -370,11 +374,6 @@ async def verify_link(
         user_agent=user_agent,
         ip_address=request.client.host if request.client else None,
     )
-    # Deferred import — avoids the router.py → magic_link.py → router.py
-    # circular chain at module load. The function exists by the time any
-    # request reaches this code.
-    from sane_core.auth.router import _set_session_cookie  # noqa: PLC0415  (circular-import break)
-
     _set_session_cookie(response, raw_session)
     _log_login("ok", user.id)
     return UserPublic.model_validate(user)

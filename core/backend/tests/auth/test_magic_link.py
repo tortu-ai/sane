@@ -25,23 +25,23 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from sane_core.auth import magic_link as magic_link_mod
 from sane_core.auth.deps import SESSION_COOKIE_NAME
 from sane_core.auth.email import MagicLinkProvider, get_magic_link_provider
 from sane_core.auth.email.console import ConsoleMagicLinkProvider
 from sane_core.auth.email.resend import RESEND_API_URL, ResendMagicLinkProvider
-from sane_core.auth.magic_link import (
+from sane_core.auth.models import MagicLinkToken, Session, User
+from sane_core.auth.service import create_user
+from sane_core.config import get_settings
+from sane_core.database import get_db, reset_engine
+from sane_core.main import create_app
+from sane_core.plugins.builtin.oauth_connect import magic_link as magic_link_mod
+from sane_core.plugins.builtin.oauth_connect.magic_link import (
     NEUTRAL_REQUESTED_DETAIL,
     VERIFY_REFUSED_DETAIL,
     _SlidingWindow,
     issue_token,
     reset_rate_limiters,
 )
-from sane_core.auth.models import MagicLinkToken, Session, User
-from sane_core.auth.service import create_user
-from sane_core.config import get_settings
-from sane_core.database import get_db, reset_engine
-from sane_core.main import create_app
 
 # ---------------------------------------------------------------------------
 # Test capture provider — records every (to, link) for assertion
@@ -289,7 +289,9 @@ async def test_provider_failure_still_returns_neutral_202(
     client, _, _ = ml_app
     failing = _FailingProvider()
     monkeypatch.setattr(magic_link_mod, "get_magic_link_provider", lambda _settings=None: failing)
-    with caplog.at_level(logging.WARNING, logger="sane_core.auth.magic_link"):
+    with caplog.at_level(
+        logging.WARNING, logger="sane_core.plugins.builtin.oauth_connect.magic_link"
+    ):
         resp = await client.post(
             "/api/v1/auth/magic-link/request",
             json={"email": "fail@example.com"},
@@ -375,7 +377,7 @@ async def test_email_rate_limit_keeps_response_byte_identical(
 
     sent_before = 0
     responses = []
-    with caplog.at_level(logging.INFO, logger="sane_core.auth.magic_link"):
+    with caplog.at_level(logging.INFO, logger="sane_core.plugins.builtin.oauth_connect.magic_link"):
         for _ in range(6):
             r = await client.post(
                 "/api/v1/auth/magic-link/request",
@@ -412,7 +414,7 @@ async def test_ip_rate_limit_keeps_response_byte_identical(
     get_settings.cache_clear()
 
     responses = []
-    with caplog.at_level(logging.INFO, logger="sane_core.auth.magic_link"):
+    with caplog.at_level(logging.INFO, logger="sane_core.plugins.builtin.oauth_connect.magic_link"):
         for i in range(3):
             r = await client.post(
                 "/api/v1/auth/magic-link/request",
@@ -558,7 +560,9 @@ def test_sliding_window_reaps_expired_entries(monkeypatch: pytest.MonkeyPatch) -
     def _fake_monotonic() -> float:
         return now_holder[0]
 
-    monkeypatch.setattr("sane_core.auth.magic_link.time.monotonic", _fake_monotonic)
+    monkeypatch.setattr(
+        "sane_core.plugins.builtin.oauth_connect.magic_link.time.monotonic", _fake_monotonic
+    )
     window = _SlidingWindow()
     # Record 3 events at t=1000.
     for _ in range(3):
@@ -586,7 +590,7 @@ async def test_verify_success_logs_ok_event(
         json={"email": "logme@example.com"},
     )
     raw = _token_from_link(capturing.sent[0][1])
-    with caplog.at_level(logging.INFO, logger="sane_core.auth.magic_link"):
+    with caplog.at_level(logging.INFO, logger="sane_core.plugins.builtin.oauth_connect.magic_link"):
         await client.post("/api/v1/auth/magic-link/verify", json={"token": raw})
     assert any("auth.login method=magic_link outcome=ok" in rec.message for rec in caplog.records)
     assert all(raw not in rec.message for rec in caplog.records)
@@ -597,7 +601,7 @@ async def test_verify_refusal_logs_refused_event(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     client, _, _ = ml_app
-    with caplog.at_level(logging.INFO, logger="sane_core.auth.magic_link"):
+    with caplog.at_level(logging.INFO, logger="sane_core.plugins.builtin.oauth_connect.magic_link"):
         resp = await client.post("/api/v1/auth/magic-link/verify", json={"token": "9" * 64})
     assert resp.status_code == 401
     assert any(
@@ -633,7 +637,7 @@ def test_build_link_refuses_without_a_configured_origin() -> None:
     header, so with no origin configured there is no safe base to use."""
     from types import SimpleNamespace  # noqa: PLC0415
 
-    from sane_core.auth.magic_link import _build_link  # noqa: PLC0415
+    from sane_core.plugins.builtin.oauth_connect.magic_link import _build_link  # noqa: PLC0415
 
     with pytest.raises(RuntimeError, match="ALLOWED_ORIGINS"):
         _build_link(SimpleNamespace(cors_origins=[]), "tok")  # type: ignore[arg-type]
