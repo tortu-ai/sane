@@ -54,9 +54,8 @@ Sane version it needs, and Sane runs only on Postgres (see
 - Soft delete exists for users only; there is no "delete my data" action
   and no export yet.
 - `sane init` still copies Sane's first migrations into a new app's own
-  Alembic history (ADR_S0001's snapshot), and sane-core's migrations are not
-  shipped inside the installed package, so an app runs Sane's track from a
-  sane-core checkout for now.
+  Alembic history (ADR_S0001's snapshot); the app should run Sane's track
+  from the installed package instead (`python -m sane_core.cli db upgrade`).
 
 ## Table rules
 
@@ -117,7 +116,7 @@ table inside that schema, so no history mixes with another.
 
 | Schema | Holds | Track |
 |---|---|---|
-| `sane` | Sane's tables, `sane.alembic_version` | sane-core's `backend/alembic/` |
+| `sane` | Sane's tables, `sane.alembic_version` | `sane_core/alembic/`, inside the installed package |
 | `<app>` (`bugout`) | the app's tables, `bugout.alembic_version` | the app's `backend/alembic/` |
 | `<plugin>` | a plugin's tables, if it has any | the plugin's own `alembic/` |
 
@@ -154,7 +153,25 @@ string, because the app's metadata doesn't hold Sane's tables:
 `ForeignKey(User.id, ondelete="CASCADE")`; on a mixin, build that column in
 a `declared_attr`, since copying a mixin's column turns the key back into a
 string. `TenantScopedMixin` already does this for `tenant_id`. Run Sane's track before the app's, so those tables
-exist: `alembic upgrade head` in sane-core's backend, then in the app's.
+exist.
+
+**Running the tracks.** Sane's migrations ship inside the `sane_core`
+package (`sane_core/alembic/`, in the wheel too), so an app that installs
+sane-core from a tag runs Sane's track without a checkout. One command runs
+Sane's track to head, then the app's:
+
+```bash
+cd backend                              # the folder holding the app's alembic.ini
+python -m sane_core.cli db upgrade      # or: --app-config path/to/alembic.ini
+```
+
+Without an app `alembic.ini` (given, or in the current folder) it runs only
+Sane's track. A deploy script can call the same thing from Python:
+`sane_core.migrations.upgrade_database("alembic.ini")`. Both read
+`DATABASE_URL`. `sane_core.migrations.sane_config()` is an Alembic config
+for Sane's track alone (`command.current(sane_config())`). Inside sane-core,
+`alembic upgrade head` in `core/backend` still works: its `alembic.ini`
+points at the package folder.
 
 **Upgrading an older install.** The migration `68c07f783a8b` moves Sane's
 tables from `public` into `sane` (`ALTER TABLE ... SET SCHEMA`, which keeps

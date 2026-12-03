@@ -112,6 +112,20 @@ cd myapp
 - Frontend: open `https://<prefix>.localhost` (or `http://` if mkcert was
   absent) — the landing page acknowledges your prefix.
 
+### Migrations
+
+Sane's own tables (the `sane` schema) are migrated by a track that ships
+inside the installed sane-core package; your app's tables have a track of
+their own (`backend/alembic/`). Run both, Sane's first, wherever the app
+deploys:
+
+```bash
+cd backend && python -m sane_core.cli db upgrade   # Sane's track, then the app's alembic.ini
+```
+
+From Python (a deploy hook): `sane_core.migrations.upgrade_database("alembic.ini")`.
+See [DATA_MODEL.md](./DATA_MODEL.md#schemas-and-migration-tracks).
+
 ## 5. `sane doctor`
 
 ```bash
