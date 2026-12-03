@@ -36,6 +36,15 @@ class MagicLinkProvider(ABC):
                 response per FR-009 / FR-013.
         """
 
+    async def send_message(self, to: str, *, subject: str, text: str, html: str) -> None:
+        """Send any other transactional email (e.g. a group invite).
+
+        The magic-link provider is the app's one configured sender, so other
+        features reuse it rather than configuring a second one. Raises on any
+        delivery failure, like :meth:`send`.
+        """
+        raise NotImplementedError  # pragma: no cover - every shipped provider overrides it
+
 
 def get_magic_link_provider(settings: Settings | None = None) -> MagicLinkProvider:
     """Return the provider instance selected by configuration.

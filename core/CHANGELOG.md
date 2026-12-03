@@ -17,6 +17,35 @@ which use the same procedure with elevated priority.
 
 ### Added
 
+- **Maps plugin** (`plugins/maps`, package `sane-plugin-maps` 0.1.0, opt-in:
+  fills no socket). Apps register layers (GeoJSON URL, ArcGIS
+  FeatureServer/MapServer layer with paging, or inline features) with style
+  hints and legend entries. Feeds are fetched through the outbound URL guard
+  with a timeout, no redirects and a size cap, and cached so each is fetched
+  at most once per interval behind one `refresh(layer)` coroutine. Read-only
+  routes under `/api/v1/plugins/maps` serve layers, the legend, cached
+  GeoJSON, and point-in-zone and route checks (shapely). New workspace member
+  and CI workflow (`plugin-maps.yml`); the backend image copies its manifest.
+- **`<MapView>`** (`components/maps/`), a MapLibre GL map with OpenStreetMap
+  raster tiles and the "© OpenStreetMap contributors" credit, a configurable
+  tile URL (`NEXT_PUBLIC_MAPS_TILE_URL`), layer toggles and a legend, plus the
+  maps API client (`lib/api/maps.ts`). New dependency: `maplibre-gl`
+  (BSD-3-Clause). The unit test project now compiles JSX so tests can render
+  components to static markup.
+- **Groups API** at `/api/v1/groups` (`sane_core.tenancy.router`): create a
+  group, list my groups, choose the session's active group, rename a group,
+  list members, change a member's role, remove a member or leave, and invite
+  by email (list, send, revoke, accept). Each route needs a signed-in user and
+  checks a Sane permission in the group named in the path; a non-member gets
+  `group_not_found`. Errors use the shared envelope. Only an admin can make
+  someone an admin. Invites are emailed through the configured sender when
+  there is one, and the accept link (`<frontend>/groups/accept?token=...`) is
+  returned once to the inviter either way. `GROUP_CREATION=sane_admin` limits
+  group creation to Sane super admins (default `anyone`). With tenancy on, add
+  `/api/v1/groups` to `TENANCY_EXEMPT_PREFIXES`.
+- Email providers gain `send_message(to, subject, text, html)`, so features
+  other than magic links can send through the one configured sender;
+  `Settings.email_configured` says whether one is set up.
 - **Groups, memberships, roles and invites** (`sane_core.tenancy`). A group is a
   `tenants` row. People join through a `memberships` row (one per person per
   group, status `pending`, `approved` or `removed`) that carries their role.
@@ -61,36 +90,6 @@ which use the same procedure with elevated priority.
   a valid Fernet key (it may be empty only with `ENV=test`); before, a missing
   key only failed when a stored credential was first used. `sane init`
   generates one. Upgrading: set the key before restarting on this version.
-- **Rate limits on sign-in** (`sane_core.security.ratelimit`, slowapi). One
-  limiter keyed by client IP limits login, register, and magic-link request
-  and verify (`RATE_LIMIT_LOGIN`, `RATE_LIMIT_REGISTER`,
-  `RATE_LIMIT_MAGIC_LINK_REQUEST`, `RATE_LIMIT_MAGIC_LINK_VERIFY`; turn all off
-  with `RATE_LIMIT_ENABLED=false`). Over a limit the API answers 429
-  `rate_limited` in the error envelope with `Retry-After`. Counters are in
-  memory per worker unless `RATE_LIMIT_STORAGE_URI` names a shared store
-  (`redis://...`). Any route can opt in with
-  `dependencies=[Depends(rate_limit("scope", "20/hour"))]`. The silent
-  magic-link per-email and per-IP windows are unchanged.
-- **`TRUSTED_PROXIES`** names the reverse proxies whose X-Forwarded-For is
-  believed when finding the client IP (rate limits, magic-link windows, the IP
-  stored on sessions). Empty by default, so forwarded headers are ignored.
-  The bundled nginx now sets X-Forwarded-For to the peer address instead of
-  appending to the client's own header: uvicorn trusted the left-most hop,
-  so a client could pick its own IP.
-- **CSRF origin check.** A POST, PUT, PATCH or DELETE whose `Origin` (or
-  `Referer`) is not one of `ALLOWED_ORIGINS` or the backend's own origin is
-  refused with 403 `csrf_failed`. Requests with neither header pass.
-- **Security headers via `secure`.** Besides the CSP, X-Content-Type-Options
-  and X-Frame-Options, every response now carries Referrer-Policy,
-  Cross-Origin-Opener-Policy, Permissions-Policy and
-  X-Permitted-Cross-Domain-Policies, plus HSTS in production. The middleware
-  is now pure ASGI and wraps every other middleware.
-- **Production refuses http origins.** Besides wildcards, `ALLOWED_ORIGINS`
-  in production may only hold https origins (http is allowed for localhost).
-- **Link checker for user-typed links** (`sane_core.net.validate_link`, and
-  `SafeLink` as a request-model field type): http(s) only, a host, no user
-  name or password, no spaces, at most 2048 characters.
-  `check_outbound_url` runs the same checks first.
 
 ### Changed
 
