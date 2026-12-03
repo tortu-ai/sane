@@ -11,7 +11,8 @@ from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
 from typing import NoReturn
 
-from sqlalchemy import DateTime, MetaData, String
+from sqlalchemy import JSON, DateTime, MetaData, String
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -35,6 +36,12 @@ NAMING_CONVENTION = {
     "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
     "pk": "pk_%(table_name)s",
 }
+
+
+# A JSON document column: JSONB on Postgres (indexable, compact), plain JSON
+# elsewhere (SQLite in dev and tests). Use it for every new JSON column; see
+# docs/DATA_MODEL.md.
+JSONDocument = JSON().with_variant(JSONB(), "postgresql")
 
 
 class Base(DeclarativeBase):

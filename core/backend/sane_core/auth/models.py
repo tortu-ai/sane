@@ -60,6 +60,16 @@ class User(Base):
     is_sane_admin: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=sa.false()
     )
+    # The name shown for this user in the UI. NULL means "use the email".
+    display_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # A BCP-47 tag (``en``, ``es-MX``) whose language Sane ships; NULL means
+    # "no preference" (the browser's language wins). Validated in
+    # :mod:`sane_core.users.languages`.
+    preferred_language: Mapped[str | None] = mapped_column(String(35), nullable=True)
+    # Soft delete. A deleted user can't sign in by any method or be invited,
+    # and has no sessions; the row and everything pointing at it are kept.
+    # Set through :func:`sane_core.users.service.soft_delete_user`.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     created_at: Mapped[datetime] = timestamp_column()
     updated_at: Mapped[datetime] = mapped_column(
@@ -81,6 +91,11 @@ class User(Base):
         cascade="all, delete-orphan",
         lazy="selectin",
     )
+
+    @property
+    def is_deleted(self) -> bool:
+        """True once the user has been soft-deleted."""
+        return self.deleted_at is not None
 
     def __repr__(self) -> str:
         return f"<User id={self.id!r} email={self.email!r}>"

@@ -56,6 +56,7 @@ GROUP_ERROR_STATUS: dict[str, int] = {
     "invite_not_found": 404,
     "invite_invalid": 410,
     "invite_email_mismatch": 403,
+    "account_deleted": 409,
 }
 
 
@@ -338,6 +339,11 @@ async def create_invite(
     )
     if member.scalar_one_or_none() is not None:
         raise GroupError("already_member", "That person is already a member.")
+    deleted = await session.execute(
+        select(User.id).where(func.lower(User.email) == email, User.deleted_at.is_not(None))
+    )
+    if deleted.scalar_one_or_none() is not None:
+        raise GroupError("account_deleted", "That account has been deleted and can't be invited.")
 
     now = _now()
     open_invites = await session.execute(
