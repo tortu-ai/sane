@@ -39,23 +39,26 @@ from typing import Annotated, Any
 
 import httpx
 from authlib.oidc.core import CodeIDToken
-from fastapi import APIRouter, Cookie, HTTPException, Request, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 from joserfc import jwt as joserfc_jwt
 from joserfc.errors import JoseError
 from joserfc.jwk import KeySet
 
+from sane_core.auth.models import User
 from sane_core.auth.router import _set_session_cookie
 from sane_core.auth.service import (
+    AccountDeletedError,
     create_session,
     get_or_create_user_by_verified_email,
     get_user_by_email,
     get_user_by_external_identity,
 )
+from sane_core.auth.signup import SignupNotAllowedError
 from sane_core.config import Settings, get_settings
 from sane_core.deps import DbSession
 from sane_core.plugins.builtin.oauth_connect import flows
-from sane_core.security.ratelimit import client_ip
+from sane_core.security.ratelimit import client_ip, rate_limit
 
 logger = logging.getLogger(__name__)
 
@@ -374,6 +377,7 @@ def _login_redirect(notice: str, settings: Settings) -> RedirectResponse:
     "/oauth/{provider}/authorize",
     summary="Begin an OAuth/OIDC sign-in flow",
     name="oauth_authorize",
+    dependencies=[Depends(rate_limit("oauth"))],
 )
 async def authorize(
     provider: str,
@@ -450,12 +454,53 @@ async def _would_link_unverified_email(
     return await get_user_by_email(db, email) is not None
 
 
+async def _sign_in(
+    db: DbSession,
+    request: Request,
+    *,
+    provider: str,
+    email: str,
+    subject: str,
+    tid: str | None,
+    claims: dict[str, Any],
+) -> tuple[User, str]:
+    """Find, link or create the account and open a session; return the user and raw token.
+
+    Google's email is verified (the callback checked ``email_verified``); a
+    Microsoft email proves ownership only for a personal account or with
+    ``xms_edov``. The sign-up gate admits only a proved email through its
+    allowlist or an invite.
+
+    Raises :class:`AccountDeletedError` when the account was soft-deleted, and
+    :class:`SignupNotAllowedError` when the sign-up gate refuses a new account.
+    """
+    email_proved = (
+        provider != "microsoft" or tid == MICROSOFT_CONSUMER_TID or claims.get("xms_edov") is True
+    )
+    user, _created = await get_or_create_user_by_verified_email(
+        db,
+        email=email,
+        provider=provider,
+        subject=subject,
+        tenant_id=tid,
+        email_verified=email_proved,
+    )
+    _session, raw_token = await create_session(
+        db,
+        user=user,
+        user_agent=request.headers.get("user-agent"),
+        ip_address=client_ip(request),
+    )
+    return user, raw_token
+
+
 @router.get(
     "/oauth/{provider}/callback",
     summary="OAuth/OIDC callback — verify state, exchange code, open session",
     name="oauth_callback",
+    dependencies=[Depends(rate_limit("oauth"))],
 )
-async def callback(  # noqa: PLR0911, PLR0912, PLR0917 — distinct refusal branches (FR-012/FR-014); FastAPI injects the params
+async def callback(  # noqa: PLR0911, PLR0912, PLR0915, PLR0917 — distinct refusal branches (FR-012/FR-014); FastAPI injects the params
     provider: str,
     request: Request,
     db: DbSession,
@@ -565,19 +610,24 @@ async def callback(  # noqa: PLR0911, PLR0912, PLR0917 — distinct refusal bran
         return _login_redirect("oauth_rejected", settings)
 
     # --- Account create/link + session --------------------------------------
-    user, _created = await get_or_create_user_by_verified_email(
-        db,
-        email=email,
-        provider=provider,
-        subject=subject,
-        tenant_id=persisted_tid,
-    )
-    _session, raw_token = await create_session(
-        db,
-        user=user,
-        user_agent=request.headers.get("user-agent"),
-        ip_address=client_ip(request),
-    )
+    try:
+        user, raw_token = await _sign_in(
+            db,
+            request,
+            provider=provider,
+            email=email,
+            subject=subject,
+            tid=persisted_tid,
+            claims=claims,
+        )
+    except AccountDeletedError:
+        # The person proved they own this account at the provider, so saying
+        # it was deleted tells them nothing they couldn't already know.
+        _log_login(provider, "refused", None)
+        return _login_redirect("account_deleted", settings)
+    except SignupNotAllowedError:
+        _log_login(provider, "refused", None)
+        return _login_redirect("signup_closed", settings)
 
     response = RedirectResponse(url=safe_next, status_code=302)
     _set_session_cookie(response, raw_token)

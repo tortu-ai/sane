@@ -7,7 +7,6 @@ surfaced in the Settings UI.
 
 from __future__ import annotations
 
-import uuid
 from datetime import datetime
 
 import sqlalchemy as sa
@@ -15,11 +14,7 @@ from sqlalchemy import JSON, Boolean, CheckConstraint, DateTime, ForeignKey, Int
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from sane_core.auth.models import User
-from sane_core.database import Base, timestamp_column
-
-
-def _new_uuid() -> str:
-    return str(uuid.uuid4())
+from sane_core.database import Base, new_uuid, timestamp_column
 
 
 class SaneConfig(Base):
@@ -57,7 +52,7 @@ class DevAuditLog(Base):
 
     __tablename__ = "dev_audit_log"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     created_at: Mapped[datetime] = timestamp_column()
 
     actor_user_id: Mapped[str] = mapped_column(

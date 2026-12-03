@@ -261,6 +261,20 @@ async def test_revoke_invite(sign_up: SignUp) -> None:
     assert resp.json()["error"] == "invite_not_found"
 
 
+async def test_sending_invites_is_rate_limited(
+    sign_up: SignUp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ada = await sign_up("ada@example.com")
+    gid = await _group(ada)
+    monkeypatch.setenv("RATE_LIMIT_GROUPS_INVITE", "1/minute")
+    get_settings.cache_clear()
+    first = await ada.post(f"{API}/{gid}/invites", json={"email": "bob@example.com"})
+    assert first.status_code == 201
+    second = await ada.post(f"{API}/{gid}/invites", json={"email": "cy@example.com"})
+    assert second.status_code == 429
+    assert second.json()["error"] == "rate_limited"
+
+
 async def test_members_cannot_invite_and_viewers_cannot_list_members(sign_up: SignUp) -> None:
     ada = await sign_up("ada@example.com")
     bob = await sign_up("bob@example.com")
