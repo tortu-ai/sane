@@ -9,7 +9,11 @@ import os
 os.environ.setdefault("ENV", "test")
 os.environ.setdefault("DEBUG", "false")
 os.environ.setdefault("SECRET_KEY", "a" * 64)
-os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
+# Sane runs only on Postgres. These tests never open a database, so nothing
+# needs to listen at this URL.
+os.environ.setdefault(
+    "DATABASE_URL", "postgresql+asyncpg://postgres:postgres@localhost:5432/sane_test"
+)
 os.environ.setdefault("ALLOWED_ORIGINS", "http://localhost:3000")
 os.environ.setdefault("AUTH_PASSWORD_ENABLED", "true")
 os.environ.setdefault("AUTH_GOOGLE_ENABLED", "false")

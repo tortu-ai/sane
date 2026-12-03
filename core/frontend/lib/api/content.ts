@@ -4,6 +4,7 @@
  */
 
 import { api } from "./client";
+import type { SanitizedHtml } from "@/lib/security/sanitized-html";
 
 export type PostStatus = "draft" | "published" | "archived";
 
@@ -19,7 +20,8 @@ export interface PostPublic {
   title: string;
   summary: string | null;
   body_markdown: string;
-  body_html: string;
+  /** Sanitized by the backend (PostPublic.body_html is SafeHtml). */
+  body_html: SanitizedHtml;
   status: PostStatus;
   published_at: string | null;
   tags: TagPublic[];
