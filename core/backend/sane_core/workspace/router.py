@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sane_core.auth.deps import CurrentUser
 from sane_core.auth.models import User
 from sane_core.connections import crypto
-from sane_core.connections.models import Connection
+from sane_core.connections.models import Connection, OwnerKind
 from sane_core.content import service as content_service
 from sane_core.deps import DbSession
 from sane_core.registry.models import RegisteredApp
@@ -69,7 +69,9 @@ async def publish_post(
     connections: list[Connection] = []
     if connection_ids:
         stmt = select(Connection).where(
-            Connection.owner_id == user.id, Connection.id.in_(connection_ids)
+            Connection.owner_kind == OwnerKind.USER,
+            Connection.owner_id == user.id,
+            Connection.id.in_(connection_ids),
         )
         result = await db.execute(stmt)
         connections = list(result.scalars().all())
@@ -109,7 +111,11 @@ async def publish_post(
 async def _load_owner_resources(
     db: AsyncSession, user: User
 ) -> tuple[list[Connection], list[RegisteredApp]]:
-    conn_result = await db.execute(select(Connection).where(Connection.owner_id == user.id))
+    conn_result = await db.execute(
+        select(Connection).where(
+            Connection.owner_kind == OwnerKind.USER, Connection.owner_id == user.id
+        )
+    )
     app_result = await db.execute(select(RegisteredApp).where(RegisteredApp.owner_id == user.id))
     return list(conn_result.scalars().all()), list(app_result.scalars().all())
 

@@ -26,6 +26,16 @@ which use the same procedure with elevated priority.
   everything pointing at it are kept. A deleted user can't sign in by any
   method (`AccountDeletedError`, `account_deleted`, 403; password login
   answers its usual 401) and can't be invited.
+- **Connections owned by a user, a group or the app** (`connections.owner_kind`
+  + `owner_id`). Existing connections become user-owned. Service functions
+  take `owner=` as a `User` or a `ConnectionOwner` (`.user`, `.group`,
+  `.app`); signatures that took a `User` still work.
+- **Connection key rotation.** Each connection records the key version that
+  encrypted it (`connections.key_version`). `CONNECTIONS_MASTER_KEY` stays
+  valid as version 1; `CONNECTIONS_KEYS` adds more (`2:<key>,3:<key>`) and the
+  highest encrypts new secrets. `python -m sane_core.cli connections
+  rotate-keys` re-encrypts older secrets with the newest key. Sane still
+  refuses to start without a key.
 - **Data-model write-up** (`docs/DATA_MODEL.md`) with the table rules: UUID
   ids, time-zone-aware timestamps, JSONB on Postgres (the new
   `sane_core.database.JSONDocument` type), app-prefixed table names.
@@ -67,6 +77,8 @@ which use the same procedure with elevated priority.
 
 ### Security
 
+- **Settings errors no longer echo the bad value**, so a malformed key in the
+  environment is never printed at startup (`hide_input_in_errors`).
 - **Passwords are hashed with Argon2id** through pwdlib, replacing passlib
   (unmaintained, pinned to bcrypt < 5). Existing bcrypt hashes still verify
   and are rehashed to Argon2id the next time that user logs in.
