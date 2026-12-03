@@ -107,6 +107,16 @@ class Settings(BaseSettings):
     magic_link_rate_limit_per_ip: int = Field(default=20, ge=1, le=10000)
     magic_link_rate_window_minutes: int = Field(default=60, ge=1, le=1440)
 
+    # --- oauth-connect plugin ---------------------------------------------
+    # The public origin people reach the app at (scheme + host, no path).
+    # OAuth redirect URIs are built from it, never from the request's Host
+    # header. Empty means the first ALLOWED_ORIGINS entry (the frontend,
+    # which proxies /api/* to the backend).
+    app_base_url: str = Field(
+        default="",
+        description="Public origin for OAuth redirect URIs, e.g. https://app.example.com.",
+    )
+
     # --- Registry health polling (Phase 2 Commit 5) -----------------------
     # Interval between health polls per registered app, in seconds. 0 disables
     # the poller entirely (useful in tests and CI).
@@ -305,6 +315,19 @@ class Settings(BaseSettings):
         return self.log_format == "json"
 
     @property
+    def public_base_url(self) -> str:
+        """The origin OAuth redirect URIs are built on (no trailing slash).
+
+        ``APP_BASE_URL`` when set, else the first ``ALLOWED_ORIGINS`` entry.
+        Raises ``RuntimeError`` when neither names an origin.
+        """
+        base = self.app_base_url or next(iter(self.cors_origins), "")
+        if not base:
+            msg = "Set APP_BASE_URL (or ALLOWED_ORIGINS) to build OAuth redirect URIs"
+            raise RuntimeError(msg)
+        return base.rstrip("/")
+
+    @property
     def is_production(self) -> bool:
         return self.env == "production"
 
@@ -341,6 +364,22 @@ class Settings(BaseSettings):
         if isinstance(v, str) and not v.strip():
             return None
         return v
+
+    @field_validator("app_base_url")
+    @classmethod
+    def _validate_app_base_url(cls, v: str) -> str:
+        """APP_BASE_URL must be a bare http(s) origin: no path, query or fragment."""
+        value = v.strip().rstrip("/")
+        if not value:
+            return ""
+        parts = urlsplit(value)
+        if parts.scheme not in ("http", "https") or not parts.netloc:
+            msg = "APP_BASE_URL must start with http:// or https:// and name a host"
+            raise ValueError(msg)
+        if parts.path or parts.query or parts.fragment or "@" in parts.netloc:
+            msg = "APP_BASE_URL must be an origin only (no path, query, fragment or user info)"
+            raise ValueError(msg)
+        return value
 
     @field_validator("allowed_origins")
     @classmethod
