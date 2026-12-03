@@ -280,6 +280,30 @@ class Settings(BaseSettings):
         ),
     )
 
+    # --- Demo mode (sane_core.demo, docs/DEMO.md) --------------------------
+    # A demo site runs the app's own code with fake data that resets itself.
+    demo: bool = Field(
+        default=False,
+        description=(
+            "Demo mode: show the demo banner, offer a one-click 'try the demo' sign-in "
+            "as a demo user, and reset the demo data on DEMO_RESET_CRON. Off by default."
+        ),
+    )
+    demo_reset_cron: str = Field(
+        default="0 */6 * * *",
+        description=(
+            "When the job worker wipes and reseeds the demo data (cron, in UTC). "
+            "Default: every 6 hours. Used only with DEMO on."
+        ),
+    )
+    demo_allow_production_reset: bool = Field(
+        default=False,
+        description=(
+            "Let the demo reset run with ENV=production. A demo site runs in production, "
+            "so it sets this; any other production install leaves it off."
+        ),
+    )
+
     # --- Tenancy / isolation (feature 533-tenancy, opt-in) ----------------
     # OFF by default: bare sane-core and existing distributions stay
     # single-tenant. When true, ``create_sane_app`` mounts ``TenancyMiddleware``
@@ -500,6 +524,18 @@ class Settings(BaseSettings):
             msg = "DATABASE_URL must be a Postgres URL starting with postgresql+asyncpg://"
             raise ValueError(msg)
         return v
+
+    @field_validator("demo_reset_cron")
+    @classmethod
+    def _validate_demo_reset_cron(cls, v: str) -> str:
+        """DEMO_RESET_CRON must be a cron expression the job scheduler can read."""
+        from croniter import croniter  # noqa: PLC0415 — procrastinate's own cron parser
+
+        value = " ".join(v.split())
+        if not croniter.is_valid(value):
+            msg = "DEMO_RESET_CRON is not a valid cron expression (e.g. '0 */6 * * *')."
+            raise ValueError(msg)
+        return value
 
     @field_validator("app_base_url")
     @classmethod

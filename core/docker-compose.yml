@@ -76,6 +76,9 @@ services:
       # Explicit path to the pin-bearing pyproject.toml; default walk-up
       # search from the container WORKDIR (/app) finds the baked-in one.
       SANE_PYPROJECT_PATH: ${SANE_PYPROJECT_PATH:-}
+      # --- Demo mode (docs/DEMO.md), off unless set ---
+      DEMO: ${DEMO:-false}
+      DEMO_RESET_CRON: ${DEMO_RESET_CRON:-0 */6 * * *}
     ports:
       - "8000:8000"
     volumes:

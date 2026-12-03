@@ -85,8 +85,11 @@ The maps plugin does this for its feed refresh timer
 
 ### From core
 
-Core code registers a blueprint the same way, under the `sane` namespace,
-from a module the worker imports. Core has no tasks yet.
+Core's own tasks live under the `sane` namespace, which apps and plugins
+can't take. `sane_core.jobs.core_blueprints()` builds them from the settings
+every time a job app is built: today that is the demo reset,
+`sane:demo_reset`, on `DEMO_RESET_CRON`, present only with `DEMO` on (see
+`DEMO.md`).
 
 ## Defer a job
 

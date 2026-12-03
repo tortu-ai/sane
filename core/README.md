@@ -166,6 +166,7 @@ Reference docs in this repo:
 | [`docs/SECURITY.md`](./docs/SECURITY.md) | Security baseline + threat model |
 | [`docs/PLUGIN_DEV.md`](./docs/PLUGIN_DEV.md) | How to build a plugin |
 | [`docs/JOBS.md`](./docs/JOBS.md) | Background jobs and periodic tasks (procrastinate) and the worker |
+| [`docs/DEMO.md`](./docs/DEMO.md) | Demo mode: a demo site on the app's own code, with fake data that resets itself |
 | `CLAUDE.md` / `AGENTS.md` | AI development context; agent roster and handoff protocol |
 
 External reference library:
