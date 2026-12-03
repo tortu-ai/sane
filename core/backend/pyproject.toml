@@ -72,6 +72,10 @@ dependencies = [
     # Demo mode (sane_core.demo): fake values for demo data, seeded so runs
     # repeat. polyfactory (MIT), with Faker (MIT).
     "polyfactory>=3.5.0",
+
+    # Translations: reads the .po string files and negotiates languages
+    # (sane_core.i18n). BSD-3-Clause.
+    "babel>=2.19.0",
 ]
 
 # Built-ins ride the same discovery path external plugins will use

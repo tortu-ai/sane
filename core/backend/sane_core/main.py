@@ -23,6 +23,8 @@ from sane_core.auth.demo import router as demo_sign_in_router
 from sane_core.config import get_settings
 from sane_core.database import get_sessionmaker, reset_engine
 from sane_core.errors import register_exception_handlers
+from sane_core.i18n import LocaleMiddleware
+from sane_core.i18n.service import run_override_refresh_loop
 from sane_core.observability import (
     REQUEST_ID_HEADER,
     AccessLogMiddleware,
@@ -46,10 +48,12 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     Starts the Registry health poller as a background task and cancels it
     on shutdown alongside engine disposal. Setting
     ``REGISTRY_HEALTH_INTERVAL_SECONDS=0`` disables the poller (useful in
-    tests and CI).
+    tests and CI). Also reloads translation overrides every
+    ``I18N_OVERRIDES_REFRESH_SECONDS`` (0 turns that off).
     """
     settings = get_settings()
     poller_task: asyncio.Task | None = None
+    overrides_task: asyncio.Task | None = None
 
     if settings.registry_health_interval_seconds > 0:
         poller_task = asyncio.create_task(
@@ -61,16 +65,25 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             name="registry-health-poller",
         )
 
+    if settings.i18n_overrides_refresh_seconds > 0:
+        overrides_task = asyncio.create_task(
+            run_override_refresh_loop(
+                get_sessionmaker(), interval_seconds=settings.i18n_overrides_refresh_seconds
+            ),
+            name="i18n-overrides-refresh",
+        )
+
     try:
         yield
     finally:
         # Plugin shutdown hooks — load order, per-plugin error-isolated
         # (feature 002, ADR_S0013 §5). Never blocks the rest of teardown.
         await plugin_loader.shutdown_plugins()
-        if poller_task is not None:
-            poller_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await poller_task
+        for task in (poller_task, overrides_task):
+            if task is not None:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
         await reset_engine()
 
 
@@ -172,6 +185,12 @@ def create_sane_app(
     # docs routes. Added last so it wraps outermost and stamps every response,
     # including CORS, CSRF, tenancy and error responses.
     app.add_middleware(SecurityHeadersMiddleware, hsts=settings.is_production)
+
+    # Translations (sane_core.i18n): answer in the language Accept-Language
+    # asks for (a signed-in user's own preference takes over once the route
+    # knows who they are). Outside CSRF, CORS and the tenancy firewall, so
+    # their error envelopes are translated too.
+    app.add_middleware(LocaleMiddleware)
 
     # Logs (sane_core.observability). One access line per request, then the
     # request id outermost: it is set before anything else runs, so every log

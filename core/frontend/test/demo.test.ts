@@ -1,13 +1,28 @@
-import { createElement } from "react";
+import { NextIntlClientProvider, createTranslator } from "next-intl";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DemoBannerView } from "@/components/demo/Demo_Banner";
 import { DemoSignInView } from "@/components/demo/Demo_Sign_In";
 import { demoSignIn, getProviders, type DemoInfo } from "@/lib/api/auth";
-import { DEMO_SIGN_IN_LABEL, demoBannerText } from "@/lib/demo";
+import { demoBannerText, type DemoT } from "@/lib/demo";
+import en from "@/messages/en.json";
+import es from "@/messages/es.json";
+
+type Catalog = typeof en;
 
 const SIX_HOURS: DemoInfo = { reset_every_minutes: 360, next_reset_at: "2026-12-03T12:00:00Z" };
+
+/** Render `element` the way the app does, inside the translations provider. */
+function render(element: ReactElement, locale = "en", messages: Catalog = en): string {
+  return renderToStaticMarkup(
+    createElement(NextIntlClientProvider, { locale, messages }, element),
+  );
+}
+
+/** The app's own English `sane.demo` strings, as the banner reads them. */
+const englishDemo: DemoT = createTranslator({ locale: "en", messages: en, namespace: "sane.demo" });
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -21,19 +36,33 @@ describe("demoBannerText", () => {
     [90, "Demo: data resets every 90 minutes"],
     [1, "Demo: data resets every minute"],
   ])("%i minutes reads %s", (minutes, text) => {
-    expect(demoBannerText({ ...SIX_HOURS, reset_every_minutes: minutes })).toBe(text);
+    expect(demoBannerText(englishDemo, { ...SIX_HOURS, reset_every_minutes: minutes })).toBe(text);
   });
 });
 
 describe("DemoBannerView", () => {
   it("renders nothing off a demo site", () => {
-    expect(renderToStaticMarkup(createElement(DemoBannerView, { info: null }))).toBe("");
+    expect(render(createElement(DemoBannerView, { info: null }))).toBe("");
   });
 
   it("shows the reset cadence on a demo site", () => {
-    const html = renderToStaticMarkup(createElement(DemoBannerView, { info: SIX_HOURS }));
+    const html = render(createElement(DemoBannerView, { info: SIX_HOURS }));
     expect(html).toContain('role="status"');
     expect(html).toContain("Demo: data resets every 6 hours");
+  });
+
+  it("speaks the reader's language, plurals included", () => {
+    expect(render(createElement(DemoBannerView, { info: SIX_HOURS }), "es", es)).toContain(
+      "Demo: los datos se restablecen cada 6 horas",
+    );
+    const hourly = { ...SIX_HOURS, reset_every_minutes: 60 };
+    expect(render(createElement(DemoBannerView, { info: hourly }))).toContain(
+      "Demo: data resets every hour",
+    );
+    const half = { ...SIX_HOURS, reset_every_minutes: 30 };
+    expect(render(createElement(DemoBannerView, { info: half }))).toContain(
+      "Demo: data resets every 30 minutes",
+    );
   });
 });
 
@@ -42,18 +71,18 @@ describe("DemoSignInView", () => {
 
   it("is absent when demo mode is off", () => {
     expect(
-      renderToStaticMarkup(createElement(DemoSignInView, { ...props, available: false })),
+      render(createElement(DemoSignInView, { ...props, available: false })),
     ).toBe("");
   });
 
   it("offers the one-click sign-in on a demo site", () => {
-    const html = renderToStaticMarkup(createElement(DemoSignInView, { ...props, available: true }));
-    expect(html).toContain(DEMO_SIGN_IN_LABEL);
+    const html = render(createElement(DemoSignInView, { ...props, available: true }));
+    expect(html).toContain("Try the demo");
     expect(html).not.toContain('role="alert"');
   });
 
   it("shows progress and errors", () => {
-    const html = renderToStaticMarkup(
+    const html = render(
       createElement(DemoSignInView, {
         ...props,
         available: true,

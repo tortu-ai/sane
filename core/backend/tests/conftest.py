@@ -47,6 +47,8 @@ os.environ.setdefault("ALLOWED_ORIGINS", "http://localhost:3000")
 # Disable the registry health poller during tests — the lifespan would
 # otherwise spawn a background task that hits the real DB.
 os.environ.setdefault("REGISTRY_HEALTH_INTERVAL_SECONDS", "0")
+# Same for the translation-override reload loop.
+os.environ.setdefault("I18N_OVERRIDES_REFRESH_SECONDS", "0")
 # Registry tests use made-up *.example.com hosts behind httpx.MockTransport;
 # skip the DNS-based private-address check so they never need real DNS. The
 # SSRF tests turn it back on explicitly.
