@@ -18,6 +18,7 @@ Rules enforced here:
 from __future__ import annotations
 
 import hashlib
+import re
 import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -27,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from sane_core.access.registry import ADMIN_ROLE, AccessRegistry, get_access_registry
 from sane_core.auth.models import Session, User
+from sane_core.errors import SaneError
 from sane_core.tenancy.models import (
     Invite,
     Membership,
@@ -38,12 +40,37 @@ from sane_core.tenancy.models import (
 INVITE_TTL = timedelta(days=7)
 
 
-class GroupError(ValueError):
-    """A group action that isn't allowed. ``code`` is a stable slug for the API."""
+SLUG_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,98}[a-z0-9])?$")
+
+# Each GroupError code and the HTTP status the API answers with.
+GROUP_ERROR_STATUS: dict[str, int] = {
+    "invalid_slug": 422,
+    "group_slug_taken": 409,
+    "group_not_found": 404,
+    "unknown_role": 422,
+    "not_a_member": 404,
+    "last_admin": 409,
+    "admin_required": 403,
+    "invalid_email": 422,
+    "already_member": 409,
+    "invite_not_found": 404,
+    "invite_invalid": 410,
+    "invite_email_mismatch": 403,
+}
+
+
+class GroupError(SaneError, ValueError):
+    """A group action that isn't allowed. ``code`` is a stable slug for the API.
+
+    It is a :class:`~sane_core.errors.SaneError`, so a route can let it
+    propagate and the app answers with the shared error envelope.
+    """
 
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
         self.code = code
+        self.slug = code
+        self.status = GROUP_ERROR_STATUS.get(code, 400)
 
 
 @dataclass(frozen=True)
@@ -99,6 +126,12 @@ async def create_group(
 ) -> Tenant:
     """Create a group; *owner* becomes its first admin."""
     slug = slug.strip().lower()
+    if not SLUG_PATTERN.fullmatch(slug):
+        raise GroupError(
+            "invalid_slug",
+            "A group handle uses lowercase letters, digits and hyphens, "
+            "and starts and ends with a letter or digit.",
+        )
     taken = await session.execute(select(Tenant.id).where(Tenant.slug == slug))
     if taken.scalar_one_or_none() is not None:
         raise GroupError("group_slug_taken", f"A group called {slug!r} already exists.")
@@ -116,6 +149,33 @@ async def create_group(
     )
     await session.flush()
     return group
+
+
+async def get_group(session: AsyncSession, tenant_id: str) -> Tenant:
+    group = await session.get(Tenant, tenant_id)
+    if group is None:
+        raise GroupError("group_not_found", "That group doesn't exist.")
+    return group
+
+
+async def rename_group(
+    session: AsyncSession, *, tenant_id: str, display_name: str | None
+) -> Tenant:
+    group = await get_group(session, tenant_id)
+    group.display_name = display_name
+    await session.flush()
+    return group
+
+
+async def list_user_groups(session: AsyncSession, user_id: str) -> list[tuple[Tenant, str]]:
+    """The groups *user_id* is an approved member of, with their role in each."""
+    result = await session.execute(
+        select(Tenant, Membership.role_key)
+        .join(Membership, Membership.tenant_id == Tenant.id)
+        .where(Membership.user_id == user_id, Membership.status == MembershipStatus.APPROVED)
+        .order_by(Membership.created_at)
+    )
+    return [(group, role_key) for group, role_key in result.all()]
 
 
 async def get_membership(
@@ -143,6 +203,19 @@ async def list_members(session: AsyncSession, tenant_id: str) -> list[Membership
         .order_by(Membership.created_at)
     )
     return list(result.scalars())
+
+
+async def list_members_with_email(
+    session: AsyncSession, tenant_id: str
+) -> list[tuple[Membership, str]]:
+    """Like :func:`list_members`, paired with each member's email."""
+    result = await session.execute(
+        select(Membership, User.email)
+        .join(User, User.id == Membership.user_id)
+        .where(Membership.tenant_id == tenant_id, Membership.status != MembershipStatus.REMOVED)
+        .order_by(Membership.created_at)
+    )
+    return [(membership, email) for membership, email in result.all()]
 
 
 async def _approved_admin_count(session: AsyncSession, tenant_id: str) -> int:
@@ -174,10 +247,33 @@ async def _guard_last_admin(session: AsyncSession, membership: Membership) -> No
         raise GroupError("last_admin", "A group needs at least one admin.")
 
 
+async def _require_admin_to_grant_admin(
+    session: AsyncSession, *, actor: User, tenant_id: str
+) -> None:
+    """Only a group admin (or a Sane super admin) can make someone an admin."""
+    if actor.is_sane_admin:
+        return
+    membership = await get_membership(session, user_id=actor.id, tenant_id=tenant_id)
+    if (
+        membership is None
+        or membership.status != MembershipStatus.APPROVED
+        or membership.role_key != ADMIN_ROLE
+    ):
+        raise GroupError("admin_required", "Only a group admin can make someone an admin.")
+
+
 async def set_member_role(
-    session: AsyncSession, *, tenant_id: str, user_id: str, role_key: str
+    session: AsyncSession,
+    *,
+    tenant_id: str,
+    user_id: str,
+    role_key: str,
+    changed_by: User | None = None,
 ) -> Membership:
+    """Give a member another role. With *changed_by*, only an admin can grant admin."""
     _require_role(role_key)
+    if role_key == ADMIN_ROLE and changed_by is not None:
+        await _require_admin_to_grant_admin(session, actor=changed_by, tenant_id=tenant_id)
     membership = await _require_member(session, user_id=user_id, tenant_id=tenant_id)
     if role_key != membership.role_key:
         await _guard_last_admin(session, membership)
@@ -225,14 +321,8 @@ async def create_invite(
     admin, so a member allowed to invite can't hand out more than they have.
     """
     _require_role(role_key)
-    if role_key == ADMIN_ROLE and not invited_by.is_sane_admin:
-        inviter = await get_membership(session, user_id=invited_by.id, tenant_id=tenant_id)
-        if (
-            inviter is None
-            or inviter.status != MembershipStatus.APPROVED
-            or inviter.role_key != ADMIN_ROLE
-        ):
-            raise GroupError("admin_required", "Only a group admin can invite another admin.")
+    if role_key == ADMIN_ROLE:
+        await _require_admin_to_grant_admin(session, actor=invited_by, tenant_id=tenant_id)
     email = _normalize_email(email)
     if "@" not in email:
         raise GroupError("invalid_email", "That isn't an email address.")
