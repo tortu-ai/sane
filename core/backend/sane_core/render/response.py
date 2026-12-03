@@ -24,6 +24,7 @@ from __future__ import annotations
 from fastapi.responses import HTMLResponse
 from secure import (
     CrossOriginOpenerPolicy,
+    CrossOriginResourcePolicy,
     PermissionsPolicy,
     ReferrerPolicy,
     Secure,
@@ -98,12 +99,18 @@ def _hardening_headers(*, hsts: bool) -> list[tuple[bytes, bytes]]:
 
     HSTS is sent only when ``hsts`` is set (production, behind TLS): a browser
     that saw it would refuse plain http to that host for a year.
+
+    Cross-Origin-Resource-Policy is ``same-site``, not ``same-origin``: the
+    screens may call the API on another port or subdomain of the same site
+    (``NEXT_PUBLIC_API_URL``, ``localhost:3000`` and ``:8000`` in development)
+    and show an image it serves. Another site can't embed an API response.
     """
     policy = Secure(
         xcto=XContentTypeOptions(),
         xfo=XFrameOptions().deny(),
         referrer=ReferrerPolicy().strict_origin_when_cross_origin(),
         coop=CrossOriginOpenerPolicy().same_origin(),
+        corp=CrossOriginResourcePolicy().same_site(),
         permissions=PermissionsPolicy().geolocation().camera().microphone().payment().usb(),
         xpcdp=XPermittedCrossDomainPolicies(),
         hsts=StrictTransportSecurity().max_age(31_536_000) if hsts else None,
@@ -118,7 +125,7 @@ class SecurityHeadersMiddleware:
     handler already set win: ``render_html`` sets its own CSP, and a plugin
     route may set its own framing policy. The hardening set comes from
     ``secure`` (X-Content-Type-Options, X-Frame-Options DENY, Referrer-Policy,
-    Cross-Origin-Opener-Policy, Permissions-Policy,
+    Cross-Origin-Opener-Policy, Cross-Origin-Resource-Policy, Permissions-Policy,
     X-Permitted-Cross-Domain-Policies, and HSTS when ``hsts=True``).
     """
 

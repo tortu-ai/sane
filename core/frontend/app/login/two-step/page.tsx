@@ -112,7 +112,7 @@ function TwoStepInner() {
 
   return (
     <Shell>
-      <form onSubmit={onSubmit} className="space-y-4" noValidate>
+      <form method="post" onSubmit={onSubmit} className="space-y-4" noValidate>
         <TwoStepCodeField
           // Remount on switch so focus and autocomplete follow the box.
           key={recovery ? "recovery" : "code"}

@@ -14,9 +14,19 @@
  * sends a visitor away from /login: a stale cookie would otherwise bounce
  * /login -> /dashboard -> (401) -> /login forever. The login page asks the
  * backend itself and forwards an already-signed-in user to /dashboard.
+ *
+ * It also sets the security headers on every page (saneSecurity from
+ * @tortu-ai/sane-ui/security): a fresh nonce per request, the
+ * Content-Security-Policy built around it, and the fixed headers. Next reads
+ * the nonce from the request's policy and stamps it on its own scripts;
+ * app/layout.tsx reads it from `x-nonce` for next-themes' script. Static
+ * files skip middleware and get the fixed headers from next.config.ts.
  */
 
 import { NextResponse, type NextRequest } from "next/server";
+import { saneSecurity } from "@tortu-ai/sane-ui/security";
+
+import { consoleSecurityOptions } from "@/lib/security/headers";
 
 const SESSION_COOKIE = "sane_session";
 
@@ -34,6 +44,7 @@ function isPublicPath(pathname: string): boolean {
 }
 
 export function middleware(request: NextRequest) {
+  const security = saneSecurity(request.headers, consoleSecurityOptions());
   const hasSession = Boolean(request.cookies.get(SESSION_COOKIE)?.value);
 
   const url = request.nextUrl.clone();
@@ -41,10 +52,10 @@ export function middleware(request: NextRequest) {
   // Unauthenticated + trying to hit a protected (non-public) route → /login.
   if (!hasSession && !isPublicPath(url.pathname)) {
     url.pathname = "/login";
-    return NextResponse.redirect(url);
+    return security.apply(NextResponse.redirect(url));
   }
 
-  return NextResponse.next();
+  return security.apply(NextResponse.next({ request: { headers: security.requestHeaders } }));
 }
 
 /**
