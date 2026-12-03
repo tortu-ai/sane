@@ -74,7 +74,8 @@ jobs:
           files: core/backend/dist/*
           body_path: core/CHANGELOG.md
           draft: false
-          prerelease: false
+          # Tags like core/v1.1.0a1, b1 or rc1 publish as a GitHub pre-release.
+          prerelease: ${{ contains(github.event.inputs.tag || github.ref_name, 'a') || contains(github.event.inputs.tag || github.ref_name, 'b') || contains(github.event.inputs.tag || github.ref_name, 'rc') }}
           generate_release_notes: false  # CHANGELOG.md is the source of truth
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
