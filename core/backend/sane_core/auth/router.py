@@ -10,7 +10,9 @@ Cookie flow:
 
 ``GET /providers`` is the login-page discovery endpoint added in feature
 001-auth-providers; the frontend renders methods from this response so
-adding/removing a method is config-only (SC-006).
+adding/removing a method is config-only (SC-006). With ``DEMO`` on it also
+carries the demo banner's facts; the one-click demo sign-in itself lives in
+``sane_core.auth.demo`` and is mounted only then.
 
 Password sign-in lives here. Google, Microsoft and magic-link sign-in live
 in the oauth-connect plugin (``sane_core.plugins.builtin.oauth_connect``),
@@ -42,6 +44,7 @@ from sane_core.auth.service import (
 )
 from sane_core.auth.signup import check_signup_allowed
 from sane_core.config import get_settings
+from sane_core.demo.banner import demo_info
 from sane_core.deps import DbSession
 from sane_core.plugins import registry as plugin_registry
 from sane_core.security.ratelimit import client_ip, rate_limit
@@ -79,6 +82,7 @@ async def providers() -> ProvidersResponse:
         password=settings.password_effectively_enabled,
         magic_link=magic_link,
         oauth=oauth,
+        demo=demo_info(settings),
     )
 
 
