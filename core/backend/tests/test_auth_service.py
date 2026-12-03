@@ -25,14 +25,13 @@ from sane_core.auth.service import (
 # ---------------------------------------------------------------------------
 
 
-def test_hash_password_produces_bcrypt_output() -> None:
+def test_hash_password_produces_argon2id_output() -> None:
     hashed = hash_password("test-password-123")
-    assert hashed.startswith("$2b$")
-    assert "$12$" in hashed  # cost factor 12 per architecture doc
+    assert hashed.startswith("$argon2id$")
 
 
 def test_hash_password_produces_different_hash_each_time() -> None:
-    """bcrypt adds per-call salt; same input → different hash."""
+    """Argon2 adds per-call salt; same input → different hash."""
     hashed_a = hash_password("same-password")
     hashed_b = hash_password("same-password")
     assert hashed_a != hashed_b

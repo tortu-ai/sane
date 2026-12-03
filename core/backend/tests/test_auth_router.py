@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import bcrypt
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
@@ -112,9 +113,7 @@ async def test_register_does_not_store_plaintext_password(
     result = await db_session.execute(stmt)
     user = result.scalar_one()
     assert user.hashed_password != VALID_PASSWORD
-    assert user.hashed_password.startswith("$2b$")  # bcrypt prefix
-    # Cost factor 12 encoded as "$2b$12$..."
-    assert "$12$" in user.hashed_password
+    assert user.hashed_password.startswith("$argon2id$")
 
 
 async def test_register_creates_session_record(
@@ -152,6 +151,32 @@ async def test_login_success_returns_user_and_sets_cookie(client: AsyncClient) -
     assert response.status_code == 200
     assert response.json()["email"] == VALID_EMAIL
     assert SESSION_COOKIE_NAME in response.headers.get("set-cookie", "")
+
+
+async def test_login_upgrades_a_legacy_bcrypt_hash(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """Users hashed by the old passlib/bcrypt context still sign in, and
+    their hash is replaced with Argon2id at that sign-in."""
+    legacy = bcrypt.hashpw(VALID_PASSWORD.encode(), bcrypt.gensalt(rounds=4)).decode()
+    db_session.add(User(email=VALID_EMAIL, hashed_password=legacy))
+    await db_session.commit()
+
+    response = await client.post(
+        "/api/v1/auth/login",
+        json={"email": VALID_EMAIL, "password": VALID_PASSWORD},
+    )
+    assert response.status_code == 200
+
+    db_session.expire_all()
+    user = (await db_session.execute(select(User).where(User.email == VALID_EMAIL))).scalar_one()
+    assert user.hashed_password.startswith("$argon2id$")
+
+    again = await client.post(
+        "/api/v1/auth/login",
+        json={"email": VALID_EMAIL, "password": VALID_PASSWORD},
+    )
+    assert again.status_code == 200
 
 
 async def test_login_wrong_password_returns_401(client: AsyncClient) -> None:
