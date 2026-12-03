@@ -187,8 +187,11 @@ jobs:
   listed.
 - `sec-continuous.yml`, for every pull request and push: gitleaks over the
   new commits (the whole history on other events; accepted findings go in
-  `.gitleaksignore`), Semgrep with the community rules at a pinned commit
-  (fails on ERROR-severity security rules that are not audit rules; mark a
+  `.gitleaksignore`, or in a `.gitleaks.toml` allowlist as Sane's own
+  made-up test values do), Semgrep with the community rules at a pinned commit
+  plus your repo's own rules in `.semgrep/` if it has that folder (input
+  `semgrep-local-config`) (fails on ERROR-severity security rules that are
+  not audit rules and on any ERROR-severity rule of your own; mark a
   reviewed false positive with `# nosemgrep` and a comment), pip-audit and
   `pnpm audit` (high or critical).
 - `sec-release.yml`, before a release: all of the above plus a Trivy scan of

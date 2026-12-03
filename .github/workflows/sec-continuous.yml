@@ -6,12 +6,17 @@ name: sec-continuous
 #
 #   gitleaks   secrets in git history: the PR's own commits on a pull
 #              request, the pushed commits on a push, the whole history
-#              otherwise. Accepted findings go in .gitleaksignore.
+#              otherwise. Accepted findings go in .gitleaksignore, or
+#              in a .gitleaks.toml allowlist at the repo root, which
+#              gitleaks loads by itself (Sane's allows its test code).
 #   Semgrep    static analysis with the community rules from
 #              github.com/semgrep/semgrep-rules at a pinned commit (no
-#              semgrep.dev login or registry). Fails on ERROR-severity
-#              security findings that are not "audit" rules; everything
-#              else is listed in the job summary.
+#              semgrep.dev login or registry), plus the repo's own rules
+#              in .semgrep/ when that folder exists (Sane's XSS rules,
+#              .semgrep/xss.yml). Fails on ERROR-severity security findings
+#              that are not "audit" rules and on any ERROR-severity finding
+#              of the repo's own rules; everything else is listed in the
+#              job summary.
 #   pip-audit  known vulnerabilities in the synced Python environment.
 #   pnpm audit known vulnerabilities in each pnpm lockfile, failing on high
 #              or critical.
@@ -90,6 +95,13 @@ on:
           yaml/github-actions
           generic/secrets
           generic/nginx
+      semgrep-local-config:
+        description: >-
+          The repo's own Semgrep rules (a folder or file), loaded beside the
+          community rules when it exists. Their ERROR-severity findings fail
+          the job. Empty skips it.
+        type: string
+        default: .semgrep
 
 permissions:
   contents: read
@@ -179,15 +191,20 @@ jobs:
         env:
           VERSION: ${{ inputs.semgrep-version }}
           RULE_PATHS: ${{ inputs.semgrep-rule-paths }}
+          LOCAL_CONFIG: ${{ inputs.semgrep-local-config }}
         run: |
           configs=()
           while read -r path; do
             [ -n "$path" ] && configs+=(--config "$RUNNER_TEMP/semgrep-rules/$path")
           done <<< "$RULE_PATHS"
+          if [ -n "$LOCAL_CONFIG" ] && [ -e "$LOCAL_CONFIG" ]; then
+            echo "Adding the repo's own rules from $LOCAL_CONFIG"
+            configs+=(--config "$LOCAL_CONFIG")
+          fi
           uvx --from "semgrep==$VERSION" semgrep scan --metrics=off --disable-version-check \
             --quiet --json --output "$RUNNER_TEMP/semgrep.json" "${configs[@]}" .
 
-      - name: Report (fail on ERROR-severity security findings)
+      - name: Report (fail on ERROR-severity security findings and the repo's own ERROR rules)
         run: |
           python3 - "$RUNNER_TEMP/semgrep.json" <<'PY'
           import json, os, sys
@@ -197,9 +214,13 @@ jobs:
               meta = r["extra"].get("metadata", {})
               sub = meta.get("subcategory") or []
               sub = [sub] if isinstance(sub, str) else sub
+              # Community rules load from the semgrep-rules checkout; anything
+              # else came from the repo's own rules (semgrep-local-config).
+              own = "semgrep-rules." not in r["check_id"]
               rule = r["check_id"].split("semgrep-rules.")[-1]
               line = f"{r['extra']['severity']} {rule} | {r['path']}:{r['start']['line']}"
-              if r["extra"]["severity"] == "ERROR" and meta.get("category") == "security" and "audit" not in sub:
+              security = meta.get("category") == "security" and "audit" not in sub
+              if r["extra"]["severity"] == "ERROR" and (own or security):
                   blocking.append(line)
               else:
                   other.append(line)
@@ -209,7 +230,7 @@ jobs:
               print(f"::error title=Semgrep::{line}")
           text = [f"### Semgrep: {len(blocking)} blocking, {len(other)} other findings", ""]
           if blocking:
-              text += ["**Blocking** (ERROR-severity security rule, not an audit rule)", ""]
+              text += ["**Blocking** (ERROR-severity security rule, not an audit rule, or one of the repo's own rules)", ""]
               text += [f"- {x}" for x in blocking] + [""]
           if other:
               text += ["<details><summary>Other findings (not blocking)</summary>", ""]
