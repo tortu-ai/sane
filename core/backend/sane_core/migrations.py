@@ -167,7 +167,16 @@ def _run(
             context.run_migrations()
 
     async def online() -> None:
-        engine = create_async_engine(url, poolclass=pool.NullPool)
+        # search_path = public: Postgres's default path starts with "$user", so
+        # with a database user named like the track's schema ("bugout"), that
+        # schema would be the connection's default one. Alembic compares the
+        # default schema as "no schema", and `alembic check` and autogenerate
+        # would then see every one of the track's tables as missing.
+        engine = create_async_engine(
+            url,
+            poolclass=pool.NullPool,
+            connect_args={"server_settings": {"search_path": "public"}},
+        )
         try:
             async with engine.connect() as connection:
                 await connection.run_sync(migrate)
