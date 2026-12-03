@@ -113,7 +113,7 @@ use `sanitize_html`.
 - Required secrets validated at startup (`sane_core/config.py`). Missing → startup fails loudly.
 - Sane refuses to start (outside `ENV=test`) when no sign-in method works once the plugins are loaded, e.g. `AUTH_PASSWORD_ENABLED=false` with the oauth-connect plugin disabled, or with no OAuth provider configured and no mail backend for magic links (`sane_core.auth.methods`).
 - Rotate any secret that may have been exposed (committed to git, leaked in logs, shared insecurely).
-- `CONNECTIONS_MASTER_KEY` is the most sensitive secret — losing it makes every stored Connection credential unrecoverable. Back it up independently of the database backups, on different media.
+- `CONNECTIONS_MASTER_KEY` is the most sensitive secret — losing it makes every stored Connection credential unrecoverable. Back it up independently of the database backups, on different media (the restic backups in [BACKUPS.md](BACKUPS.md) don't hold it, and `RESTIC_PASSWORD` needs the same care).
 
 ---
 
