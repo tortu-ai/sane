@@ -2,9 +2,10 @@
 """Which sign-in methods actually work, and the startup check that one does.
 
 A method works when the login page would offer it: password sign-in when
-``AUTH_PASSWORD_ENABLED`` is on; Google, Microsoft and magic link only when
-the oauth-connect plugin is loaded *and* the method's flag is on with its
-credentials set (magic link needs a mail backend). ``GET /auth/providers``
+``AUTH_PASSWORD_ENABLED`` is on; the one-click demo sign-in when ``DEMO`` is
+on; Google, Microsoft and magic link only when the oauth-connect plugin is
+loaded *and* the method's flag is on with its credentials set (magic link
+needs a mail backend). ``GET /auth/providers``
 and the startup check read the same answer, so they can't disagree.
 
 Settings already refuse a configuration with every method off. They can't
@@ -40,10 +41,12 @@ class SignInMethods:
     password: bool
     magic_link: bool
     oauth: tuple[str, ...]
+    # The one-click "try the demo" sign-in (sane_core.auth.demo), DEMO on.
+    demo: bool = False
 
     @property
     def any(self) -> bool:
-        return self.password or self.magic_link or bool(self.oauth)
+        return self.password or self.magic_link or bool(self.oauth) or self.demo
 
 
 class NoSignInMethodError(RuntimeError):
@@ -63,6 +66,7 @@ def available_sign_in_methods(settings: Settings) -> SignInMethods:
         password=settings.password_effectively_enabled,
         magic_link=magic_link,
         oauth=tuple(oauth),
+        demo=settings.demo,
     )
 
 
@@ -85,7 +89,10 @@ def _magic_link_reason(settings: Settings) -> str:
 
 def _reasons(settings: Settings) -> list[str]:
     """Say why each method is unavailable (only called when none is)."""
-    reasons = ["password sign-in is off (AUTH_PASSWORD_ENABLED=false)"]
+    reasons = [
+        "password sign-in is off (AUTH_PASSWORD_ENABLED=false)",
+        "this isn't a demo site, so there is no demo sign-in (DEMO=false)",
+    ]
     if plugin_registry.get(SIGN_IN_PLUGIN_ID) is None:
         what = "the oauth-connect plugin (Google, Microsoft and magic-link sign-in)"
         if SIGN_IN_PLUGIN_ID in settings.plugins_disabled:

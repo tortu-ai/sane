@@ -116,6 +116,40 @@ def test_console_magic_link_counts_in_development() -> None:
     check_sign_in_methods(settings)
 
 
+@pytest.mark.usefixtures("plugin_missing")
+def test_demo_sign_in_alone_starts() -> None:
+    """A demo site with passwords off and no OAuth still has the demo sign-in."""
+    settings = _settings(demo=True)
+    check_sign_in_methods(settings)
+    found = available_sign_in_methods(settings)
+    assert (found.demo, found.password, found.magic_link, found.oauth) == (True, False, False, ())
+
+
+def test_settings_refuse_every_method_off_unless_demo() -> None:
+    with pytest.raises(ValueError, match="or DEMO"):
+        _settings()
+    assert _settings(demo=True).demo
+
+
+@pytest.mark.usefixtures("plugin_missing")
+def test_the_app_factory_starts_a_demo_site_with_only_the_demo_sign_in(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ENV", "development")
+    monkeypatch.setenv("CONNECTIONS_MASTER_KEY", Fernet.generate_key().decode())
+    monkeypatch.setenv("AUTH_PASSWORD_ENABLED", "false")
+    monkeypatch.setenv("AUTH_GOOGLE_ENABLED", "false")
+    monkeypatch.setenv("AUTH_MICROSOFT_ENABLED", "false")
+    monkeypatch.setenv("AUTH_MAGIC_LINK_ENABLED", "false")
+    monkeypatch.setenv("SANE_PLUGINS_DISABLED", SIGN_IN_PLUGIN_ID)
+    monkeypatch.setenv("DEMO", "true")
+    get_settings.cache_clear()
+    try:
+        assert create_sane_app() is not None
+    finally:
+        get_settings.cache_clear()
+
+
 # --- Combinations that refuse to start ---------------------------------------
 
 
@@ -132,6 +166,7 @@ def test_plugin_disabled_with_passwords_off_refuses(env: str) -> None:
     assert "No sign-in method works" in message
     assert "AUTH_PASSWORD_ENABLED=false" in message
     assert "turned off in SANE_PLUGINS_DISABLED" in message
+    assert "DEMO=false" in message
 
 
 @pytest.mark.usefixtures("plugin_missing")
