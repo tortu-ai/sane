@@ -148,6 +148,14 @@ class Settings(BaseSettings):
     email_from: str = Field(default="")
     magic_link_expire_minutes: int = Field(default=15, ge=1, le=120)
 
+    # --- App email (sane_core.email) ---------------------------------------
+    # The app's id ("bugout"): the owner id of its app-owned connections.
+    # send_email uses the app's email connection unless it is given a group.
+    app_id: str = Field(default="")
+    # connection (send through an smtp or resend connection) | console (log
+    # the message and keep it in memory; development and tests only).
+    email_backend: Literal["connection", "console"] = Field(default="connection")
+
     # FR-013 rate limits on magic-link request.
     magic_link_rate_limit_per_email: int = Field(default=5, ge=1, le=1000)
     magic_link_rate_limit_per_ip: int = Field(default=20, ge=1, le=10000)
@@ -782,6 +790,12 @@ class Settings(BaseSettings):
                     "MUST NOT be used in production."
                 )
                 raise ValueError(msg)
+
+        if self.email_backend == "console" and prod:
+            msg = (
+                "EMAIL_BACKEND=console is for development only and MUST NOT be used in production."
+            )
+            raise ValueError(msg)
 
         # At-least-one-effectively-enabled gate.
         any_enabled = (
