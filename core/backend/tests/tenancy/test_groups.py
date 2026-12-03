@@ -43,7 +43,6 @@ def _fresh_access() -> None:
 
 @pytest.fixture
 async def db(db_session: AsyncSession) -> AsyncSession:
-    await db_session.execute(text("PRAGMA foreign_keys=ON"))
     return db_session
 
 
