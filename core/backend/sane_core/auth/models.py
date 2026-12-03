@@ -205,7 +205,7 @@ class MagicLinkToken(Base):
     ``token_hash`` stores SHA-256 of the raw token (Constitution III: never
     JWT for local auth; tokens at rest are hashes, not raw values).
     ``used_at`` is set exactly once on consumption via an atomic UPDATE
-    (see :mod:`sane_core.auth.magic_link`). Issuing a new link invalidates all
+    (see :mod:`sane_core.plugins.builtin.oauth_connect.magic_link`). Issuing a new link invalidates all
     prior unexpired links for the same email (newest wins — Slack/Notion
     pattern, FR-006).
 

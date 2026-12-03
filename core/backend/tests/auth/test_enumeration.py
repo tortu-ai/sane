@@ -31,13 +31,16 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from sane_core.auth import magic_link as magic_link_mod
 from sane_core.auth.email import MagicLinkProvider
-from sane_core.auth.magic_link import NEUTRAL_REQUESTED_DETAIL, reset_rate_limiters
 from sane_core.auth.service import create_user
 from sane_core.config import get_settings
 from sane_core.database import get_db, reset_engine
 from sane_core.main import create_app
+from sane_core.plugins.builtin.oauth_connect import magic_link as magic_link_mod
+from sane_core.plugins.builtin.oauth_connect.magic_link import (
+    NEUTRAL_REQUESTED_DETAIL,
+    reset_rate_limiters,
+)
 
 # ---------------------------------------------------------------------------
 # Helpers
