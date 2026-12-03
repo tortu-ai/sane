@@ -17,24 +17,6 @@ which use the same procedure with elevated priority.
 
 ### Added
 
-- **`oauth-connect` plugin** (`sane_core.plugins.builtin.oauth_connect`). Google,
-  Microsoft and magic-link sign-in moved out of `sane_core.auth` into a
-  built-in plugin that is on by default (built-ins load without a pin; every
-  app needs sign-in). `SANE_PLUGINS_DISABLED=oauth-connect` leaves password
-  sign-in only, and `GET /api/v1/auth/providers` then lists password alone.
-  URLs, cookies, notices, account linking and rate limits are unchanged.
-- **`APP_BASE_URL`** setting: the public origin OAuth redirect URIs are built
-  on. Empty means the first `ALLOWED_ORIGINS` entry.
-- **Connecting outside accounts** (oauth-connect plugin). A signed-in user
-  connects a Google account through `GET /api/v1/auth/connect/google/start`;
-  the callback stores its refresh token in the Connections store (type
-  `google-oauth`, encrypted) and returns to an app path with `connected=` or
-  `connect_error=`. Same state, PKCE and config-built redirect URI as
-  sign-in, and the flow is bound to the user who started it.
-  `GET /api/v1/auth/connect/providers` lists what this install can connect.
-  Settings: `OAUTH_CONNECT_GOOGLE_ENABLED`, `OAUTH_CONNECT_GOOGLE_CLIENT_ID` /
-  `_SECRET` (falling back to the Google sign-in client) and
-  `OAUTH_CONNECT_GOOGLE_SCOPES`.
 - **Maps plugin** (`plugins/maps`, package `sane-plugin-maps` 0.1.0, opt-in:
   fills no socket). Apps register layers (GeoJSON URL, ArcGIS
   FeatureServer/MapServer layer with paging, or inline features) with style
@@ -108,11 +90,6 @@ which use the same procedure with elevated priority.
   a valid Fernet key (it may be empty only with `ENV=test`); before, a missing
   key only failed when a stored credential was first used. `sane init`
   generates one. Upgrading: set the key before restarting on this version.
-- **OAuth redirect URIs come from configuration, not the Host header.** The
-  callback URI sent to Google or Microsoft was built from the request, so a
-  forged Host header could change it. It is now `APP_BASE_URL` (or the first
-  `ALLOWED_ORIGINS` entry) plus the route path, the same at authorize and at
-  the code exchange; the copy in the state cookie is no longer read.
 
 ### Changed
 
@@ -120,10 +97,6 @@ which use the same procedure with elevated priority.
   GitHub never ran them, to the repo root as `core.yml`, `core-security.yml`,
   `core-release.yml` (now on `core/v*` tags) and `core-deploy.yml` (manual only
   until its droplet steps are checked against the monorepo).
-- **OAuth sign-in runs on Authlib.** The state and PKCE verifier come from
-  Authlib, the authorization URL from its grant-URI builder, the code
-  exchange from its `AsyncOAuth2Client`, and ID-token claims are checked by
-  its `CodeIDToken`, replacing the hand-written httpx code.
 
 ### Next up
 
