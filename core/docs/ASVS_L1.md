@@ -1,0 +1,237 @@
+# OWASP ASVS Level 1 Checklist
+
+> **Standard:** OWASP Application Security Verification Standard **5.0.0**,
+> Level 1 (70 requirements).
+> **Source:** the 5.0.0 release files in the OWASP ASVS GitHub repository
+> (github.com/OWASP/ASVS, `5.0/docs_en/OWASP_Application_Security_Verification_Standard_5.0.0_en.csv`,
+> rows with level 1), plus `5.0/en/0x92-Appendix-C_Cryptography.md` for the
+> approved, legacy and disallowed algorithms. Read on 3 December 2026.
+> **Checked against:** `main` at `b41ba3b` (3 December 2026).
+
+This is a code checklist: it says what Sane's source does for each ASVS Level 1
+requirement and where to see it. It does not audit any running server. Checks
+of a live deploy (its TLS, certificates, headers, logs) belong in a private
+operations repository, not here.
+
+## Scope
+
+- **In scope:** the sane-core backend (`core/backend/sane_core`), the core
+  screens (`core/frontend`) and the bundled deploy files (`core/deploy`).
+- **Out of scope:** the `sane` CLI (a developer tool), plugins under
+  `plugins/`, apps built on Sane, and live servers.
+
+## How to read it
+
+- **Status** is one of **Met**, **Met once #N merges** (only an open pull
+  request supplies it), **Partly met**, **Not met** or **N/A** (with the
+  reason).
+- **Evidence** names files, functions and tests on `main`. Paths are short:
+  `sane_core/...` and `tests/...` are under `core/backend/`, `frontend/...`
+  is `core/frontend/`, `deploy/...` is `core/deploy/` and `docs/...` is
+  `core/docs/`. A test is written `file::test_name`.
+- **Open PRs** notes open pull requests that change the answer or add to the
+  evidence. None of them is needed for a row marked Met. No requirement is
+  met only by an open pull request today, so no row reads "Met once #N
+  merges".
+
+## Summary
+
+| Status | Count |
+|---|---|
+| Met | 43 |
+| Met once #N merges | 0 |
+| Partly met | 11 |
+| Not met | 4 |
+| N/A | 12 |
+| **Total** | **70** |
+
+The Partly met and Not met rows are collected under [Gaps](#gaps).
+
+## V1 Encoding and Sanitization
+
+| ID | Requirement | Status | Evidence on main | Open PRs |
+|---|---|---|---|---|
+| V1.2.1 | Encode output for the context it lands in (HTML, attributes, CSS, headers). | Met | The API answers JSON only (FastAPI); the screens render through React, which escapes text. The invite email escapes every value (`sane_core/tenancy/router.py`, `html.escape`). Theme CSS values must pass `sane_core/render/css.py` `validate_css_tokens`. The sign-in email puts its link in unescaped (`sane_core/auth/email/resend.py` `_render_html`), but the link is built only from configuration and a hex token (`magic_link._build_link`). Test `tests/test_render_gate.py::test_themes_api_rejects_malicious_css_end_to_end`. | #29 adds lint and Semgrep rules against raw HTML sinks. |
+| V1.2.2 | Encode untrusted data in URLs, and allow only safe URL schemes. | Met | `sane_core/net/links.py` `validate_link` and the `SafeLink` type (http and https only, no user name or password). The HTML sanitizer allows only http, https and mailto links (`sane_core/render/sanitizer.py` `ALLOWED_URL_SCHEMES`). Post-sign-in targets are re-checked as app-relative (`sane_core/plugins/builtin/oauth_connect/flows.py` `validated_next`). Tests `tests/test_net_links.py::test_refuses_other_links`, `tests/test_render_gate.py::test_safehtml_strips_javascript_scheme_href`, `tests/auth/test_oauth_google.py::test_callback_rejects_sealed_cookie_scheme_relative_next`. | |
+| V1.2.3 | Escape data in generated JavaScript and JSON. | Met | JSON is only ever serialized by FastAPI and Pydantic, never built as a string. No script is generated: the strict policy is `script-src 'none'` (`sane_core/render/response.py` `STRICT_CSP`). | |
+| V1.2.4 | Use parameterized queries or an ORM against database injection. | Met | SQLAlchemy ORM and Core expressions only; `sane_core` has no raw SQL text query and no `exec_driver_sql`. Group-scoped reads go through `sane_core/tenancy/filter.py` `scope_to_tenant`. | |
+| V1.2.5 | Protect operating system command calls against injection. | N/A | `sane_core` runs no operating system commands (no `subprocess` or `os.system`). | |
+| V1.3.1 | Sanitize untrusted HTML with a well-known library. | Met | `sane_core/render/sanitizer.py` `SafeHtml` and `sanitize_html` (nh3 allowlist, `docs/adr/ADR_S0017_HTML_Sanitizer_nh3.md`); content sanitizes `body_html` on write and on read (`sane_core/content/schemas.py`). Tests `tests/test_render_gate.py::test_safehtml_neutralizes_script_and_event_handlers`, `::test_content_api_neutralizes_xss_end_to_end`. | #29 adds `sane_core/security/html.py` and a frontend `SafeHtml` component. |
+| V1.3.2 | Avoid `eval()` and other dynamic code execution. | Met | No `eval`, `exec` or `new Function` in `sane_core` or in `frontend/app`, `frontend/components` and `frontend/lib`. Markdown blocks render through react-markdown without `rehype-raw` (`frontend/components/plugin-page/blocks/ProseBlock.tsx`). | #29's Semgrep rules check this in CI. |
+| V1.5.1 | Configure XML parsers to refuse external entities (XXE). | N/A | Sane parses no XML; no XML library is imported in `sane_core`. | |
+
+## V2 Validation and Business Logic
+
+| ID | Requirement | Status | Evidence on main | Open PRs |
+|---|---|---|---|---|
+| V2.1.1 | Document the input validation rules for each data item. | Partly met | The rules live in the Pydantic request models (for example `sane_core/auth/schemas.py`, `sane_core/connections/schemas.py`) and in the settings validators (`sane_core/config.py`), and they show in the OpenAPI schema, which is served outside production only (`sane_core/main.py`). There is no written list of validation rules beyond the code. | |
+| V2.2.1 | Validate input against allowlists, patterns, ranges or an expected structure. | Met | Pydantic constraints on every body: `RegisterRequest` length limits, `MagicLinkVerify` 64-hex pattern, `ProfileUpdate` with `extra="forbid"` and a language allowlist (`sane_core/users/languages.py`), `SafeLink`. Tests `tests/test_auth_router.py::test_register_rejects_invalid_email`, `tests/users/test_languages.py`. | |
+| V2.2.2 | Enforce validation at a trusted service layer, not only in the client. | Met | Every API body is a Pydantic model checked in the backend. The login form's Zod schema (`frontend/app/login/page.tsx`) is there for usability only. | |
+| V2.3.1 | Run business flows only in their expected order, without skipped steps. | Met | The OAuth callback needs the sealed state cookie from its start step (`sane_core/plugins/builtin/oauth_connect/oauth.py` `callback`). Magic links are single use (`magic_link.claim_token`). Invites and join requests move only from pending to accepted or approved (`sane_core/tenancy/groups.py`). Tests `tests/auth/test_oauth_google.py::test_callback_tampered_state_redirects_with_invalid`, `tests/auth/test_magic_link.py::test_verify_second_use_returns_neutral_401`, `tests/tenancy/test_join_requests.py`. | #38 adds a pending session that signs nobody in until its second step. |
+
+## V3 Web Frontend Security
+
+| ID | Requirement | Status | Evidence on main | Open PRs |
+|---|---|---|---|---|
+| V3.2.1 | Stop browsers rendering a response in the wrong context. | Partly met | API responses carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and a `default-src 'none'` policy from `SecurityHeadersMiddleware` (`sane_core/render/response.py`); `render_html` is the only HTML producer. Tests `tests/test_security_defaults.py::test_hardening_headers_on_every_response`, `tests/test_render_gate.py::test_csp_header_present_on_response`. The Next.js screens set none of these headers (`frontend/next.config.ts`), and in the bundled HTTPS server nginx sends only HSTS: its own `add_header` (`deploy/docker/nginx.https.conf`) stops the `add_header` lines in `deploy/docker/nginx.conf` from being inherited. | |
+| V3.2.2 | Show text with safe rendering, never as HTML. | Met | The screens render text through React, which escapes it; there is no `dangerouslySetInnerHTML` in the frontend sources; `ProseBlock.tsx` renders Markdown without raw HTML. | #29 adds an ESLint and Semgrep gate on raw HTML sinks. |
+| V3.3.1 | Cookies have `Secure` and a `__Host-` or `__Secure-` name prefix. | Partly met | `sane_session` and `oauth_state` are httpOnly and SameSite=Lax, and `Secure` in production only (`sane_core/auth/router.py` `_set_session_cookie`, `sane_core/plugins/builtin/oauth_connect/flows.py` `set_state_cookie`). Neither name has a `__Host-` or `__Secure-` prefix. | |
+| V3.4.1 | Send HSTS on every response with a max-age of at least a year. | Met | The backend sends HSTS with a one-year max-age in production (`sane_core/render/response.py` `_hardening_headers`, switched on in `sane_core/main.py`); the bundled nginx HTTPS server sends a two-year max-age with `includeSubDomains` (`deploy/docker/nginx.https.conf`). Test `tests/test_security_defaults.py::test_hsts_when_asked_and_handler_headers_win`. | |
+| V3.4.2 | Fix the CORS allowed origin, or check it against an allowlist. | Met | `CORSMiddleware` takes `ALLOWED_ORIGINS` (`sane_core/main.py`); production refuses wildcards and plain-http origins (`sane_core/config.py` `_validate_origins`). Tests `tests/test_config.py::test_cors_wildcard_rejected_in_production`, `tests/test_security_defaults.py::test_production_refuses_non_https_origins`. | |
+| V3.5.1 | Check that state-changing cross-origin requests come from the app (CSRF). | Met | `OriginCheckMiddleware` (`sane_core/security/csrf.py`) refuses a POST, PUT, PATCH or DELETE whose `Origin` (or `Referer`) is not allowed, on top of the SameSite=Lax cookie. A request with neither header passes, since only non-browser clients send that. Tests `tests/test_security_defaults.py::test_unsafe_request_from_another_origin_is_refused`, `::test_origin_wins_over_referer`. | #26 adds a narrow exemption for the OAuth `form_post` callback. |
+| V3.5.2 | If CORS preflight is the CSRF defence, make sure it can't be skipped. | N/A | Sane doesn't rely on preflight; it checks the origin of every unsafe request (V3.5.1). | |
+| V3.5.3 | Use POST, PUT, PATCH or DELETE for sensitive actions, not GET. | Met | Sign-in, logout, profile, group, invite, connection and key changes are POST, PATCH or DELETE routes (for example `sane_core/auth/router.py` `logout`). The GET routes that start or finish an OAuth flow need the sealed state cookie (`oauth.py` `authorize` and `callback`, `connect.py`). | |
+
+## V4 API and Web Service
+
+| ID | Requirement | Status | Evidence on main | Open PRs |
+|---|---|---|---|---|
+| V4.1.1 | Every response body has a matching Content-Type, with a charset where needed. | Met | JSON through FastAPI (`application/json`), errors through `sane_core/errors.py` `error_response`, HTML only through `render_html` (`text/html; charset=utf-8`), the SSO public key as `application/x-pem-file` (`sane_core/api/v1/well_known.py`). | |
+| V4.4.1 | Use WSS for every WebSocket. | N/A | Sane has no WebSocket endpoints. | |
+
+## V5 File Handling
+
+| ID | Requirement | Status | Evidence on main | Open PRs |
+|---|---|---|---|---|
+| V5.2.1 | Accept only file sizes the app can process. | N/A | sane-core has no file upload endpoint; the media store (`sane_core/storage/media_store.py`) isn't wired to any route. The bundled nginx caps request bodies at 2 MB (`deploy/docker/nginx.https.conf`). | |
+| V5.2.2 | Check an accepted file's extension and contents. | N/A | No file upload endpoint (V5.2.1). | |
+| V5.3.1 | Never execute uploaded files kept in a public folder. | N/A | No uploads, and `LocalDiskMediaStore` writes outside any folder a server serves. | |
+| V5.3.2 | Build file paths from generated ids, not user-supplied names. | Met | Stored files are named by generated ids that are checked before any file access (`sane_core/storage/media_store.py` `_new_storage_id`, `_is_valid_storage_id`). URLs a user gives are checked before Sane fetches them (`sane_core/net/url_guard.py` `check_outbound_url`). Tests `tests/storage/test_media_store.py::test_bad_storage_ids_never_touch_the_filesystem`, `tests/test_registry_ssrf.py`. | |
+
+## V6 Authentication
+
+| ID | Requirement | Status | Evidence on main | Open PRs |
+|---|---|---|---|---|
+| V6.1.1 | Document how rate limits and anti-automation stop brute force, and how they avoid malicious lockout. | Partly met | `docs/SECURITY.md` ("Rate limits", "Magic link rate limiting", "Deploy-Time Decisions") gives the limits and their `RATE_LIMIT_*` settings. It doesn't say how malicious account lockout is avoided (the limits are keyed by IP, so there is no per-account lockout) or how credential stuffing from many addresses is handled. | #38 documents the limits on two-step codes. |
+| V6.2.1 | Passwords are at least 8 characters (15 recommended). | Met | `RegisterRequest.password` has `min_length=8` (`sane_core/auth/schemas.py`). Test `tests/test_auth_router.py::test_register_rejects_short_password`. The 15-character recommendation is not enforced. | |
+| V6.2.2 | Users can change their password. | Not met | There is no password change route or screen; `sane_core/auth/router.py` has register, login, logout and profile only. | |
+| V6.2.3 | Changing a password needs the current and the new password. | Not met | No password change exists (V6.2.2). | |
+| V6.2.4 | Check new passwords against at least the top 3000 common passwords. | Not met | Registration checks length only (`RegisterRequest`); there is no common-password list. | |
+| V6.2.5 | Allow passwords of any composition, with no character-class rules. | Met | Only length is checked, in `RegisterRequest` and in the login form's Zod schema (`frontend/app/login/page.tsx`). | |
+| V6.2.6 | Password fields use `type=password`. | Met | The password input in `frontend/app/login/page.tsx` has `type="password"`. | |
+| V6.2.7 | Allow paste, browser password helpers and password managers. | Met | The login form sets `autoComplete` to `current-password` or `new-password` and blocks no paste (`frontend/app/login/page.tsx`). | |
+| V6.2.8 | Verify the password exactly as typed, with no truncation or case change. | Met | `sane_core/auth/service.py` `hash_password` and `verify_and_upgrade_password` pass the password unchanged to Argon2id (pwdlib); more than 256 characters is refused with a 422, never cut. An account still on a legacy bcrypt hash is subject to bcrypt's 72-byte input limit until its next sign-in rehashes it. Test `tests/test_auth_router.py::test_login_upgrades_a_legacy_bcrypt_hash`. | |
+| V6.3.1 | Implement the documented controls against credential stuffing and brute force. | Met | `rate_limit("login")` and `rate_limit("register")` on the password routes (`sane_core/auth/router.py`, `sane_core/security/ratelimit.py`), limits on magic-link verify, and per-email and per-IP windows on magic-link requests (`magic_link._check_rate_limits`). Tests `tests/test_security_ratelimit.py::test_login_is_rate_limited`, `::test_register_is_rate_limited`, `::test_magic_link_verify_is_rate_limited`. Counts are per worker unless `RATE_LIMIT_STORAGE_URI` is set. | |
+| V6.3.2 | No default accounts such as root or admin. | Met | Migrations seed roles and a config row but no user (`alembic/versions/`); admin rights are granted to a named user with `python -m sane_core.cli admin grant` (`sane_core/cli/admin.py`). | #36 adds a seeded demo user that can sign in only when `DEMO` is on (404 otherwise). |
+| V6.4.1 | System-made sign-in codes are random, expire soon or after first use, and never become the long-term password. | Met | Sane makes no initial passwords. Magic-link tokens: `secrets.token_hex(32)`, 15 minutes, single use, SHA-256 at rest (`magic_link.issue_token`, `claim_token`). Invite tokens: `secrets.token_urlsafe(32)`, 7 days, single use (`sane_core/tenancy/groups.py`). Tests `tests/auth/test_magic_link.py::test_verify_second_use_returns_neutral_401`, `::test_verify_expired_token_returns_neutral_401`, `tests/tenancy/test_groups.py::test_unusable_invites_look_the_same`. | |
+| V6.4.2 | No password hints or secret questions. | Met | Sane has no hint or security-question feature. | |
+
+## V7 Session Management
+
+| ID | Requirement | Status | Evidence on main | Open PRs |
+|---|---|---|---|---|
+| V7.2.1 | Verify session tokens in a trusted backend. | Met | `sane_core/auth/deps.py` `get_current_user` looks up the token's SHA-256 in the database (`sane_core/auth/service.py` `get_session_by_token`). The frontend's `middleware.ts` only checks the cookie exists; the backend checks every call. Test `tests/test_auth_router.py::test_me_with_invalid_cookie_returns_401`. | |
+| V7.2.2 | Use dynamically generated session tokens, not static API keys. | Met | A random reference token per session (`create_session`). Service keys (`sane_core/service_keys/`) are for machine clients and are never user sessions. | |
+| V7.2.3 | Reference tokens are unique, from a CSPRNG, with at least 128 bits. | Met | `generate_session_token` is `secrets.token_hex(32)` (256 bits). Tests `tests/test_auth_service.py::test_generate_session_token_is_64_hex_chars`, `::test_generate_session_token_is_unique`. | |
+| V7.2.4 | Issue a new session token at sign-in and end the current one. | Partly met | Every sign-in method creates a new session and token (`create_session`; test `tests/test_auth_router.py::test_login_creates_new_session_each_time`). A session cookie the browser already held is not ended when it signs in again (password `login`, magic-link `verify_link`, OAuth `_sign_in`). | #38 rotates the token when a two-step sign-in completes. |
+| V7.4.1 | Logout and expiry stop any further use of the session. | Met | `logout` deletes the session row (`delete_session_by_token`); expiry is checked on every read (`Session.is_expired`). Tests `tests/test_auth_router.py::test_logout_invalidates_session`, `::test_me_with_expired_session_returns_401`. | |
+| V7.4.2 | Disabling or deleting an account ends all its sessions. | Met | `sane_core/users/service.py` `soft_delete_user` deletes every session; `get_session_by_token` refuses a deleted user's session; `AccountDeletedError` stops every sign-in method. Tests `tests/users/test_soft_delete.py::test_soft_delete_ends_sessions_revokes_invites_and_keeps_rows`, `::test_a_leftover_session_no_longer_authenticates`, `::test_no_sign_in_path_opens_a_session`. | #22 (delete my data) and #26 (deleted-account magic link) build on this. |
+
+## V8 Authorization
+
+| ID | Requirement | Status | Evidence on main | Open PRs |
+|---|---|---|---|---|
+| V8.1.1 | Document the function-level and data-level authorization rules. | Partly met | The rules are written in code docstrings (`sane_core/access/registry.py`, `sane_core/access/checker.py`, `sane_core/tenancy/filter.py`) and in parts of `docs/DATA_MODEL.md` (service keys, join requests). No single document lists each role's permissions and the data rules. | #32 adds the group isolation rules to `docs/SECURITY.md`; #38 lists the admin permissions. |
+| V8.2.1 | Restrict function-level access to consumers with explicit permission. | Met | `require_permission` (`sane_core/access/deps.py`) and `check_permission` (`sane_core/access/checker.py`); developer tools need `is_sane_admin` (`sane_core/dev/deps.py` `require_dev_tools`); service keys need `require_service_permission` (`sane_core/service_keys/deps.py`); signed-in routes take `CurrentUser`. Tests `tests/access/test_checker.py::test_roles_decide`, `::test_non_members_and_other_statuses_are_refused`, `::test_unknown_permission_raises`. | #39 adds admin routes behind these checks. |
+| V8.2.2 | Restrict data access to permitted items (IDOR, BOLA). | Met | Group rows are read through `scope_to_tenant` (`sane_core/tenancy/filter.py`) behind `TenancyMiddleware` (`sane_core/tenancy/middleware.py`); connections are filtered by owner (`sane_core/connections/service.py` `list_connections`, `get_connection`). Tests `tests/tenancy/test_isolation.py::test_scoped_reads_are_tenant_isolated_over_http`, `tests/tenancy/test_adversarial.py::test_cross_persona_same_tenant_is_absent`, `tests/test_connections_router.py::test_get_others_connection_returns_404`. | #32 runs a route-driven isolation suite as its own CI job. |
+| V8.3.1 | Enforce authorization in a trusted service layer, not in the client. | Met | Every check above runs in the backend. The frontend's `middleware.ts` only sends signed-out visitors to `/login` and is not a control. | |
+
+## V9 Self-contained Tokens
+
+| ID | Requirement | Status | Evidence on main | Open PRs |
+|---|---|---|---|---|
+| V9.1.1 | Check a token's signature before trusting its contents. | Met | OIDC ID tokens are checked against the provider's key set before any claim is read (`sane_core/plugins/builtin/oauth_connect/oauth.py` `_verify_id_token`); SSO tokens by `sane_core/auth/sso.py` `validate_token` (PyJWT). Tests `tests/auth/test_oauth_google.py::test_callback_bad_id_token_signature_redirects_with_invalid`, `tests/test_auth_sso.py::test_token_forged_signature_rejected`. | |
+| V9.1.2 | Allow only listed algorithms per context, never `none`. | Partly met | SSO pins `algorithms=["RS256"]` (`sso.validate_token`). `_verify_id_token` passes no algorithm list and relies on the JOSE library's default set. | |
+| V9.1.3 | Take verification keys only from trusted, preconfigured sources. | Met | Each provider's key-set URL is fixed in code (`oauth.py`, the Google entry and `_microsoft_provider`), never read from a token header. The SSO key comes from the configured `SSO_PRIVATE_KEY_PATH` (`sso.ensure_keypair`), which refuses to generate keys in production. Test `tests/test_auth_sso.py::test_ensure_keypair_fails_loudly_in_production`. | |
+| V9.2.1 | Accept a token only within its validity time span. | Met | ID tokens: `exp` is required and checked with zero leeway (`_verify_id_token`); SSO: PyJWT checks `exp` (`validate_token`). Tests `tests/auth/test_oauth_google.py::test_callback_expired_id_token_redirects_with_invalid`, `tests/test_auth_sso.py::test_expired_token_rejected`. | |
+
+## V10 OAuth and OIDC
+
+| ID | Requirement | Status | Evidence on main | Open PRs |
+|---|---|---|---|---|
+| V10.4.1 | Authorization server: exact-match redirect URI allowlist per client. | N/A | Sane is an OAuth client (Google and Microsoft sign-in, connections), not an authorization server. The SSO helper (`sane_core/auth/sso.py` `issue_token`) mints tokens but has no authorization endpoint, codes or refresh tokens, and no route calls it. | |
+| V10.4.2 | Authorization server: authorization codes are single use. | N/A | Not an authorization server (V10.4.1). | |
+| V10.4.3 | Authorization server: authorization codes are short-lived. | N/A | Not an authorization server (V10.4.1). | |
+| V10.4.4 | Authorization server: each client gets only the grants it needs, never implicit or password. | N/A | Not an authorization server (V10.4.1). | |
+| V10.4.5 | Authorization server: guard against refresh token replay for public clients. | N/A | Not an authorization server (V10.4.1). | |
+
+## V11 Cryptography
+
+| ID | Requirement | Status | Evidence on main | Open PRs |
+|---|---|---|---|---|
+| V11.3.1 | No insecure block modes (ECB) or weak padding such as PKCS#1 v1.5. | Partly met | Encryption is Fernet only (`cryptography`): no ECB and no RSA encryption. SSO tokens are signed RS256 (`sane_core/auth/sso.py` `ALGORITHM`), which is RSASSA-PKCS1-v1_5; ASVS 5.0 Appendix C lists that signature scheme as disallowed. | |
+| V11.3.2 | Use only approved ciphers and modes, such as AES-GCM. | Partly met | Fernet (AES-128-CBC with HMAC-SHA256, encrypt-then-MAC) protects stored connection credentials (`sane_core/connections/crypto.py`), the OAuth state cookie (`flows._fernet`) and encrypted media (`EncryptedFileMediaStore`). It is authenticated, but Appendix C lists AES-128 and CBC as legacy, not approved. | #38's two-step secrets also use these Fernet keys. |
+| V11.4.1 | Use only approved hash functions; never MD5. | Met | SHA-256 for stored token hashes (`hash_session_token`, magic-link `_hash_token`, `hash_service_key`, invite tokens), HMAC-SHA256 inside Fernet, Argon2id for passwords (`hash_password`); no MD5 or SHA-1 in `sane_core`. Test `tests/test_auth_service.py::test_hash_password_produces_argon2id_output`. | |
+
+## V12 Secure Communication
+
+| ID | Requirement | Status | Evidence on main | Open PRs |
+|---|---|---|---|---|
+| V12.1.1 | Enable only TLS 1.2 and 1.3, preferring the newest. | Met | `deploy/docker/nginx.https.conf` sets `ssl_protocols TLSv1.2 TLSv1.3`. | |
+| V12.2.1 | Use TLS for all client connections, with no fallback to plain HTTP. | Met | Port 80 answers only the ACME challenge and redirects everything else to HTTPS (`deploy/docker/nginx.conf`); HSTS (V3.4.1); production refuses plain-http origins (`sane_core/config.py` `_validate_origins`). Outbound calls in code (email provider, OAuth providers) use https URLs. | |
+| V12.2.2 | Use publicly trusted certificates. | Met | The bundled HTTPS server expects Let's Encrypt certificates (`deploy/docker/nginx.https.conf`, `core/DEPLOY.md`). | |
+
+## V13 Configuration
+
+| ID | Requirement | Status | Evidence on main | Open PRs |
+|---|---|---|---|---|
+| V13.4.1 | Deploy without source control metadata such as `.git`. | Met | The images copy only the backend and frontend source folders (`deploy/docker/Dockerfile.backend`, `deploy/docker/Dockerfile.frontend`), so no `.git` folder reaches them; nginx serves no files from disk except the ACME challenge folder (`deploy/docker/nginx.conf`). | |
+
+## V14 Data Protection
+
+| ID | Requirement | Status | Evidence on main | Open PRs |
+|---|---|---|---|---|
+| V14.2.1 | Keep sensitive data out of URLs and query strings. | Partly met | Session tokens travel only in the cookie, service keys only in the `Authorization` header (`sane_core/service_keys/deps.py`), and Sane's own access log records the route template, not the path or query (`sane_core/observability/access.py`). But the emailed magic-link token and the invite token sit in query strings (`magic_link._build_link`, `sane_core/tenancy/router.py`); both are single use, and the verify page sends the token to the API by POST (`frontend/app/auth/verify/page.tsx`). The bundled nginx log format records the full request line (`deploy/docker/nginx.conf` `log_format`). | |
+| V14.3.1 | Clear authenticated data from the client when the session ends. | Met | The signed-in user is held in memory only (`frontend/lib/stores/auth.ts`) and cleared on `logout` and on any 401 (`expireSession`); browser storage holds only the theme choice (next-themes). No `Clear-Site-Data` header is sent. | #37's opt-in PWA shell never caches `/api` or credentialed requests. |
+
+## V15 Secure Coding and Architecture
+
+| ID | Requirement | Status | Evidence on main | Open PRs |
+|---|---|---|---|---|
+| V15.1.1 | Document risk-based time frames for fixing vulnerable components and for routine updates. | Not met | `docs/SECURITY.md` says HIGH and CRITICAL audit findings fail the build, but sets no time frame for fixing them or for routine updates. | #30 widens scanning but adds no time frames. |
+| V15.2.1 | Keep components within the documented update and fix time frames. | Partly met | `pip-audit` and `pnpm audit --audit-level high` run on every push to main and weekly (`.github/workflows/core-security.yml`). With no documented time frames (V15.1.1) there is nothing to hold them to. | #30 runs the audits on every pull request too, and adds gitleaks, Semgrep and Trivy. |
+| V15.3.1 | Return only the fields a consumer needs. | Met | Routes declare Pydantic response models: `UserPublic` has no password hash, `ConnectionPublic` no credentials (`sane_core/auth/schemas.py`, `sane_core/connections/schemas.py`). Tests `tests/test_connections_router.py::test_create_github_connection_returns_public_shape`, `tests/test_auth_router.py::test_register_success_returns_user_and_sets_cookie`. | |
+
+## Gaps
+
+Each Partly met or Not met row, with what would close it. Nothing here is
+fixed by this checklist.
+
+- **V2.1.1** Write down the validation rules (or publish the OpenAPI schema as
+  the reference) in `docs/`.
+- **V3.2.1** Send `X-Content-Type-Options` and `X-Frame-Options` (and a CSP)
+  on the Next.js screens, from `next.config.ts` or by repeating the
+  `add_header` lines inside the nginx HTTPS server block.
+- **V3.3.1** Rename the cookies with the `__Host-` prefix (Secure, path `/`,
+  no Domain), which also needs a Secure cookie in development over https or a
+  development-only fallback name.
+- **V6.1.1** Say in `docs/SECURITY.md` that limits are per IP with no account
+  lockout, and how distributed credential stuffing is handled.
+- **V6.2.2** Add a password change route and screen.
+- **V6.2.3** Make that route require the current password as well as the new
+  one.
+- **V6.2.4** Check new passwords against a bundled list of at least 3000
+  common passwords at registration and change.
+- **V7.2.4** End the session in the presented cookie when any sign-in method
+  opens a new one.
+- **V8.1.1** Add one authorization document: each role's permissions and the
+  data-level rules (group scoping, owner-only connections, service keys).
+- **V9.1.2** Pass an explicit algorithm list (the providers' RS256) to the ID
+  token check.
+- **V11.3.1** Sign SSO tokens with an approved scheme (EdDSA, ES256 or PS256)
+  instead of RS256.
+- **V11.3.2** Move stored secrets and the state cookie to AES-256-GCM (or
+  another approved AEAD), with a re-encryption step like the existing key
+  rotation.
+- **V14.2.1** Move the magic-link and invite tokens to the URL fragment (or
+  exchange them at once), and keep query strings out of the nginx access log.
+- **V15.1.1** Add remediation time frames by severity, and a routine update
+  cadence, to `docs/SECURITY.md`.
+- **V15.2.1** Once V15.1.1 exists, track open audit findings against those
+  time frames.
+
+## Keeping it current
+
+Re-check a row when the code behind its evidence changes, and when the open
+pull requests named above merge. Update the commit at the top when the whole
+list is re-checked.
