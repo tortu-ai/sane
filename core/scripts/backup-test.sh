@@ -74,7 +74,7 @@ fi
 snapshot_count() {
     sb restic snapshots --json | python3 -c 'import json, sys; print(len(json.load(sys.stdin)))'
 }
-users_in() { psql -X -q -A -t --dbname="$1" -c 'SELECT count(*) FROM users'; }
+users_in() { psql -X -q -A -t --dbname="$1" -c 'SELECT count(*) FROM sane.users'; }
 file_list() { (cd "$1" && find . -type f -print0 | sort -z | xargs -0 sha256sum); }
 
 step "Make a Sane database with data and uploads"
