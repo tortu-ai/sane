@@ -40,6 +40,17 @@ which use the same procedure with elevated priority.
   else the user's only group. With no group, scoped routes answer
   `group_required` (403); exempt routes still work.
 
+- **Structured logs, request ids and error tracking** (`sane_core.observability`).
+  Every log line goes through structlog: JSON lines in production, readable
+  lines in development (`LOG_FORMAT`, `LOG_LEVEL`), each with the request id.
+  Every request gets an `X-Request-ID` (asgi-correlation-id; a valid incoming
+  one is kept), returned on the response, exposed to the browser through
+  CORS, and used as the error envelope's `trace_id`. One access line per
+  request (`http.request`: method, route template, status, duration; no query
+  strings, cookies or tokens) replaces uvicorn's, and lets Helm count each
+  app's traffic. sentry-sdk sends errors to GlitchTip only when `SENTRY_DSN`
+  is set, with `send_default_pii` off.
+
 ### Changed (breaking)
 
 - **`tenant_id` is a real foreign key to `tenants.id`** on `personas` and on
