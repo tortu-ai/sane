@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Header, HTTPException, Request, Response, status
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response, status
 from sqlalchemy.exc import IntegrityError
 
 from sane_core.auth.deps import SESSION_COOKIE_NAME, CurrentUser
@@ -29,6 +29,7 @@ from sane_core.auth.service import (
 )
 from sane_core.config import get_settings
 from sane_core.deps import DbSession
+from sane_core.security.ratelimit import client_ip, rate_limit
 
 router = APIRouter()
 
@@ -101,6 +102,7 @@ def _delete_session_cookie(response: Response) -> None:
     response_model=UserPublic,
     status_code=status.HTTP_201_CREATED,
     summary="Register a new user and log them in",
+    dependencies=[Depends(rate_limit("register"))],
 )
 async def register(
     payload: RegisterRequest,
@@ -133,7 +135,7 @@ async def register(
         db,
         user=user,
         user_agent=user_agent,
-        ip_address=request.client.host if request.client else None,
+        ip_address=client_ip(request),
     )
     _set_session_cookie(response, raw_token)
     return UserPublic.model_validate(user)
@@ -143,6 +145,7 @@ async def register(
     "/login",
     response_model=UserPublic,
     summary="Log in with email + password",
+    dependencies=[Depends(rate_limit("login"))],
 )
 async def login(
     payload: LoginRequest,
@@ -174,7 +177,7 @@ async def login(
         db,
         user=user,
         user_agent=user_agent,
-        ip_address=request.client.host if request.client else None,
+        ip_address=client_ip(request),
     )
     _set_session_cookie(response, raw_token)
     return UserPublic.model_validate(user)

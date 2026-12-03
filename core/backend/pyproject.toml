@@ -47,6 +47,10 @@ dependencies = [
     # sane_core.render.SafeHtml (sanitize-at-render for body_html). New dep →
     # requires an ADR + uv.lock regen (Constitution V) before this lands.
     "nh3>=0.2.18",
+    # Security — rate limits (slowapi, on the `limits` package) and response
+    # security headers (secure). Both MIT.
+    "slowapi>=0.1.10",
+    "secure>=2.0.2",
 ]
 
 # Built-ins ride the same discovery path external plugins will use

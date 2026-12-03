@@ -30,7 +30,7 @@ from collections import deque
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Header, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -45,6 +45,7 @@ from sane_core.auth.schemas import (
 from sane_core.auth.service import create_session, get_or_create_user_by_verified_email
 from sane_core.config import Settings, get_settings
 from sane_core.deps import DbSession
+from sane_core.security.ratelimit import client_ip, rate_limit
 
 logger = logging.getLogger(__name__)
 
@@ -298,6 +299,7 @@ def _require_enabled(settings: Settings) -> None:
     response_model=MagicLinkRequested,
     status_code=status.HTTP_202_ACCEPTED,
     summary="Request a magic-link sign-in URL",
+    dependencies=[Depends(rate_limit("magic_link_request"))],
 )
 async def request_link(
     payload: MagicLinkRequest,
@@ -306,17 +308,17 @@ async def request_link(
 ) -> MagicLinkRequested:
     """Always-202 neutral response per FR-009.
 
-    On rate-limit exceedance the response is byte-identical to the success
-    response (no ``Retry-After``); exceedance is logged server-side
-    without the email value (FR-013).
+    On the per-email / per-IP hourly windows (FR-013) the response is
+    byte-identical to the success response (no ``Retry-After``); exceedance
+    is logged server-side without the email value. Separately, the app-wide
+    per-IP burst limit (``RATE_LIMIT_MAGIC_LINK_REQUEST``) answers 429: it
+    counts by IP only, so it says nothing about any address.
     """
     settings = get_settings()
     _require_enabled(settings)
 
     email = _normalize_email(payload.email)
-    client_ip = request.client.host if request.client else None
-
-    reason = _check_rate_limits(email=email, client_ip=client_ip, settings=settings)
+    reason = _check_rate_limits(email=email, client_ip=client_ip(request), settings=settings)
     if reason is not None:
         _log_rate_limited(reason)
         return MagicLinkRequested(detail=NEUTRAL_REQUESTED_DETAIL)
@@ -338,6 +340,7 @@ async def request_link(
     "/magic-link/verify",
     response_model=UserPublic,
     summary="Consume a magic-link token and open a session",
+    dependencies=[Depends(rate_limit("magic_link_verify"))],
 )
 async def verify_link(
     payload: MagicLinkVerify,
@@ -368,7 +371,7 @@ async def verify_link(
         db,
         user=user,
         user_agent=user_agent,
-        ip_address=request.client.host if request.client else None,
+        ip_address=client_ip(request),
     )
     # Deferred import — avoids the router.py → magic_link.py → router.py
     # circular chain at module load. The function exists by the time any
