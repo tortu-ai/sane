@@ -19,6 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sane_core import __version__
 from sane_core.api.v1.router import api_v1_router
 from sane_core.api.v1.well_known import router as well_known_router
+from sane_core.auth.demo import router as demo_sign_in_router
 from sane_core.config import get_settings
 from sane_core.database import get_sessionmaker, reset_engine
 from sane_core.errors import register_exception_handlers
@@ -205,6 +206,10 @@ def create_sane_app(
     # irrelevant and every substrate route stays reachable as before.
     for router in extra_routers or []:
         app.include_router(router)
+    # One-click demo sign-in (sane_core.auth.demo): mounted only with DEMO on,
+    # so with it off the route doesn't exist at all.
+    if settings.demo:
+        app.include_router(demo_sign_in_router, prefix="/api/v1/auth", tags=["auth"])
     app.include_router(api_v1_router, prefix="/api/v1")
     # /.well-known/* endpoints — unauthenticated discovery surface.
     app.include_router(well_known_router)

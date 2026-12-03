@@ -20,6 +20,8 @@ if TYPE_CHECKING:
     from fastapi import APIRouter
     from procrastinate import Blueprint
 
+    from sane_core.demo.registry import DemoSeeder
+
 
 @dataclass(frozen=True)
 class PluginNavItem:
@@ -101,6 +103,8 @@ class BasePlugin(ABC):
     - ``shutdown()`` — called on app teardown, per-plugin error-isolated.
     - ``job_blueprint()`` — background tasks and periodic tasks, added to
       Sane's job app under the plugin's id (``sane_core.jobs``).
+    - ``demo_seeder()`` — fake rows for demo mode, seeded and wiped with
+      Sane's demo data (``sane_core.demo``).
     """
 
     id: ClassVar[str]
@@ -146,6 +150,16 @@ class BasePlugin(ABC):
 
         Build a fresh procrastinate ``Blueprint`` on each call: a blueprint can
         join only one job app. Its tasks are named ``<plugin id>:<task>``.
+        """
+        return None
+
+    @classmethod
+    def demo_seeder(cls) -> DemoSeeder | None:
+        """Return this plugin's demo seeder, or None (the default) for none.
+
+        Used only with ``DEMO`` on: the demo seed calls it after Sane's own
+        demo rows exist, and the reset calls its ``wipe`` first. See
+        docs/DEMO.md.
         """
         return None
 

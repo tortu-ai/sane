@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
+import { DemoSignInView } from "@/components/demo/Demo_Sign_In";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
@@ -19,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/client";
 import {
+  demoSignIn,
   getProviders,
   me,
   requestMagicLink,
@@ -172,6 +174,23 @@ function LoginPageInner() {
     }
   };
 
+  const [demoPending, setDemoPending] = useState(false);
+  const [demoError, setDemoError] = useState<string | null>(null);
+
+  // Demo sites only: sign in as the demo user in one click.
+  const onTryDemo = async () => {
+    setDemoError(null);
+    setDemoPending(true);
+    try {
+      const user = await demoSignIn();
+      useAuthStore.setState({ user, hydrated: true, error: null });
+      router.push("/dashboard");
+    } catch (err) {
+      setDemoError(err instanceof ApiError ? err.detail : "Couldn't open the demo. Please try again.");
+      setDemoPending(false);
+    }
+  };
+
   const notice = noticeMessage(searchParams.get("notice"));
 
   // Pre-providers state: assume the safe default — show nothing OAuth/magic-
@@ -208,6 +227,13 @@ function LoginPageInner() {
               {providersError}
             </p>
           ) : null}
+
+          <DemoSignInView
+            available={Boolean(providers?.demo)}
+            pending={demoPending}
+            error={demoError}
+            onTry={onTryDemo}
+          />
 
           {oauthProviders.length > 0 ? (
             <div className="space-y-2">
