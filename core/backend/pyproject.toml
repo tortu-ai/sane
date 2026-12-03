@@ -19,8 +19,7 @@ dependencies = [
     # Database
     "sqlalchemy[asyncio]>=2.0.35",
     "alembic>=1.13.3",
-    "aiosqlite>=0.20.0",            # dev driver
-    "asyncpg>=0.30.0",              # prod driver
+    "asyncpg>=0.30.0",              # Postgres driver (the only database Sane runs on)
     "greenlet>=3.1.0",              # required by SQLAlchemy async
 
     # Auth / crypto
@@ -57,6 +56,23 @@ dependencies = [
     "structlog>=26.1.0",
     "asgi-correlation-id>=5.0.1",
     "sentry-sdk>=2.30,<3",          # 2.x has send_default_pii; 3.x replaced it
+
+    # Version checks: the app's [tool.sane].sane_core_version against the
+    # installed sane-core at startup (packaging: Apache-2.0 OR BSD-2-Clause).
+    "packaging>=24.0",
+
+    # Background jobs and the scheduler (sane_core.jobs): procrastinate (MIT)
+    # on Postgres through psycopg 3 (LGPL-3.0, used unmodified as a library).
+    # Pinned exactly: Alembic migration 20261203_1900 creates procrastinate's
+    # tables from this version's schema, so an upgrade needs a migration too
+    # (see docs/JOBS.md).
+    "procrastinate==3.12.0",
+    "psycopg[binary]>=3.3.9",
+
+    # Demo mode (sane_core.demo): fake values for demo data, seeded so runs
+    # repeat. polyfactory (MIT), with Faker (MIT).
+    "polyfactory>=3.5.0",
+
     # Translations: reads the .po string files and negotiates languages
     # (sane_core.i18n). BSD-3-Clause.
     "babel>=2.19.0",
@@ -159,7 +175,7 @@ packages = ["sane_core"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-extend-exclude = ["alembic/versions"]
+extend-exclude = ["sane_core/alembic/versions"]
 
 [tool.ruff.lint]
 select = [
@@ -220,7 +236,7 @@ source = ["sane_core"]
 branch = false          # async endpoints + sys.monitoring incompatibility
 omit = [
     "sane_core/*/defaults/*",
-    "alembic/*",
+    "sane_core/alembic/*",
 ]
 # Use sys.monitoring (PEP 669) for lower overhead and correct async tracing.
 # The default trace function drops coverage of code executed inside awaitable

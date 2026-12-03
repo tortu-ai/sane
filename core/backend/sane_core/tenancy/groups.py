@@ -102,7 +102,7 @@ def _now() -> datetime:
 
 
 def _aware(value: datetime) -> datetime:
-    # SQLite hands back naive datetimes for aware inputs.
+    # Postgres hands back aware datetimes; a naive one (set in Python) is UTC.
     return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 

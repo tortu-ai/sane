@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 
+import { DemoBanner } from "@/components/demo/Demo_Banner";
 import { ThemeProvider } from "@/components/Theme_Provider";
 
 import "./globals.css";
@@ -46,6 +47,7 @@ export default async function RootLayout({
             enableSystem
             disableTransitionOnChange
           >
+            <DemoBanner />
             {children}
           </ThemeProvider>
         </NextIntlClientProvider>

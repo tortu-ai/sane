@@ -6,10 +6,12 @@ from __future__ import annotations
 from typing import ClassVar
 
 from fastapi import APIRouter
+from sane_core.jobs import Blueprint
 from sane_core.plugins.base import BasePlugin
 from sane_core.plugins.sockets.base import SocketBinding
 
 from sane_plugin_maps.cache import default_cache
+from sane_plugin_maps.jobs import build_job_blueprint
 from sane_plugin_maps.router import router
 
 
@@ -25,6 +27,11 @@ class MapsPlugin(BasePlugin):
     )
     fulfills: ClassVar[list[SocketBinding]] = []
     api_router: ClassVar[APIRouter | None] = router
+
+    @classmethod
+    def job_blueprint(cls) -> Blueprint | None:
+        """The feed refresh timer, when ``MAPS_FEED_REFRESH_CRON`` is set."""
+        return build_job_blueprint()
 
     async def initialize(self) -> None:
         """Nothing to set up; feeds are fetched lazily on first use."""
