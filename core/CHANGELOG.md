@@ -35,6 +35,35 @@ which use the same procedure with elevated priority.
   Settings: `OAUTH_CONNECT_GOOGLE_ENABLED`, `OAUTH_CONNECT_GOOGLE_CLIENT_ID` /
   `_SECRET` (falling back to the Google sign-in client) and
   `OAUTH_CONNECT_GOOGLE_SCOPES`.
+- **Maps plugin** (`plugins/maps`, package `sane-plugin-maps` 0.1.0, opt-in:
+  fills no socket). Apps register layers (GeoJSON URL, ArcGIS
+  FeatureServer/MapServer layer with paging, or inline features) with style
+  hints and legend entries. Feeds are fetched through the outbound URL guard
+  with a timeout, no redirects and a size cap, and cached so each is fetched
+  at most once per interval behind one `refresh(layer)` coroutine. Read-only
+  routes under `/api/v1/plugins/maps` serve layers, the legend, cached
+  GeoJSON, and point-in-zone and route checks (shapely). New workspace member
+  and CI workflow (`plugin-maps.yml`); the backend image copies its manifest.
+- **`<MapView>`** (`components/maps/`), a MapLibre GL map with OpenStreetMap
+  raster tiles and the "© OpenStreetMap contributors" credit, a configurable
+  tile URL (`NEXT_PUBLIC_MAPS_TILE_URL`), layer toggles and a legend, plus the
+  maps API client (`lib/api/maps.ts`). New dependency: `maplibre-gl`
+  (BSD-3-Clause). The unit test project now compiles JSX so tests can render
+  components to static markup.
+- **Groups API** at `/api/v1/groups` (`sane_core.tenancy.router`): create a
+  group, list my groups, choose the session's active group, rename a group,
+  list members, change a member's role, remove a member or leave, and invite
+  by email (list, send, revoke, accept). Each route needs a signed-in user and
+  checks a Sane permission in the group named in the path; a non-member gets
+  `group_not_found`. Errors use the shared envelope. Only an admin can make
+  someone an admin. Invites are emailed through the configured sender when
+  there is one, and the accept link (`<frontend>/groups/accept?token=...`) is
+  returned once to the inviter either way. `GROUP_CREATION=sane_admin` limits
+  group creation to Sane super admins (default `anyone`). With tenancy on, add
+  `/api/v1/groups` to `TENANCY_EXEMPT_PREFIXES`.
+- Email providers gain `send_message(to, subject, text, html)`, so features
+  other than magic links can send through the one configured sender;
+  `Settings.email_configured` says whether one is set up.
 - **Groups, memberships, roles and invites** (`sane_core.tenancy`). A group is a
   `tenants` row. People join through a `memberships` row (one per person per
   group, status `pending`, `approved` or `removed`) that carries their role.
