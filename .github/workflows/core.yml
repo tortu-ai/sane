@@ -32,9 +32,28 @@ jobs:
       run:
         working-directory: core/backend
 
+    # Sane runs only on Postgres, tests included. The suite builds a template
+    # database once and clones a fresh database from it for every test (see
+    # tests/conftest.py), so the user must be allowed to create databases.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sane_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sane_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     env:
       # Test env values — never used in production. See tests/conftest.py for
       # the same set of defaults applied during local runs.
+      TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/sane_test
       ENV: test
       DEBUG: "false"
       SECRET_KEY: ci-secret-key-placeholder-not-used-in-production-0000000000
