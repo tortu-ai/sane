@@ -64,11 +64,34 @@ Trivy's OS scan of the image only sees Debian packages, and pip-audit only sees 
 
 `scripts/image-test.sh` runs in CI's "Docker builds" job on the image it just built. It starts the image against Postgres, uploads `tests/users/fixtures/phone.heic` (a real 792-byte HEIC with EXIF orientation and GPS) to `/api/v1/auth/me/picture`, and checks both sizes come back as WebP without the EXIF. Then `deploy/docker/image_check.py` runs inside the running app: it checks that pillow-heif is the source build (no `pillow_heif.libs`), libheif's only decoder is libde265 and it has no encoder; it `ldd`s every extension module in the venv and every library under `/opt/heif`, adds every library mapped into the app's process after the HEIC upload, and lists each one with its source and licence (Debian package from `dpkg -S` and `/usr/share/doc/<pkg>/copyright`, vendored wheel library, Python distribution metadata, or the source build's `COPYING`). It fails on any GPL licence (LGPL and the GCC runtime library exception are allowed), on any library it can't attribute, and on any Debian package whose copyright file names GPL and isn't in its reviewed list (Debian's copyright files name the licence of every file in the source package, build scripts and test suites included; the reviewed list records the library's own licence and why). The backend CI job sets `SANE_REQUIRE_HEIC=1`, so its HEIC tests fail rather than skip if the decoder goes missing.
 
-LISTING_PLACEHOLDER
+The listing from CI's run on this change (PR #54, commit `7388536`, job "Docker builds"): 133 shared libraries linked or loaded by the running app after a HEIC upload, none GPL. Grouped here by source; the job log has one row per library.
+
+| Source | Licence | Libraries |
+|---|---|---|
+| **libheif 1.23.7, source build** (`/opt/heif`) | LGPL-3.0-or-later | libheif.so.1.23.7 |
+| **libde265 1.1.3, source build** (`/opt/heif`) | LGPL-3.0-or-later | libde265.so.0.2.3 |
+| **pillow-heif 1.9.0, built from its sdist in the image** | BSD-3-Clause | _pillow_heif |
+| Debian `libc6` (reviewed) | LGPL-2.1-or-later | ld-linux-x86-64, libc, libdl, libm, libpthread, libresolv, librt |
+| Debian `libgcc-s1`, `libstdc++6` (reviewed) | GPL-3.0-or-later WITH GCC-exception-3.1 | libgcc_s, libstdc++ (pulled in by libheif and libde265, which are C++) |
+| Debian `libssl3` (reviewed) | Apache-2.0 | libssl, libcrypto (Python's `_ssl`, `_hashlib`) |
+| Debian `libffi8` (reviewed) | MIT | libffi |
+| Debian `libbz2-1.0` (reviewed) | bzip2-1.0.6 | libbz2 |
+| Debian `liblzma5` (reviewed) | 0BSD | liblzma |
+| Debian `libuuid1` (reviewed) | BSD-3-Clause | libuuid |
+| Debian `zlib1g` | Zlib | libz |
+| Base image Python 3.11 | PSF-2.0 | libpython3.11 and 37 `lib-dynload` modules |
+| Pillow 13.0.0 wheel, and its vendored libraries | MIT-CMU; MIT (libXau, libxcb, brotli, HarfBuzz, lcms2); BSD-2-Clause (libavif, OpenJPEG); BSD-3-Clause (libwebp, libsharpyuv); IJG AND BSD-3-Clause AND Zlib (libjpeg-turbo); libpng-2.0; libtiff; 0BSD (liblzma); FTL OR GPL-2.0-or-later (FreeType, FTL taken); BSD-3-Clause OR GPL-2.0-only (zstd, BSD taken) | 8 extension modules, 18 vendored libraries |
+| psycopg-binary 3.3.9 wheel, and its vendored libraries | LGPL-3.0-only; PostgreSQL (libpq); Apache-2.0 (OpenSSL); MIT (krb5, com_err); OLDAP-2.8 (OpenLDAP); BSD-Attribution (Cyrus SASL); LGPL-2.1-or-later (libxcrypt, keyutils) | 2 extension modules, 14 vendored libraries |
+| Other wheels' extension modules | asyncpg Apache-2.0; bcrypt Apache-2.0; cffi MIT-0; argon2-cffi-bindings MIT; charset-normalizer MIT; cryptography Apache-2.0 OR BSD-3-Clause; greenlet MIT AND PSF-2.0; httptools MIT; jiter MIT; MarkupSafe BSD-3-Clause; nh3 MIT; pydantic-core MIT; PyYAML MIT; regex Apache-2.0 AND CNRI-Python; SQLAlchemy MIT; tiktoken MIT; uvloop Apache-2.0 OR MIT; watchfiles MIT; websockets BSD-3-Clause; wrapt BSD-2-Clause | 33 modules |
+
+"Reviewed" means the package's Debian copyright file names GPL for some file of its source package (build scripts, test suites, `debian/`, other programs), not for the library loaded here; `image_check.py` keeps the reviewed list with the reason for each. The checker also showed that pillow-heif's wheel fails it, as it should: `pillow_heif.libs/libx265` is GPL-2.0-or-later and libheif lists an x265 encoder.
 
 ### Cost
 
-COST_PLACEHOLDER
+Measured on CI's Docker job (GitHub-hosted runner, no layer cache for the new stages):
+
+- **Build time.** The `heif` stage adds about 4 minutes cold: apt (cmake, g++, git) 21–24 s, clone 1–3 s, libde265 26–34 s, libheif 163–199 s. The builder's gcc install (17–19 s) runs alongside it, and compiling pillow-heif adds a few seconds to the `uv sync` step. The whole "Build backend image" step took 5 min 22 s and 5 min 44 s on the two runs of this change, against 1 min 27 s for #51's image. The `heif` stage depends only on its pinned versions, so the GHA layer cache serves it on later builds until a pin changes, and a warm build should cost close to #51's (the pull request records the first warm run).
+- **Image size.** The runtime gains `/opt/heif` (3.21 MB: the two stripped libraries and their licence texts), the loader cache layer (45 kB) and pillow-heif in the venv (about 0.3 MB), so about 3.5 MB uncompressed, under 1% of the image (the venv layer alone is 339 MB). Nothing is added from apt; gcc, cmake and the headers stay in the build stages. CI reports the image at 134.6 MB as stored (`docker image inspect`).
 
 ## Consequences
 
