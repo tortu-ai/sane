@@ -9,7 +9,6 @@ SHA-256 hashes — the raw token lives only in the emailed URL.
 
 from __future__ import annotations
 
-import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -17,19 +16,10 @@ import sqlalchemy as sa
 from sqlalchemy import Boolean, DateTime, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from sane_core.database import Base, SoftDeleteMixin, timestamp_column
+from sane_core.database import Base, SoftDeleteMixin, new_uuid, timestamp_column
 
 if TYPE_CHECKING:
     pass
-
-
-def _new_uuid() -> str:
-    """Return a fresh UUID4 as a hex string.
-
-    Stored as CHAR(36) for SQLite compatibility; PostgreSQL would use a native
-    UUID column type but cross-backend portability wins here.
-    """
-    return str(uuid.uuid4())
 
 
 class User(Base, SoftDeleteMixin):
@@ -43,7 +33,7 @@ class User(Base, SoftDeleteMixin):
 
     __tablename__ = "users"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
     hashed_password: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # When an identity provider or a magic link last proved this user owns
@@ -106,7 +96,7 @@ class Session(Base):
 
     __tablename__ = "sessions"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     user_id: Mapped[str] = mapped_column(
         String(36),
         ForeignKey("users.id", ondelete="CASCADE"),
@@ -164,7 +154,7 @@ class ExternalIdentity(Base):
         UniqueConstraint("provider", "subject", name="uq_external_identities_provider_subject"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     user_id: Mapped[str] = mapped_column(
         String(36),
         ForeignKey("users.id", ondelete="CASCADE"),
@@ -210,7 +200,7 @@ class MagicLinkToken(Base):
 
     __tablename__ = "magic_link_tokens"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     email: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
