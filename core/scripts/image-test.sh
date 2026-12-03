@@ -48,11 +48,17 @@ step "Start Postgres and the backend image ($image)"
 docker network create "$name" >/dev/null
 docker run -d --name "$name-db" --network "$name" -e POSTGRES_PASSWORD=postgres \
     "$pg_image" >/dev/null
+# Over TCP: the image's first-run setup starts a temporary server on the
+# Unix socket only, then restarts, so a socket check can pass too early.
+ready=""
 for _ in $(seq 1 60); do
-    docker exec "$name-db" pg_isready -U postgres >/dev/null 2>&1 && break
+    if docker exec "$name-db" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then
+        ready=1
+        break
+    fi
     sleep 1
 done
-docker exec "$name-db" pg_isready -U postgres >/dev/null || fail "Postgres did not start"
+[[ -n $ready ]] || fail "Postgres did not start"
 
 # Test values only: ENV=test (no Secure cookies over http, no master key).
 docker run -d --name "$name-backend" --network "$name" -p "127.0.0.1:$port:8000" \
@@ -63,11 +69,15 @@ docker run -d --name "$name-backend" --network "$name" -p "127.0.0.1:$port:8000"
     -e REGISTRY_HEALTH_INTERVAL_SECONDS=0 -e I18N_OVERRIDES_REFRESH_SECONDS=0 \
     -v "$core/deploy/docker/image_check.py:/opt/image_check.py:ro" \
     "$image" >/dev/null
+ready=""
 for _ in $(seq 1 90); do
-    curl -fsS "$base/api/v1/health" >/dev/null 2>&1 && break
+    if curl -fsS "$base/api/v1/health" >/dev/null 2>&1; then
+        ready=1
+        break
+    fi
     sleep 1
 done
-curl -fsS "$base/api/v1/health" >/dev/null || fail "the backend did not become healthy"
+[[ -n $ready ]] || fail "the backend did not become healthy"
 
 step "Upload a HEIC photo to the profile picture route"
 code=$(curl -sS -o "$work/register.json" -w '%{http_code}' -c "$work/jar" \
