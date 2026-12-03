@@ -6,6 +6,8 @@ as a FastAPI dependency.
 
 from __future__ import annotations
 
+import os
+import time
 import uuid
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
@@ -62,9 +64,26 @@ def timestamp_column(*, server_default_now: bool = True) -> MappedColumn[datetim
     return mapped_column(DateTime(timezone=True), **kwargs)
 
 
+def uuid7() -> uuid.UUID:
+    """A UUIDv7 (RFC 9562): a 48-bit Unix millisecond timestamp, then 74 random bits.
+
+    Ids sort by creation time, which keeps primary-key indexes compact, and the
+    random part makes them unguessable. Python adds ``uuid.uuid7`` only in 3.14,
+    so Sane makes its own. Ids are not secrets: never use one as a token.
+    """
+    unix_ms = time.time_ns() // 1_000_000
+    rand = int.from_bytes(os.urandom(10), "big")  # 80 bits; 74 are kept
+    value = (unix_ms & ((1 << 48) - 1)) << 80
+    value |= 0x7 << 76  # version 7
+    value |= ((rand >> 62) & 0xFFF) << 64  # rand_a, 12 bits
+    value |= 0b10 << 62  # RFC 9562 variant
+    value |= rand & ((1 << 62) - 1)  # rand_b, 62 bits
+    return uuid.UUID(int=value)
+
+
 def new_uuid() -> str:
-    """Return a fresh UUID4 hex string — the substrate ``String(36)`` PK convention."""
-    return str(uuid.uuid4())
+    """Return a fresh UUIDv7 string: the ``String(36)`` primary-key convention."""
+    return str(uuid7())
 
 
 # -----------------------------------------------------------------------------
@@ -77,7 +96,7 @@ def new_uuid() -> str:
 
 
 class UUIDMixin:
-    """A surrogate ``id`` primary key: ``String(36)`` defaulting to a UUID4 hex."""
+    """A surrogate ``id`` primary key: ``String(36)`` defaulting to a UUIDv7 string."""
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
 
