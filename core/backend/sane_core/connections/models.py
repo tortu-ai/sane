@@ -12,7 +12,6 @@ rotated (see :mod:`sane_core.connections.crypto`).
 from __future__ import annotations
 
 import enum
-import uuid
 from datetime import UTC, datetime
 
 import sqlalchemy as sa
@@ -29,11 +28,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, foreign, mapped_column, relationship
 
 from sane_core.auth.models import User
-from sane_core.database import Base, timestamp_column
-
-
-def _new_uuid() -> str:
-    return str(uuid.uuid4())
+from sane_core.database import Base, new_uuid, timestamp_column
 
 
 class ConnectionType(enum.StrEnum):
@@ -105,7 +100,7 @@ class Connection(Base):
         CheckConstraint("key_version >= 1", name="key_version"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
 
     owner_kind: Mapped[str] = mapped_column(
         String(16), nullable=False, default=OwnerKind.USER, server_default=OwnerKind.USER.value
