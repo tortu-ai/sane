@@ -58,7 +58,7 @@ class ServiceKey(Base, UUIDMixin, TimestampMixin):
         if self.expires_at is None:
             return True
         expires = self.expires_at
-        if expires.tzinfo is None:  # SQLite hands back naive datetimes
+        if expires.tzinfo is None:  # set in Python without a zone: read as UTC
             expires = expires.replace(tzinfo=UTC)
         return (now or datetime.now(UTC)) < expires
 

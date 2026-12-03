@@ -21,7 +21,6 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.orm.properties import MappedColumn
-from sqlalchemy.pool import StaticPool
 
 from sane_core.config import get_settings
 
@@ -38,9 +37,10 @@ NAMING_CONVENTION = {
 }
 
 
-# A JSON document column: JSONB on Postgres (indexable, compact), plain JSON
-# elsewhere (SQLite in dev and tests). Use it for every new JSON column; see
-# docs/DATA_MODEL.md.
+# A JSON document column: JSONB on Postgres (indexable, compact). Sane runs
+# only on Postgres; the plain-JSON base type is kept so the column type the
+# existing migrations render stays the same. Use it for every new JSON column;
+# see docs/DATA_MODEL.md.
 JSONDocument = JSON().with_variant(JSONB(), "postgresql")
 
 
@@ -128,19 +128,10 @@ class _EngineState:
 
 def _init_engine() -> tuple[AsyncEngine, async_sessionmaker[AsyncSession]]:
     settings = get_settings()
-    url = settings.database_url
-    extra: dict = {}
-    if url.startswith("sqlite") and (":memory:" in url or "mode=memory" in url):
-        # In-memory SQLite needs one shared connection. SQLAlchemy used to pick
-        # StaticPool implicitly for these URLs; that implicit choice is deprecated.
-        extra["poolclass"] = StaticPool
     engine = create_async_engine(
-        url,
+        settings.database_url,
         echo=settings.debug and not settings.is_test,
         future=True,
-        # SQLite needs check_same_thread=False under async; asyncpg doesn't care.
-        connect_args={"check_same_thread": False} if url.startswith("sqlite") else {},
-        **extra,
     )
     sessionmaker = async_sessionmaker(
         engine,

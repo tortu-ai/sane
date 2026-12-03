@@ -110,7 +110,7 @@ This repo carries a per-repo charter: [`charter/sane-core-definition.yaml`](./ch
 
 **Backend:** FastAPI 0.115+ · Python 3.11 / 3.12 · Pydantic v2 · SQLAlchemy 2.0 async · Alembic · uv · ruff
 **Frontend:** Next.js 16 (App Router) · React 19 · TypeScript strict · Tailwind 4 · shadcn/ui · Zustand · React Query · pnpm
-**Storage:** PostgreSQL (prod) / SQLite (dev) · Fernet-encrypted secrets
+**Storage:** PostgreSQL (dev, tests and prod) · Fernet-encrypted secrets
 **Deploy:** Docker + docker-compose · nginx · self-hosted
 **AI:** PydanticAI with provider abstraction (anthropic / openai / ollama via `SANE_MODEL_PROVIDER` / `SANE_MODEL_NAME`)
 

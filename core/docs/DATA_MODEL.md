@@ -17,11 +17,10 @@ migration of their own.
 2. **Times are time-zone aware, in UTC.** Every timestamp is
    `DateTime(timezone=True)` and is written as `datetime.now(UTC)`. Rows carry
    `created_at` and, when they change, `updated_at`
-   (`sane_core.database.TimestampMixin`). SQLite hands back naive datetimes;
-   read them as UTC.
+   (`sane_core.database.TimestampMixin`).
 3. **JSON is JSONB on Postgres.** A JSON column uses
-   `sane_core.database.JSONDocument`, which is `JSONB` on Postgres and plain
-   `JSON` on SQLite. Keep JSON for small, loosely shaped data (details,
+   `sane_core.database.JSONDocument`, which is `JSONB` on Postgres (Sane runs
+   only on Postgres, tests included). Keep JSON for small, loosely shaped data (details,
    settings); anything you filter or join on gets a real column.
 4. **App tables carry the app's prefix.** An app's tables are named
    `<app_prefix>_<name>` (`bugout_landmarks`, `stax_jobs`), using the
