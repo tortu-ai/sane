@@ -187,6 +187,18 @@
         "expires": "Expire le {when}.",
         "auditRows": "Journal d'audit : {count, plural, one {# ligne} other {# lignes}}."
       }
+    },
+    "demo": {
+      "banner": {
+        "hours": "Démo : les données sont réinitialisées {hours, plural, one {toutes les heures} other {toutes les # heures}}",
+        "minutes": "Démo : les données sont réinitialisées {minutes, plural, one {toutes les minutes} other {toutes les # minutes}}"
+      },
+      "signIn": {
+        "label": "Essayer la démo",
+        "pending": "Ouverture de la démo…",
+        "note": "Vous connecte en tant qu'utilisateur de démonstration. Tout ce que vous modifiez est réinitialisé.",
+        "error": "Impossible d'ouvrir la démo. Veuillez réessayer."
+      }
     }
   }
 }

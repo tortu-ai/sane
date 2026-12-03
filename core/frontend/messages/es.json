@@ -187,6 +187,18 @@
         "expires": "Caduca el {when}.",
         "auditRows": "Registro de auditoría: {count, plural, one {# fila} other {# filas}}."
       }
+    },
+    "demo": {
+      "banner": {
+        "hours": "Demo: los datos se restablecen {hours, plural, one {cada hora} other {cada # horas}}",
+        "minutes": "Demo: los datos se restablecen {minutes, plural, one {cada minuto} other {cada # minutos}}"
+      },
+      "signIn": {
+        "label": "Probar la demo",
+        "pending": "Abriendo la demo…",
+        "note": "Inicia sesión como usuario de demostración. Todo lo que cambies se restablece.",
+        "error": "No se pudo abrir la demo. Inténtalo de nuevo."
+      }
     }
   }
 }
