@@ -30,7 +30,6 @@ from __future__ import annotations
 import hashlib
 import logging
 import secrets
-import uuid
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import DateTime, ForeignKey, String, select
@@ -38,13 +37,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from sane_core.connections.models import Connection
-from sane_core.database import Base, timestamp_column
+from sane_core.database import Base, new_uuid, timestamp_column
 
 logger = logging.getLogger(__name__)
-
-
-def _new_uuid() -> str:
-    return str(uuid.uuid4())
 
 
 class DelegatedToken(Base):
@@ -52,7 +47,7 @@ class DelegatedToken(Base):
 
     __tablename__ = "delegated_tokens"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
 
     connection_id: Mapped[str] = mapped_column(
         String(36),
