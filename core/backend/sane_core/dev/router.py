@@ -26,6 +26,7 @@ from sane_core.dev.service import (
     set_developer_tools_enabled,
     write_audit_log,
 )
+from sane_core.security.ratelimit import client_ip
 
 router = APIRouter()
 
@@ -121,7 +122,7 @@ async def create_automation_token(
         db,
         user=user,
         user_agent=f"automation:{user_agent or 'unknown'}",
-        ip_address=request.client.host if request.client else None,
+        ip_address=client_ip(request),
         ttl_hours=_AUTOMATION_TOKEN_TTL_HOURS,
     )
     await write_audit_log(
