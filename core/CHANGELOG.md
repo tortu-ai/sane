@@ -61,6 +61,36 @@ which use the same procedure with elevated priority.
   a valid Fernet key (it may be empty only with `ENV=test`); before, a missing
   key only failed when a stored credential was first used. `sane init`
   generates one. Upgrading: set the key before restarting on this version.
+- **Rate limits on sign-in** (`sane_core.security.ratelimit`, slowapi). One
+  limiter keyed by client IP limits login, register, and magic-link request
+  and verify (`RATE_LIMIT_LOGIN`, `RATE_LIMIT_REGISTER`,
+  `RATE_LIMIT_MAGIC_LINK_REQUEST`, `RATE_LIMIT_MAGIC_LINK_VERIFY`; turn all off
+  with `RATE_LIMIT_ENABLED=false`). Over a limit the API answers 429
+  `rate_limited` in the error envelope with `Retry-After`. Counters are in
+  memory per worker unless `RATE_LIMIT_STORAGE_URI` names a shared store
+  (`redis://...`). Any route can opt in with
+  `dependencies=[Depends(rate_limit("scope", "20/hour"))]`. The silent
+  magic-link per-email and per-IP windows are unchanged.
+- **`TRUSTED_PROXIES`** names the reverse proxies whose X-Forwarded-For is
+  believed when finding the client IP (rate limits, magic-link windows, the IP
+  stored on sessions). Empty by default, so forwarded headers are ignored.
+  The bundled nginx now sets X-Forwarded-For to the peer address instead of
+  appending to the client's own header: uvicorn trusted the left-most hop,
+  so a client could pick its own IP.
+- **CSRF origin check.** A POST, PUT, PATCH or DELETE whose `Origin` (or
+  `Referer`) is not one of `ALLOWED_ORIGINS` or the backend's own origin is
+  refused with 403 `csrf_failed`. Requests with neither header pass.
+- **Security headers via `secure`.** Besides the CSP, X-Content-Type-Options
+  and X-Frame-Options, every response now carries Referrer-Policy,
+  Cross-Origin-Opener-Policy, Permissions-Policy and
+  X-Permitted-Cross-Domain-Policies, plus HSTS in production. The middleware
+  is now pure ASGI and wraps every other middleware.
+- **Production refuses http origins.** Besides wildcards, `ALLOWED_ORIGINS`
+  in production may only hold https origins (http is allowed for localhost).
+- **Link checker for user-typed links** (`sane_core.net.validate_link`, and
+  `SafeLink` as a request-model field type): http(s) only, a host, no user
+  name or password, no spaces, at most 2048 characters.
+  `check_outbound_url` runs the same checks first.
 
 ### Changed
 
