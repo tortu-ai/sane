@@ -27,8 +27,26 @@ jobs:
       run:
         working-directory: plugins/costs
 
+    # Sane runs only on Postgres: the service-key tests make a fresh database
+    # on this server for each test (tests/conftest.py).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sane_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sane_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     env:
       COVERAGE_CORE: sysmon
+      TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/sane_test
 
     steps:
       - name: Checkout
