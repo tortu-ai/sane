@@ -56,6 +56,7 @@ GROUP_ERROR_STATUS: dict[str, int] = {
     "invite_not_found": 404,
     "invite_invalid": 410,
     "invite_email_mismatch": 403,
+    "account_deleted": 409,
 }
 
 
