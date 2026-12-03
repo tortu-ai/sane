@@ -55,6 +55,7 @@ from sane_core.auth.service import (
 from sane_core.config import Settings, get_settings
 from sane_core.deps import DbSession
 from sane_core.plugins.builtin.oauth_connect import flows
+from sane_core.security.ratelimit import client_ip
 
 logger = logging.getLogger(__name__)
 
@@ -575,7 +576,7 @@ async def callback(  # noqa: PLR0911, PLR0912, PLR0917 — distinct refusal bran
         db,
         user=user,
         user_agent=request.headers.get("user-agent"),
-        ip_address=request.client.host if request.client else None,
+        ip_address=client_ip(request),
     )
 
     response = RedirectResponse(url=safe_next, status_code=302)

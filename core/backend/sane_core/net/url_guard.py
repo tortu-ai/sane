@@ -24,6 +24,7 @@ import socket
 from urllib.parse import urlsplit
 
 from sane_core.config import get_settings
+from sane_core.net.links import InvalidLinkError, validate_link
 
 
 class UnsafeURLError(ValueError):
@@ -40,21 +41,17 @@ def _is_public(addr: str) -> bool:
 async def check_outbound_url(url: str) -> None:
     """Raise :class:`UnsafeURLError` unless ``url`` is safe to fetch.
 
-    Requires http(s), a host, no credentials in the URL, and (unless private
-    URLs are allowed in settings) that every address the host resolves to is
+    Requires a link :func:`sane_core.net.links.validate_link` accepts (http(s),
+    a host, no credentials, length cap), and (unless private URLs are allowed
+    in settings) that every address the host resolves to is
     public.
     """
+    try:
+        url = validate_link(url)
+    except InvalidLinkError as exc:
+        raise UnsafeURLError(str(exc)) from exc
     parts = urlsplit(url)
-    if parts.scheme not in ("http", "https"):
-        msg = "Only http and https URLs can be fetched."
-        raise UnsafeURLError(msg)
-    host = parts.hostname
-    if not host:
-        msg = "The URL has no host."
-        raise UnsafeURLError(msg)
-    if parts.username or parts.password:
-        msg = "URLs with credentials can't be fetched."
-        raise UnsafeURLError(msg)
+    host = parts.hostname or ""  # never empty: validate_link refuses a link with no host
     if get_settings().registry_allow_private_urls:
         return
 
