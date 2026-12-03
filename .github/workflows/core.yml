@@ -178,6 +178,90 @@ jobs:
           BACKUP_IMAGE: sane-backup:ci
 
   # -------------------------------------------------------------------------
+  # Accessibility — axe-core at WCAG 2.1 A + AA on the core screens, light
+  # and dark (Playwright; see core/docs/ACCESSIBILITY.md). AA is the gate.
+  # -------------------------------------------------------------------------
+
+  accessibility:
+    name: Accessibility
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: core/frontend
+
+    # The suite's API runs on Postgres like every Sane app: start-backend.sh
+    # makes a fresh database on this server each run (e2e/env.ts).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres  # throwaway CI database, not a secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      A11Y_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/sane_a11y
+      # The build bakes the /api/* proxy target in; the suite starts the API
+      # at the same address (e2e/env.ts).
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a  # v4
+        with:
+          version: "0.11.7"
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Install backend dependencies
+        working-directory: core/backend
+        run: uv sync --frozen
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1  # v4
+        with:
+          version: "10.33.0"
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: "20"
+          cache: pnpm
+          cache-dependency-path: core/frontend/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Production build
+        run: pnpm build
+
+      - name: Axe — WCAG 2.1 AA, light and dark
+        run: pnpm test:a11y
+
+      - name: Upload axe results and traces
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: accessibility-results
+          path: core/frontend/test-results/
+          retention-days: 14
+
+  # -------------------------------------------------------------------------
   # Docker — build both images so Dockerfile regressions fail fast
   # -------------------------------------------------------------------------
 

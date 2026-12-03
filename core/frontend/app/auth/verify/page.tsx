@@ -48,7 +48,7 @@ function VerifyShell({ titleKey }: { titleKey: "signingIn" | "signedIn" }) {
     <main className="flex min-h-screen items-center justify-center p-6 bg-surface-0">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-2xl">{t(titleKey)}</CardTitle>
+          <CardTitle role="heading" aria-level={1} className="text-2xl">{t(titleKey)}</CardTitle>
           <CardDescription>{t("oneMoment")}</CardDescription>
         </CardHeader>
       </Card>
@@ -139,7 +139,7 @@ function RefusedView({
     <main className="flex min-h-screen items-center justify-center p-6 bg-surface-0">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-2xl">
+          <CardTitle role="heading" aria-level={1} className="text-2xl">
             {state.kind === "missing-token"
               ? t("verify.missing.title")
               : state.kind === "closed"

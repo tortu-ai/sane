@@ -154,6 +154,7 @@
       "system": "Système"
     },
     "settings": {
+      "title": "Réglages",
       "nav": "Sections des réglages",
       "sections": {
         "modules": "Modules",

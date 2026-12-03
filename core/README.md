@@ -165,6 +165,7 @@ Reference docs in this repo:
 | [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) | Condensed architecture overview (tiers, modules, plugin host) |
 | [`docs/APP_CONTRACT.md`](./docs/APP_CONTRACT.md) | Sane App Contract (manifest + API spec) for connecting apps |
 | [`docs/SECURITY.md`](./docs/SECURITY.md) | Security baseline + threat model |
+| [`docs/ACCESSIBILITY.md`](./docs/ACCESSIBILITY.md) | WCAG 2.1 AA gate: what axe checks and how to run it |
 | [`docs/PLUGIN_DEV.md`](./docs/PLUGIN_DEV.md) | How to build a plugin |
 | [`docs/JOBS.md`](./docs/JOBS.md) | Background jobs and periodic tasks (procrastinate) and the worker |
 | [`docs/DEMO.md`](./docs/DEMO.md) | Demo mode: a demo site on the app's own code, with fake data that resets itself |
