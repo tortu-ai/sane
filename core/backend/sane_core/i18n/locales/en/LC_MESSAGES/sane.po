@@ -198,3 +198,14 @@ msgstr "Member"
 msgid "sane.role.viewer"
 msgstr "Viewer"
 
+msgid "sane.error.already_member_self"
+msgstr "You're already a member of this group."
+
+msgid "sane.error.join_request_not_found"
+msgstr "There's no open request from that person."
+
+msgid "sane.error.member_account_deleted"
+msgstr "That account has been deleted."
+
+msgid "sane.error.signup_not_allowed"
+msgstr "Sign-ups are closed here."

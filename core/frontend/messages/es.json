@@ -36,6 +36,7 @@
         "oauth_cancelled": "Cancelaste el inicio de sesión. Vuelve a intentarlo cuando quieras.",
         "oauth_invalid": "No se pudo verificar ese intento de inicio de sesión. Inténtalo de nuevo.",
         "oauth_rejected": "Esta aplicación no acepta esa cuenta. Prueba otra forma de iniciar sesión.",
+        "signup_closed": "Aquí no se aceptan registros. Pide una invitación a quien gestiona esta aplicación.",
         "account_deleted": "Esta cuenta se eliminó, así que no puede iniciar sesión.",
         "default": "No se pudo completar el inicio de sesión. Inténtalo de nuevo."
       },
@@ -91,7 +92,11 @@
         "body": "El enlace caduca en {minutes} minutos y solo se puede usar una vez."
       },
       "sending": "Enviando…",
-      "send": "Enviar un enlace nuevo"
+      "send": "Enviar un enlace nuevo",
+      "closed": {
+        "title": "Aquí no se aceptan registros",
+        "description": "Esta aplicación solo crea cuentas para las personas que conoce. Pide una invitación a quien la gestiona."
+      }
     },
     "account": {
       "title": "Cuenta",

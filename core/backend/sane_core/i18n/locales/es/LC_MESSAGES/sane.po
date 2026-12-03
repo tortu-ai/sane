@@ -201,3 +201,14 @@ msgstr "Miembro"
 msgid "sane.role.viewer"
 msgstr "Lector"
 
+msgid "sane.error.already_member_self"
+msgstr "Ya eres miembro de este grupo."
+
+msgid "sane.error.join_request_not_found"
+msgstr "No hay ninguna solicitud abierta de esa persona."
+
+msgid "sane.error.member_account_deleted"
+msgstr "Esa cuenta se ha eliminado."
+
+msgid "sane.error.signup_not_allowed"
+msgstr "Aquí no se aceptan registros."

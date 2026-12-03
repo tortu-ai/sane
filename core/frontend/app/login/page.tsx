@@ -53,6 +53,7 @@ const NOTICES = [
   "oauth_cancelled",
   "oauth_invalid",
   "oauth_rejected",
+  "signup_closed",
   "account_deleted",
 ] as const;
 

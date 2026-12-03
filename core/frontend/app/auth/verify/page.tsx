@@ -26,6 +26,7 @@ type State =
   | { kind: "success" }
   | { kind: "missing-token" }
   | { kind: "refused" }
+  | { kind: "closed" }
   | { kind: "resent" };
 
 /**
@@ -79,6 +80,12 @@ function VerifyInner() {
         // 401 (expired / used / unknown) and 404 (method disabled) both
         // surface as the same friendly refusal — no enumeration through
         // the verify surface either (FR-009).
+        // The link proved the email, so saying sign-ups are closed tells
+        // only its owner something about their own address.
+        if (err instanceof ApiError && err.code === "signup_not_allowed") {
+          setState({ kind: "closed" });
+          return;
+        }
         if (err instanceof ApiError) {
           setState({ kind: "refused" });
           return;
@@ -143,20 +150,24 @@ function RefusedView({
           <CardTitle className="text-2xl">
             {state.kind === "missing-token"
               ? t("verify.missing.title")
-              : state.kind === "resent"
-                ? t("verify.resent.title")
-                : t("verify.refused.title")}
+              : state.kind === "closed"
+                ? t("verify.closed.title")
+                : state.kind === "resent"
+                  ? t("verify.resent.title")
+                  : t("verify.refused.title")}
           </CardTitle>
           <CardDescription>
             {state.kind === "missing-token"
               ? t("verify.missing.description")
-              : state.kind === "resent"
-                ? t("verify.resent.description")
-                : t("verify.refused.description", { minutes: LINK_MINUTES })}
+              : state.kind === "closed"
+                ? t("verify.closed.description")
+                : state.kind === "resent"
+                  ? t("verify.resent.description")
+                  : t("verify.refused.description", { minutes: LINK_MINUTES })}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {state.kind !== "resent" ? (
+          {state.kind !== "resent" && state.kind !== "closed" ? (
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-3" noValidate>
               <div className="space-y-2">
                 <Label htmlFor="re-request-email">{t("common.email")}</Label>

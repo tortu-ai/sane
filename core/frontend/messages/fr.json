@@ -36,6 +36,7 @@
         "oauth_cancelled": "Vous avez annulé la connexion. Réessayez quand vous serez prêt.",
         "oauth_invalid": "Cette tentative de connexion n'a pas pu être vérifiée. Veuillez réessayer.",
         "oauth_rejected": "Ce compte n'est pas accepté par cette application. Essayez un autre mode de connexion.",
+        "signup_closed": "Les inscriptions sont fermées ici. Demandez une invitation à la personne qui gère cette application.",
         "account_deleted": "Ce compte a été supprimé, il ne peut donc pas se connecter.",
         "default": "La connexion n'a pas pu aboutir. Veuillez réessayer."
       },
@@ -91,7 +92,11 @@
         "body": "Le lien de connexion expire dans {minutes} minutes et ne peut servir qu'une fois."
       },
       "sending": "Envoi…",
-      "send": "Envoyer un nouveau lien"
+      "send": "Envoyer un nouveau lien",
+      "closed": {
+        "title": "Les inscriptions sont fermées ici",
+        "description": "Cette application ne crée des comptes que pour les personnes qu'on lui a indiquées. Demandez une invitation à la personne qui la gère."
+      }
     },
     "account": {
       "title": "Compte",
