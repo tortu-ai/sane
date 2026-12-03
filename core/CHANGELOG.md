@@ -43,6 +43,14 @@ which use the same procedure with elevated priority.
   permissions, and can expire and be revoked. `require_service_permission`
   authenticates `Authorization: Bearer` and checks the permission (401
   `service_key_invalid`, 403 without the permission or outside its group).
+- **Audit log** (`sane_core.audit`, table `audit_events`): an append-only
+  record of who did what, acting as whom, in which group, to what, when, with
+  the request id when one is set and small secret-free details.
+  `record_audit(...)` writes a row (secret-looking detail keys are dropped);
+  the ORM refuses to change or delete one. Profile updates, user deletion,
+  connection create/update/delete, key rotation and service key issue and
+  revoke are recorded. `soft_delete_user`, the connection functions and
+  `revoke_service_key` take an optional `actor` / `revoked_by`.
 - **Data-model write-up** (`docs/DATA_MODEL.md`) with the table rules: UUID
   ids, time-zone-aware timestamps, JSONB on Postgres (the new
   `sane_core.database.JSONDocument` type), app-prefixed table names.
