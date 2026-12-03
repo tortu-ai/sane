@@ -37,6 +37,9 @@ msgstr "Only a group admin can make someone an admin."
 msgid "sane.error.group_creation_admin_only"
 msgstr "Only a Sane admin can create groups here."
 
+msgid "sane.error.group_forbidden"
+msgstr "This request names a group it isn't working in."
+
 msgid "sane.error.group_not_found"
 msgstr "That group doesn't exist."
 
