@@ -15,6 +15,16 @@ which use the same procedure with elevated priority.
 
 ## [Unreleased]
 
+### Security
+
+- **Passwords are hashed with Argon2id** through pwdlib, replacing passlib
+  (unmaintained, pinned to bcrypt < 5). Existing bcrypt hashes still verify
+  and are rehashed to Argon2id the next time that user logs in.
+- **`CONNECTIONS_MASTER_KEY` is required.** Sane refuses to start unless it is
+  a valid Fernet key (it may be empty only with `ENV=test`); before, a missing
+  key only failed when a stored credential was first used. `sane init`
+  generates one. Upgrading: set the key before restarting on this version.
+
 ### Changed
 
 - **CI runs again.** The workflows moved from `core/.github/workflows/`, where
