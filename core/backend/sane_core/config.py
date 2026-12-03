@@ -6,6 +6,7 @@ Missing required secrets cause startup to fail loudly with a Pydantic validation
 
 from __future__ import annotations
 
+import ipaddress
 import warnings
 from functools import lru_cache
 from pathlib import Path
@@ -13,8 +14,12 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet
+from limits import parse_many
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Hosts for which a plain-http origin is still accepted in production.
+_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
 def parse_connection_keys(raw: str) -> dict[int, str]:
@@ -178,7 +183,57 @@ class Settings(BaseSettings):
     # --- CORS -------------------------------------------------------------
     allowed_origins: str = Field(
         default="http://localhost:3000",
-        description="Comma-separated origin allowlist. No wildcards in prod.",
+        description=(
+            "Comma-separated origin allowlist, used for CORS and the CSRF origin check. "
+            "In production: no wildcards, and https only (http is allowed for localhost)."
+        ),
+    )
+
+    # --- Rate limits (slowapi) --------------------------------------------
+    # One limiter for the app, keyed by client IP (see ``TRUSTED_PROXIES``).
+    # Limits use the ``limits`` syntax: "10/minute", several joined by ";".
+    rate_limit_enabled: bool = Field(default=True, description="Turn every rate limit off.")
+    rate_limit_storage_uri: str = Field(
+        default="memory://",
+        description=(
+            "Where counters live. memory:// is per process; use redis://host:6379 "
+            "to share counts across workers."
+        ),
+    )
+    rate_limit_login: str = Field(default="10/minute;100/hour")
+    rate_limit_register: str = Field(default="5/minute;30/hour")
+    # A flood guard only: the silent per-email / per-IP hourly windows below
+    # (MAGIC_LINK_RATE_LIMIT_*) do the real limiting without a visible 429.
+    rate_limit_magic_link_request: str = Field(default="30/minute")
+    rate_limit_magic_link_verify: str = Field(default="10/minute;60/hour")
+    # Proxies whose X-Forwarded-For is believed when finding the client IP.
+    # Empty (the default) trusts no forwarded header: the client is the TCP peer.
+    trusted_proxies: str = Field(
+        default="",
+        description=(
+            "Comma-separated IPs or CIDRs of reverse proxies in front of Sane "
+            "(e.g. 172.16.0.0/12 for a Docker network). Empty trusts no forwarded headers."
+        ),
+    )
+
+    # --- Logs and error tracking -------------------------------------------
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = Field(
+        default="INFO", description="Root log level."
+    )
+    log_format: Literal["auto", "json", "console"] = Field(
+        default="auto",
+        description="auto: JSON lines in production, readable lines elsewhere.",
+    )
+    sentry_dsn: str = Field(
+        default="",
+        description=(
+            "GlitchTip (or Sentry) DSN. Empty: error tracking is off and sentry-sdk "
+            "is never initialised."
+        ),
+    )
+    sentry_environment: str = Field(default="", description="Defaults to ENV.")
+    sentry_traces_sample_rate: float = Field(
+        default=0.0, ge=0.0, le=1.0, description="Share of requests traced (0 = errors only)."
     )
 
     # --- Plugin host (feature 002-socket-registry-plugin-loader) -----------
@@ -295,6 +350,22 @@ class Settings(BaseSettings):
         return [p.strip() for p in self.tenancy_exempt_prefixes.split(",") if p.strip()]
 
     @property
+    def trusted_proxy_networks(self) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+        """Parse ``trusted_proxies`` into networks (a bare IP becomes a /32 or /128)."""
+        return [
+            ipaddress.ip_network(e.strip(), strict=False)
+            for e in self.trusted_proxies.split(",")
+            if e.strip()
+        ]
+
+    @property
+    def log_json(self) -> bool:
+        """True when log lines are JSON (``LOG_FORMAT=json``, or auto in production)."""
+        if self.log_format == "auto":
+            return self.is_production
+        return self.log_format == "json"
+
+    @property
     def public_base_url(self) -> str:
         """The origin OAuth redirect URIs are built on (no trailing slash).
 
@@ -364,11 +435,65 @@ class Settings(BaseSettings):
     @field_validator("allowed_origins")
     @classmethod
     def _validate_origins(cls, v: str, info) -> str:
-        """Disallow wildcard origins when env=production."""
+        """In production, refuse wildcard origins and plain-http ones off localhost.
+
+        These origins are trusted with the session cookie (CORS with
+        credentials, and the CSRF origin check), so in production each must be
+        an https origin; http is accepted only for localhost.
+        """
         env = info.data.get("env", "development")
-        if env == "production" and "*" in v:
+        if env != "production":
+            return v
+        if "*" in v:
             msg = "ALLOWED_ORIGINS must not contain wildcards in production"
             raise ValueError(msg)
+        for origin in (o.strip() for o in v.split(",")):
+            if not origin:
+                continue
+            parts = urlsplit(origin)
+            local_http = parts.scheme == "http" and parts.hostname in _LOCAL_HOSTS
+            if parts.scheme != "https" and not local_http:
+                msg = (
+                    f"ALLOWED_ORIGINS entry {origin!r} must use https in production "
+                    "(http is allowed only for localhost)"
+                )
+                raise ValueError(msg)
+        return v
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _upper_log_level(cls, v: object) -> object:
+        """Accept LOG_LEVEL=info as well as INFO."""
+        return v.strip().upper() if isinstance(v, str) else v
+
+    @field_validator("trusted_proxies")
+    @classmethod
+    def _validate_trusted_proxies(cls, v: str) -> str:
+        """Every TRUSTED_PROXIES entry must be an IP address or CIDR network."""
+        for entry in (e.strip() for e in v.split(",")):
+            if not entry:
+                continue
+            try:
+                ipaddress.ip_network(entry, strict=False)
+            except ValueError as exc:
+                msg = f"TRUSTED_PROXIES entry {entry!r} is not an IP address or CIDR"
+                raise ValueError(msg) from exc
+        return v
+
+    @field_validator(
+        "rate_limit_login",
+        "rate_limit_register",
+        "rate_limit_magic_link_request",
+        "rate_limit_magic_link_verify",
+    )
+    @classmethod
+    def _validate_rate_limit(cls, v: str) -> str:
+        """Fail at startup, not at the first request, on a malformed limit."""
+        try:
+            parse_many(v)
+        except ValueError as exc:
+            msg = f"{v!r} is not a rate limit (expected e.g. '10/minute' or '5/minute;50/hour')"
+            raise ValueError(msg) from exc
         return v
 
     @field_validator("connections_keys")

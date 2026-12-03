@@ -59,6 +59,7 @@ from sqlalchemy.pool import StaticPool
 from sane_core.config import get_settings
 from sane_core.database import Base, get_db, reset_engine
 from sane_core.main import create_app
+from sane_core.security import reset_rate_limits
 
 
 @pytest.fixture(autouse=True)
@@ -67,6 +68,14 @@ def _clear_settings_cache() -> AsyncGenerator[None, None]:
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def _reset_app_rate_limits() -> AsyncGenerator[None, None]:
+    """Start every test with empty rate-limit counters (memory storage)."""
+    reset_rate_limits()
+    yield
+    reset_rate_limits()
 
 
 @pytest.fixture

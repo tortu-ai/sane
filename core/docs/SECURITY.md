@@ -19,12 +19,18 @@
 | Connection credentials | Fernet-encrypted at rest, master key from env (`CONNECTIONS_MASTER_KEY`), never logged | 2 |
 | Delegated tokens | Time-limited (1hr default), scoped to specific connection + requesting app | 2 |
 | SSO JWTs | RS256 signed with private key from `keys/sane_sso.pem`, 15-min expiry, satellites validate via public key endpoint | 2 |
-| CORS | Allowlist from `ALLOWED_ORIGINS` env — no wildcards in prod | 1 |
+| CORS | Allowlist from `ALLOWED_ORIGINS` env. Production refuses wildcards and any http origin other than localhost (startup error) | 1 |
+| Rate limits | One slowapi limiter (`sane_core.security.ratelimit`), keyed by client IP. Login `10/minute;100/hour`, register `5/minute;30/hour`, magic-link request `30/minute` (flood guard; the FR-013 windows above do the real limiting), magic-link verify `10/minute;60/hour`, each overridable (`RATE_LIMIT_*`). Over the limit: 429 in the error envelope (`rate_limited`) with `Retry-After`. Memory storage per worker by default; `RATE_LIMIT_STORAGE_URI=redis://...` shares counts. Routes opt in with `Depends(rate_limit(...))` | 1 |
+| Client IP behind a proxy | `TRUSTED_PROXIES` (IPs/CIDRs). Empty by default: X-Forwarded-For is ignored and the TCP peer is the client. When the peer is trusted, the right-most X-Forwarded-For hop that isn't a trusted proxy is the client. The bundled stack instead has uvicorn (`--proxy-headers`) read the header, which is safe only because nginx sets X-Forwarded-For to `$remote_addr` rather than appending to the client's | 1 |
+| CSRF | Origin check (`sane_core.security.csrf`): a POST/PUT/PATCH/DELETE whose `Origin` (or, without one, `Referer`) is not in `ALLOWED_ORIGINS` or the backend's own origin is refused with 403 `csrf_failed`. Requests with neither header (non-browser clients) pass. On top of the SameSite=Lax session cookie; covers sibling subdomains and login CSRF. Chosen over tokens because it needs no frontend or plugin changes | 1 |
+| Security headers | Built with `secure` in `SecurityHeadersMiddleware`: strict CSP (relaxed only on dev docs), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Cross-Origin-Opener-Policy: same-origin`, a deny-all `Permissions-Policy` for camera/mic/geolocation/payment/usb, `X-Permitted-Cross-Domain-Policies: none`, and HSTS (1 year) in production. A header a handler set itself wins | 1 |
+| User-typed links | `sane_core.net.validate_link` / the `SafeLink` field type: http(s) only, a host, no user name or password, no spaces or control characters, at most 2048 characters. `check_outbound_url` runs the same checks before its private-address check | 1 |
 | SQL injection | SQLAlchemy ORM only, no raw SQL strings | All |
 | Error responses | `HTTPException` with `{"detail": "..."}` — never expose stack traces | 1 |
 | Dependency audit | `pip-audit` (Python) + `pnpm audit` (Node) in CI + weekly scheduled run | 1 |
 | Plugin isolation | Plugins declare required connections; Sane enforces scope at delegation time | 4 |
-| Secrets in logs | Never log tokens, passwords, cookie values, or decrypted credentials | All |
+| Secrets in logs | Never log tokens, passwords, cookie values, or decrypted credentials, and no emails at INFO. The structlog pipeline (`sane_core.observability`) also redacts structured keys that look like secrets (password, token, secret, cookie, authorization, api key, DSN) and `email` at INFO and above. uvicorn's access log is off (it prints query strings, e.g. an OAuth `code`); Sane's own access line logs method, route template, status and duration only. httpx request lines are raised to WARNING | All |
+| Error tracking | sentry-sdk to GlitchTip only when `SENTRY_DSN` is set: `send_default_pii=False`, no local variables, no request bodies, and query strings and cookies dropped in `before_send` | 1 |
 
 ---
 
@@ -79,7 +85,7 @@ Before every commit (see `CLAUDE.md` for the full checklist):
 - [ ] XSS prevention — React escapes by default; avoid `dangerouslySetInnerHTML`
 - [ ] CSRF protection for state-changing endpoints (session cookie + same-site attribute)
 - [ ] Authentication/authorization verified — every protected route checks `get_current_user`
-- [ ] Rate limiting on auth endpoints
+- [ ] Rate limiting on auth endpoints and any other unauthenticated write (`Depends(rate_limit(...))`)
 - [ ] Error messages don't leak internals (no stack traces, no DB errors, no path disclosure)
 
 ---

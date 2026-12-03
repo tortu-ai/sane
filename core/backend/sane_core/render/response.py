@@ -7,8 +7,10 @@ caller cannot hand it a raw string — the string must first pass through
 
 ``SecurityHeadersMiddleware`` guarantees the audit's third requirement (CSP
 was absent → present): every response leaves with a restrictive
-``Content-Security-Policy`` plus ``X-Content-Type-Options`` / ``X-Frame-Options``,
-unless a handler already set its own (``render_html`` does).
+``Content-Security-Policy`` plus the hardening headers built with ``secure``
+(``X-Content-Type-Options``, ``X-Frame-Options``, ``Referrer-Policy`` and
+friends, and HSTS in production), unless a handler already set its own
+(``render_html`` sets its CSP).
 
 Note on scope: sane-core is a JSON API — the only HTML it serves today is the
 FastAPI docs UI (dev/non-prod only). The middleware therefore emits a relaxed,
@@ -20,10 +22,17 @@ and is what ``render_html`` applies.
 from __future__ import annotations
 
 from fastapi.responses import HTMLResponse
-from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
-from starlette.requests import Request
-from starlette.responses import Response
-from starlette.types import ASGIApp
+from secure import (
+    CrossOriginOpenerPolicy,
+    PermissionsPolicy,
+    ReferrerPolicy,
+    Secure,
+    StrictTransportSecurity,
+    XContentTypeOptions,
+    XFrameOptions,
+    XPermittedCrossDomainPolicies,
+)
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from sane_core.render.sanitizer import SafeHtml
 
@@ -84,18 +93,53 @@ def render_html(content: SafeHtml, *, status_code: int = 200) -> HTMLResponse:
     return response
 
 
-class SecurityHeadersMiddleware(BaseHTTPMiddleware):
-    """Attach CSP + hardening headers to every response that lacks them."""
+def _hardening_headers(*, hsts: bool) -> list[tuple[bytes, bytes]]:
+    """The non-CSP security headers, built with ``secure``.
 
-    def __init__(self, app: ASGIApp) -> None:
-        super().__init__(app)
+    HSTS is sent only when ``hsts`` is set (production, behind TLS): a browser
+    that saw it would refuse plain http to that host for a year.
+    """
+    policy = Secure(
+        xcto=XContentTypeOptions(),
+        xfo=XFrameOptions().deny(),
+        referrer=ReferrerPolicy().strict_origin_when_cross_origin(),
+        coop=CrossOriginOpenerPolicy().same_origin(),
+        permissions=PermissionsPolicy().geolocation().camera().microphone().payment().usb(),
+        xpcdp=XPermittedCrossDomainPolicies(),
+        hsts=StrictTransportSecurity().max_age(31_536_000) if hsts else None,
+    )
+    return [(k.lower().encode("latin-1"), v.encode("latin-1")) for k, v in policy.headers.items()]
 
-    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        response = await call_next(request)
-        if "content-security-policy" not in response.headers:
-            response.headers["Content-Security-Policy"] = (
-                _DOCS_CSP if _is_docs_path(request.url.path) else STRICT_CSP
-            )
-        response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("X-Frame-Options", "DENY")
-        return response
+
+class SecurityHeadersMiddleware:
+    """Attach CSP + hardening headers to every response that lacks them.
+
+    A pure ASGI middleware (no ``BaseHTTPMiddleware`` buffering). Headers a
+    handler already set win: ``render_html`` sets its own CSP, and a plugin
+    route may set its own framing policy. The hardening set comes from
+    ``secure`` (X-Content-Type-Options, X-Frame-Options DENY, Referrer-Policy,
+    Cross-Origin-Opener-Policy, Permissions-Policy,
+    X-Permitted-Cross-Domain-Policies, and HSTS when ``hsts=True``).
+    """
+
+    def __init__(self, app: ASGIApp, *, hsts: bool = False) -> None:
+        self.app = app
+        self._headers = _hardening_headers(hsts=hsts)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        csp = (_DOCS_CSP if _is_docs_path(scope["path"]) else STRICT_CSP).encode("latin-1")
+
+        async def send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                present = {k.lower() for k, _ in headers}
+                for name, value in [(b"content-security-policy", csp), *self._headers]:
+                    if name not in present:
+                        headers.append((name, value))
+                message["headers"] = headers
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
