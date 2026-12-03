@@ -107,7 +107,7 @@ async def test_a_deleted_user_cannot_be_invited(db: AsyncSession) -> None:
         await create_invite(
             db, tenant_id=group.id, email=" Gone@Example.com", role_key="member", invited_by=owner
         )
-    assert err.value.code == "account_deleted"
+    assert (err.value.code, err.value.status) == ("account_deleted", 409)
 
 
 async def test_routes_refuse_a_deleted_user(client: AsyncClient, db_session: AsyncSession) -> None:
