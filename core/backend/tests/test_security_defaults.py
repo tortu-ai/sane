@@ -197,6 +197,10 @@ async def test_hardening_headers_on_every_response(client: AsyncClient) -> None:
     resp = await client.get("/api/v1/health")
     assert resp.headers["referrer-policy"] == "strict-origin-when-cross-origin"
     assert resp.headers["cross-origin-opener-policy"] == "same-origin"
+    assert resp.headers["cross-origin-resource-policy"] == "same-site"
+    assert resp.headers["x-content-type-options"] == "nosniff"
+    assert resp.headers["x-frame-options"] == "DENY"
+    assert "frame-ancestors 'none'" in resp.headers["content-security-policy"]
     assert "camera=()" in resp.headers["permissions-policy"]
     assert resp.headers["x-permitted-cross-domain-policies"] == "none"
     # No HSTS outside production: it would pin plain-http localhost to https.

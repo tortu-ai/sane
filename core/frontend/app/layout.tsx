@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { headers } from "next/headers";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 
+import { NONCE_HEADER } from "@tortu-ai/sane-ui/security";
 import { ThemeProvider } from "@tortu-ai/sane-ui/theme";
 
 import { DemoBanner } from "@/components/demo/Demo_Banner";
@@ -34,6 +36,10 @@ export default async function RootLayout({
 }>) {
   // The page's language (WCAG 3.1.1): the user's choice, else the browser's.
   const locale = await getLocale();
+  // The Content-Security-Policy nonce middleware.ts made for this request.
+  // Reading it also keeps every page rendered per request, which a nonce
+  // needs: a page built once at build time would carry no nonce.
+  const nonce = (await headers()).get(NONCE_HEADER) ?? undefined;
   return (
     <html
       lang={locale}
@@ -47,6 +53,7 @@ export default async function RootLayout({
             defaultTheme="system"
             enableSystem
             disableTransitionOnChange
+            nonce={nonce}
           >
             <DemoBanner />
             {children}
