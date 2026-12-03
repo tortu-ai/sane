@@ -332,7 +332,8 @@ users only by id.
 ## Connections (`connections`)
 
 A connection is a stored credential for an outside service (a GitHub token,
-an LLM key, a Google OAuth grant). It belongs to a user, a group or the app.
+an LLM key, a Google OAuth grant, an SMTP server). It belongs to a user, a group
+or the app.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -361,6 +362,53 @@ secret is decrypted with the version it records. To rotate:
 
 Sane refuses to start with no key at all (outside `ENV=test`), and a startup
 error never prints a key.
+
+## Email (`sane_core.email`, no table)
+
+An app sends email with `send_email`, through an email connection:
+
+```python
+from sane_core.email import send_email
+
+await send_email(db, to=user, template="notification",
+                 context={"title": "Fire nearby", "message": "..."})
+```
+
+| Connection type | Credentials |
+|---|---|
+| `smtp` | `host`, `port` (587), `username`, `password`, `from_address`, `security`: `starttls` (default) or `tls` |
+| `resend` | `api_key`, `from_address` |
+
+`from_address` is `a@example.com` or `Name <a@example.com>`.
+
+- **Which connection.** The app's (`owner_kind='app'`, `owner_id` =
+  `APP_ID`, or the `app_id` argument), or the group's when `group_id` is
+  given. There is no fallback from a group to the app. When the owner has
+  several email connections, `connection_name` picks one. None is
+  `email_connection_missing` (503); several and no name is
+  `email_connection_ambiguous` (409).
+- **Health.** Each send sets the connection's `last_used_at` and
+  `health_status` (`ok`, or `failed` when the send fails) and flushes; the
+  caller commits. A failed send raises `email_send_failed` (502), whose
+  message names the connection id and the exception type only, never the
+  secret.
+- **Templates.** `<dir>/<name>/<language>/subject.txt`, `body.txt` and
+  `body.html`, rendered with the standard library's `string.Template`
+  (`$name`; Jinja2 is not a sane-core dependency). Values are HTML-escaped
+  in `body.html`; the subject is folded onto one line. Lines starting `##`
+  are comments. An app passes its own folders as `template_dirs`; they are
+  searched before Sane's. Sane ships `notification` (`title`, `message`) in
+  `en`, `es` and `fr`; the Spanish and French are machine translations
+  awaiting review.
+- **Language.** The `language` argument, else the recipient user's
+  `preferred_language`, else English; `es-MX` tries `es-MX`, then `es`, then
+  `en`.
+- **Console.** `EMAIL_BACKEND=console` needs no connection and sends
+  nothing: it logs each message and keeps the last 100 in
+  `sane_core.email.console_outbox()`. Refused in production.
+
+Sign-in mail (magic links, group invites) still goes through
+`sane_core.auth.email` and the `MAGIC_LINK_PROVIDER` settings.
 
 ## Service keys (`service_keys`)
 
