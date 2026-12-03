@@ -16,6 +16,7 @@ from httpx import AsyncClient
 from pydantic import ValidationError
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.requests import Request
 
 from sane_core.auth.models import User
 from sane_core.auth.service import create_user, get_or_create_user_by_verified_email
@@ -338,15 +339,21 @@ async def test_oauth_account_needs_a_proved_email(
 ) -> None:
     provider, tid, claims, admitted = case
     closed("allowlist", domains="example.com")
-    user = await oauth_mod._sign_in_account(
-        db_session,
-        provider=provider,
-        email="ada@example.com",
-        subject=f"{provider}-sub",
-        tid=tid,
-        claims=claims,
-    )
-    assert (user is not None) is admitted
+    request = Request({"type": "http", "headers": [], "client": ("203.0.113.9", 1234)})
+    try:
+        await oauth_mod._sign_in(
+            db_session,
+            request,
+            provider=provider,
+            email="ada@example.com",
+            subject=f"{provider}-sub",
+            tid=tid,
+            claims=claims,
+        )
+    except SignupNotAllowedError:
+        assert not admitted
+    else:
+        assert admitted
 
 
 @pytest.mark.usefixtures("_fresh_engine")
