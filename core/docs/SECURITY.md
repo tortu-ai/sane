@@ -39,7 +39,7 @@
 - Never hardcode secrets. Use environment variables or a secret manager.
 - Required secrets validated at startup (`sane_core/config.py`). Missing → startup fails loudly.
 - Rotate any secret that may have been exposed (committed to git, leaked in logs, shared insecurely).
-- `CONNECTIONS_MASTER_KEY` is the most sensitive secret — losing it makes every stored Connection credential unrecoverable. Back it up independently of the database backups, on different media.
+- `CONNECTIONS_MASTER_KEY` is the most sensitive secret — losing it makes every stored Connection credential unrecoverable. Back it up independently of the database backups, on different media (the restic backups in [BACKUPS.md](BACKUPS.md) don't hold it, and `RESTIC_PASSWORD` needs the same care).
 
 ---
 
