@@ -1,5 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""OAuth/OIDC sign-in flows (Google, Microsoft).
+"""OAuth/OIDC sign-in flows (Google, Microsoft) for the oauth-connect plugin.
+
+Moved out of ``sane_core.auth`` (where it was hand-written on httpx) into
+the oauth-connect plugin. The shared OAuth pieces (state, PKCE, the
+authorization URL and the code exchange) now come from Authlib through
+``flows``; this module keeps the provider rules and account linking.
 
 Implements the authorize / callback round trip per:
 - contracts/auth-api.md (the API surface)
@@ -24,24 +29,20 @@ are never logged.
 
 from __future__ import annotations
 
-import base64
-import hashlib
-import json
 import logging
 import re
-import secrets
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from dataclasses import replace as _replace
 from typing import Annotated, Any
-from urllib.parse import urlencode
 
 import httpx
-from cryptography.fernet import Fernet, InvalidToken
-from fastapi import APIRouter, Cookie, HTTPException, Request, Response, status
+from authlib.oidc.core import CodeIDToken
+from fastapi import APIRouter, Cookie, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 from joserfc import jwt as joserfc_jwt
+from joserfc.errors import JoseError
 from joserfc.jwk import KeySet
 
 from sane_core.auth.router import _set_session_cookie
@@ -53,13 +54,18 @@ from sane_core.auth.service import (
 )
 from sane_core.config import Settings, get_settings
 from sane_core.deps import DbSession
+from sane_core.plugins.builtin.oauth_connect import flows
+from sane_core.security.ratelimit import client_ip
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
 OAUTH_STATE_COOKIE = "oauth_state"
-OAUTH_STATE_TTL_SECONDS = 10 * 60  # 10 minutes per research.md R6
+OAUTH_STATE_TTL_SECONDS = flows.STATE_TTL_SECONDS
+# Where providers send the browser back. Absolute path on the configured
+# origin (``APP_BASE_URL``); the plugin mounts its router at ``/auth``.
+CALLBACK_PATH = "/api/v1/auth/oauth/{provider}/callback"
 # Microsoft's fixed tenant ID for personal (consumer) Microsoft accounts.
 # Used both as the chosen tid for ``account_types=personal`` and as the
 # refusal sentinel for ``account_types=work_school`` (research.md R3).
@@ -215,165 +221,49 @@ def _provider_for(name: str, settings: Settings) -> OAuthProvider | None:
 
 
 # ---------------------------------------------------------------------------
-# Sealed oauth_state cookie (Fernet) — research.md R6
+# Sealed oauth_state cookie, next validation — shared with connect (flows)
 # ---------------------------------------------------------------------------
 
-
-def _fernet(settings: Settings) -> Fernet:
-    """Build a Fernet from the existing 64-hex ``SECRET_KEY``.
-
-    Fernet keys are 32 url-safe-base64-encoded bytes. ``SECRET_KEY`` is a
-    64-hex string (32 raw bytes) per architecture doc, so we re-encode it
-    to the Fernet shape rather than introducing a second secret. Same key
-    means rotating one rotates both — auditable in one place.
-    """
-    raw = hashlib.sha256(settings.secret_key.encode("utf-8")).digest()
-    return Fernet(base64.urlsafe_b64encode(raw))
+_seal_state = flows.seal_state
+_unseal_state = flows.unseal_state
+_validated_next = flows.validated_next
 
 
-def _seal_state(payload: dict[str, Any], settings: Settings) -> str:
-    """Return a Fernet-sealed cookie value for ``payload``.
-
-    Includes a server-side issued-at so we can enforce TTL on read even
-    if Fernet's own clock check is bypassed — defense in depth.
-    """
-    payload_with_iat = {**payload, "iat": int(time.time())}
-    return _fernet(settings).encrypt(json.dumps(payload_with_iat).encode("utf-8")).decode("ascii")
-
-
-def _unseal_state(token: str, settings: Settings) -> dict[str, Any] | None:
-    """Decrypt and validate a sealed ``oauth_state`` cookie value.
-
-    Returns ``None`` on any failure (tamper, expired, malformed JSON).
-    """
-    try:
-        raw = _fernet(settings).decrypt(token.encode("ascii"), ttl=OAUTH_STATE_TTL_SECONDS)
-    except InvalidToken:
-        return None
-    try:
-        data = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):  # pragma: no cover — defense
-        return None
-    if not isinstance(data, dict):  # pragma: no cover — defense
-        return None
-    return data
-
-
-def _set_state_cookie(response: Response, sealed: str, settings: Settings) -> None:
-    """Apply the sealed ``oauth_state`` cookie to the response."""
-    response.set_cookie(
-        key=OAUTH_STATE_COOKIE,
-        value=sealed,
-        max_age=OAUTH_STATE_TTL_SECONDS,
-        httponly=True,
-        samesite="lax",
-        secure=settings.is_production,
-        path="/",
-    )
-
-
-def _delete_state_cookie(response: Response, settings: Settings) -> None:
+def _delete_state_cookie(response: RedirectResponse, settings: Settings) -> None:
     """Clear the sealed ``oauth_state`` cookie on the response."""
-    response.delete_cookie(
-        key=OAUTH_STATE_COOKIE,
-        path="/",
-        httponly=True,
-        samesite="lax",
-        secure=settings.is_production,
-    )
+    flows.delete_state_cookie(response, OAUTH_STATE_COOKIE, settings)
 
 
 # ---------------------------------------------------------------------------
-# next-target validation (FR-014)
-# ---------------------------------------------------------------------------
-
-
-def _validated_next(candidate: str | None) -> str:
-    """Return a safe app-relative redirect path or ``/`` as fallback.
-
-    FR-014: reject absolute URLs (``http://...``), scheme-relative URLs
-    (``//evil.example``), and paths containing ``\\`` or other ambiguous
-    separators that some user-agents interpret as authority separators.
-
-    The valid shape is a single leading ``/`` followed by anything that is
-    not another ``/``, not ``\\``, not whitespace. Empty / None falls back
-    to ``/``.
-    """
-    if candidate is None or candidate == "":
-        return "/"
-    if not candidate.startswith("/"):
-        return ""
-    if candidate.startswith("//"):
-        return ""
-    if "\\" in candidate:
-        return ""
-    if candidate.startswith("/\t") or candidate.startswith("/ "):  # pragma: no cover — defense
-        return ""
-    return candidate
-
-
-# ---------------------------------------------------------------------------
-# PKCE helpers — RFC 7636
-# ---------------------------------------------------------------------------
-
-
-def _pkce_pair() -> tuple[str, str]:
-    """Return ``(code_verifier, code_challenge)`` per RFC 7636 (S256).
-
-    The verifier is a 64-hex string (32 random bytes); the challenge is the
-    url-safe-base64 of its SHA-256, with padding stripped.
-    """
-    verifier = secrets.token_hex(32)
-    digest = hashlib.sha256(verifier.encode("ascii")).digest()
-    challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
-    return verifier, challenge
-
-
-# ---------------------------------------------------------------------------
-# JWKS fetch + ID-token validation
+# Network seams — tests replace these two names on this module
 # ---------------------------------------------------------------------------
 
 
 async def _fetch_jwks(url: str) -> dict[str, Any]:  # pragma: no cover — network wrapper
     """GET the provider's JWKS document.
 
-    Kept as a thin wrapper so tests can monkey-patch the symbol globally
-    without monkey-patching ``httpx.AsyncClient`` everywhere. The network
-    surface is intentionally `pragma: no cover` — every caller path that
+    Kept as a thin wrapper so tests can monkey-patch the symbol without
+    patching ``httpx.AsyncClient`` everywhere. Every caller path that
     matters is exercised against a patched substitute.
     """
-    async with httpx.AsyncClient(timeout=10.0) as client:
+    async with httpx.AsyncClient(timeout=flows.HTTP_TIMEOUT_SECONDS) as client:
         resp = await client.get(url)
         resp.raise_for_status()
         return resp.json()
 
 
-async def _exchange_code(  # pragma: no cover — network wrapper
-    *,
-    provider: OAuthProvider,
-    code: str,
-    code_verifier: str,
-    redirect_uri: str,
-    client_id: str,
-    client_secret: str,
+async def _exchange_code(
+    *, provider: OAuthProvider, code: str, code_verifier: str, redirect_uri: str
 ) -> dict[str, Any]:
-    """POST the authorization code (with PKCE verifier) for tokens."""
-    data = {
-        "grant_type": "authorization_code",
-        "code": code,
-        "code_verifier": code_verifier,
-        "redirect_uri": redirect_uri,
-        "client_id": client_id,
-        "client_secret": client_secret,
-    }
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        resp = await client.post(
-            provider.token_url,
-            data=data,
-            headers={"Accept": "application/json"},
-        )
-        resp.raise_for_status()
-        return resp.json()
+    """Trade the code (with PKCE verifier) for tokens through Authlib."""
+    return await flows.exchange_code(
+        token_url=provider.token_url,
+        client_id=provider.client_id,
+        client_secret=provider.client_secret,
+        code=code,
+        code_verifier=code_verifier,
+        redirect=redirect_uri,
+    )
 
 
 def _expected_issuers(issuer: str | tuple[str, ...], claims: dict[str, Any]) -> tuple[str, ...]:
@@ -401,31 +291,41 @@ def _verify_id_token(
     audience: str,
     issuer: str | tuple[str, ...],
 ) -> dict[str, Any]:
-    """Verify signature + standard claims; return the payload dict.
+    """Verify the signature and the OIDC claims; return the payload dict.
 
-    Raises :class:`ValueError` on any failure — caller maps to the
+    joserfc (Authlib's JOSE library) checks the signature against the
+    provider's JWKS; Authlib's ``CodeIDToken`` checks ``iss``, ``aud``,
+    ``exp``, ``iat``, ``sub`` and, when present, ``azp`` and ``at_hash``.
+    Raises :class:`ValueError` on any failure — the caller maps it to the
     ``oauth_invalid`` notice path.
     """
     key_set = KeySet.import_key_set(jwks)
     try:
         token = joserfc_jwt.decode(id_token, key_set)
     except Exception as exc:
-        msg = f"id_token signature invalid: {exc}"
+        msg = f"id_token signature invalid: {type(exc).__name__}"
         raise ValueError(msg) from exc
 
-    claims = token.claims
-    issuers = _expected_issuers(issuer, claims)
-    if claims.get("iss") not in issuers:
-        msg = f"id_token iss claim invalid: {claims.get('iss')!r}"
+    issuers = _expected_issuers(issuer, token.claims)
+    if not issuers:
+        msg = "id_token iss claim invalid: no acceptable issuer"
         raise ValueError(msg)
-    if claims.get("aud") != audience:
-        msg = "id_token aud claim invalid"
-        raise ValueError(msg)
-    exp = claims.get("exp")
-    if not isinstance(exp, int) or exp <= int(time.time()):
-        msg = "id_token expired"
-        raise ValueError(msg)
-    return claims
+    claims = CodeIDToken(
+        token.claims,
+        token.header,
+        options={
+            "iss": {"essential": True, "values": list(issuers)},
+            "aud": {"essential": True, "value": audience},
+            "exp": {"essential": True},
+        },
+        params={"client_id": audience},
+    )
+    try:
+        claims.validate(now=int(time.time()), leeway=0)
+    except JoseError as exc:
+        msg = f"id_token claims invalid: {type(exc).__name__}"
+        raise ValueError(msg) from exc
+    return dict(claims)
 
 
 # ---------------------------------------------------------------------------
@@ -452,13 +352,15 @@ def _log_login(method: str, outcome: str, user_id: str | None) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _callback_redirect_uri(request: Request, provider_name: str) -> str:
-    """Return the absolute URL the provider should redirect back to.
+def _callback_redirect_uri(settings: Settings, provider_name: str) -> str:
+    """Return the exact URL the provider redirects back to.
 
-    Built from the request so reverse proxies forwarding the public host
-    via the standard ASGI scope work without extra configuration.
+    Built from configuration (``APP_BASE_URL``, else the first
+    ``ALLOWED_ORIGINS`` entry), never from the request: the Host header is
+    attacker-controlled, and the URI must match the one registered with
+    the provider byte for byte.
     """
-    return str(request.url_for("oauth_callback", provider=provider_name))
+    return flows.redirect_uri(settings, CALLBACK_PATH.format(provider=provider_name))
 
 
 def _login_redirect(notice: str, settings: Settings) -> RedirectResponse:
@@ -475,7 +377,6 @@ def _login_redirect(notice: str, settings: Settings) -> RedirectResponse:
 )
 async def authorize(
     provider: str,
-    request: Request,
     next: Annotated[str | None, "post-login redirect target"] = None,
 ) -> RedirectResponse:
     """Seal ``state`` + PKCE into the cookie and 302 to the provider.
@@ -496,41 +397,37 @@ async def authorize(
     if safe_next == "":
         safe_next = "/"
 
-    state = secrets.token_urlsafe(32)
-    verifier, challenge = _pkce_pair()
-    redirect_uri = _callback_redirect_uri(request, provider)
+    flow = flows.new_flow()
+    redirect_uri = _callback_redirect_uri(settings, provider)
     sealed = _seal_state(
         {
-            "state": state,
-            "code_verifier": verifier,
+            "state": flow.state,
+            "code_verifier": flow.code_verifier,
             "provider": provider,
             "next": safe_next,
-            "redirect_uri": redirect_uri,
         },
         settings,
     )
 
-    params: dict[str, str] = {
-        "response_type": "code",
-        "client_id": entry.client_id,
-        "redirect_uri": redirect_uri,
-        "scope": entry.scope,
-        "state": state,
-        "code_challenge": challenge,
-        "code_challenge_method": "S256",
-        # ``prompt=select_account`` keeps the consent surface honest when a
-        # user has multiple provider accounts — applied to both providers.
-        "prompt": "select_account",
-    }
+    # ``prompt=select_account`` keeps the consent surface honest when a
+    # user has multiple provider accounts — applied to both providers.
+    extra: dict[str, str] = {"prompt": "select_account"}
     if provider == "google":
-        # Google-specific: short-lived access tokens only; we don't ask for
-        # a refresh token because Sane never calls Google APIs on the user's
-        # behalf (the Connections Hub owns delegated access separately).
-        params["access_type"] = "online"
-    target = f"{entry.authorize_url}?{urlencode(params)}"
+        # Google-specific: short-lived access tokens only; sign-in asks for
+        # no refresh token. Connecting a Google account for API access is a
+        # separate flow.
+        extra["access_type"] = "online"
+    target = flows.authorization_url(
+        endpoint=entry.authorize_url,
+        client_id=entry.client_id,
+        scope=entry.scope,
+        redirect=redirect_uri,
+        flow=flow,
+        **extra,
+    )
 
     response = RedirectResponse(url=target, status_code=302)
-    _set_state_cookie(response, sealed, settings)
+    flows.set_state_cookie(response, OAUTH_STATE_COOKIE, sealed, settings)
     return response
 
 
@@ -602,9 +499,11 @@ async def callback(  # noqa: PLR0911, PLR0912, PLR0917 — distinct refusal bran
         _log_login(provider, "refused", None)
         return _login_redirect("oauth_invalid", settings)
 
-    redirect_uri = sealed.get("redirect_uri") or _callback_redirect_uri(request, provider)
+    # The redirect URI comes from configuration, exactly as authorize sent
+    # it; nothing in the cookie or the request can change it.
+    redirect_uri = _callback_redirect_uri(settings, provider)
     verifier = sealed.get("code_verifier")
-    if not isinstance(verifier, str) or not isinstance(redirect_uri, str):
+    if not isinstance(verifier, str):
         _log_login(provider, "refused", None)
         return _login_redirect("oauth_invalid", settings)
 
@@ -615,8 +514,6 @@ async def callback(  # noqa: PLR0911, PLR0912, PLR0917 — distinct refusal bran
             code=code,
             code_verifier=verifier,
             redirect_uri=redirect_uri,
-            client_id=entry.client_id,
-            client_secret=entry.client_secret,
         )
         id_token = token_resp.get("id_token")
         if not isinstance(id_token, str):
@@ -679,7 +576,7 @@ async def callback(  # noqa: PLR0911, PLR0912, PLR0917 — distinct refusal bran
         db,
         user=user,
         user_agent=request.headers.get("user-agent"),
-        ip_address=request.client.host if request.client else None,
+        ip_address=client_ip(request),
     )
 
     response = RedirectResponse(url=safe_next, status_code=302)
