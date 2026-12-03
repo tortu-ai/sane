@@ -38,6 +38,11 @@ DEMO_ALLOW_PRODUCTION_RESET=true
 ```
 
 No other production install should ever set `DEMO_ALLOW_PRODUCTION_RESET`.
+
+The demo sign-in counts as a sign-in method. A demo site may turn
+passwords off (`AUTH_PASSWORD_ENABLED=false`) and configure no Google,
+Microsoft or magic link: the settings check and the startup check both
+accept it, because visitors still sign in with "Try the demo".
 `DEMO_ALLOW_PRODUCTION_RESET` alone does nothing: the reset also needs
 `DEMO`. Seeding (which only adds rows) needs `DEMO` but not the production
 setting.

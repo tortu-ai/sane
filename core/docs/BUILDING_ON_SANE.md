@@ -144,6 +144,68 @@ it gates CI directly:
 
 (`dev-server` may WARN "HTTP fallback" when mkcert is absent — that's fine.)
 
+### Shared CI
+
+sane publishes reusable workflows that an app's own workflow calls, so the
+app gets the same checks sane-core runs. Pin them to a sane tag or commit,
+never a branch:
+
+```yaml
+jobs:
+  backend:
+    uses: tortu-ai/sane/.github/workflows/ci-backend.yml@<tag or sha>
+    with:
+      working-directory: backend
+      coverage-package: app          # your package; empty skips coverage
+      coverage-min: 90
+      coverage-gates: |              # optional per-path floors
+        app/auth/* 100
+      postgres: true                 # PostgreSQL 16, TEST_DATABASE_URL set
+  frontend:
+    uses: tortu-ai/sane/.github/workflows/ci-frontend.yml@<tag or sha>
+    with:
+      working-directory: frontend
+  licenses:
+    uses: tortu-ai/sane/.github/workflows/ci-licenses.yml@<tag or sha>
+    with:
+      python-directory: backend
+      node-directories: frontend
+  security:
+    uses: tortu-ai/sane/.github/workflows/sec-continuous.yml@<tag or sha>
+    with:
+      python-directory: backend
+      node-directories: frontend
+```
+
+- `ci-backend.yml`: uv sync, ruff lint and format, pytest with an overall
+  coverage floor and optional per-path floors, an optional PostgreSQL server,
+  and `env` lines for test settings.
+- `ci-frontend.yml`: pnpm install from the lockfile, then typecheck, lint,
+  unit tests and build; each command is an input (empty skips it).
+- `ci-licenses.yml`: fails on a GPL or AGPL dependency (Python through
+  pip-licenses, Node through `pnpm licenses list`); LGPL is allowed and
+  listed.
+- `sec-continuous.yml`, for every pull request and push: gitleaks over the
+  new commits (the whole history on other events; accepted findings go in
+  `.gitleaksignore`, or in a `.gitleaks.toml` allowlist as Sane's own
+  made-up test values do), Semgrep with the community rules at a pinned commit
+  plus your repo's own rules in `.semgrep/` if it has that folder (input
+  `semgrep-local-config`) (fails on ERROR-severity security rules that are
+  not audit rules and on any ERROR-severity rule of your own; mark a
+  reviewed false positive with `# nosemgrep` and a comment), pip-audit and
+  `pnpm audit` (high or critical).
+- `sec-release.yml`, before a release: all of the above plus a Trivy scan of
+  each Docker image, failing on HIGH or CRITICAL vulnerabilities that have a
+  fix. Pass the images as JSON:
+  `images: '[{"name": "backend", "context": "backend", "file": "backend/Dockerfile"}]'`,
+  and make the release job `needs:` it.
+
+None of them needs an account, a token or a secret.
+
+Each file's header lists every input. sane is a private repo, so another
+repo can call these only once sane's Actions access setting allows repos in
+the organization (Settings > Actions > General > Access).
+
 ## 6. Where to go next
 
 - **Build features via the spec-kit cycle in your app.** The scaffold ships

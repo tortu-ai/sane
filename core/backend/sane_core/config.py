@@ -150,6 +150,14 @@ class Settings(BaseSettings):
     email_from: str = Field(default="")
     magic_link_expire_minutes: int = Field(default=15, ge=1, le=120)
 
+    # --- App email (sane_core.email) ---------------------------------------
+    # The app's id ("bugout"): the owner id of its app-owned connections.
+    # send_email uses the app's email connection unless it is given a group.
+    app_id: str = Field(default="")
+    # connection (send through an smtp or resend connection) | console (log
+    # the message and keep it in memory; development and tests only).
+    email_backend: Literal["connection", "console"] = Field(default="connection")
+
     # FR-013 rate limits on magic-link request.
     magic_link_rate_limit_per_email: int = Field(default=5, ge=1, le=1000)
     magic_link_rate_limit_per_ip: int = Field(default=20, ge=1, le=10000)
@@ -229,7 +237,12 @@ class Settings(BaseSettings):
     rate_limit_magic_link_verify: str = Field(default="10/minute;60/hour")
     # Shared by OAuth sign-in's authorize and callback routes.
     rate_limit_oauth: str = Field(default="20/minute;200/hour")
+    # Shared by connecting an outside account's start and callback routes.
+    rate_limit_oauth_connect: str = Field(default="20/minute;200/hour")
     rate_limit_groups_invite: str = Field(default="10/minute;100/hour")
+    # A user's own "export my data" and "delete my data" (/auth/me/export, /auth/me/delete).
+    rate_limit_account_export: str = Field(default="5/minute;30/hour")
+    rate_limit_account_delete: str = Field(default="5/minute;20/hour")
     # Proxies whose X-Forwarded-For is believed when finding the client IP.
     # Empty (the default) trusts no forwarded header: the client is the TCP peer.
     trusted_proxies: str = Field(
@@ -617,7 +630,10 @@ class Settings(BaseSettings):
         "rate_limit_magic_link_request",
         "rate_limit_magic_link_verify",
         "rate_limit_oauth",
+        "rate_limit_oauth_connect",
         "rate_limit_groups_invite",
+        "rate_limit_account_export",
+        "rate_limit_account_delete",
     )
     @classmethod
     def _validate_rate_limit(cls, v: str) -> str:
@@ -808,6 +824,7 @@ class Settings(BaseSettings):
         Rules:
         - At least one method MUST be effectively enabled (FR-002 + spec
           Assumptions: "at least one method enabled" is config-validated).
+          A demo site's one-click demo sign-in (``DEMO``) counts as one.
         - In production, a method whose flag is True but whose credentials
           are missing is a hard error (fail loudly).
         - In development/test, the same situation downgrades to a warning
@@ -868,19 +885,26 @@ class Settings(BaseSettings):
                 )
                 raise ValueError(msg)
 
+        if self.email_backend == "console" and prod:
+            msg = (
+                "EMAIL_BACKEND=console is for development only and MUST NOT be used in production."
+            )
+            raise ValueError(msg)
+
         # At-least-one-effectively-enabled gate.
         any_enabled = (
             self.password_effectively_enabled
             or self.google_effectively_enabled
             or self.microsoft_effectively_enabled
             or self.magic_link_effectively_enabled
+            or self.demo
         )
         if not any_enabled:
             msg = (
                 "No auth methods are effectively enabled. Enable at least one of "
                 "AUTH_PASSWORD_ENABLED, AUTH_GOOGLE_ENABLED (+ credentials), "
                 "AUTH_MICROSOFT_ENABLED (+ credentials), or "
-                "AUTH_MAGIC_LINK_ENABLED (+ provider credentials)."
+                "AUTH_MAGIC_LINK_ENABLED (+ provider credentials), or DEMO."
             )
             raise ValueError(msg)
 
