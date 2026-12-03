@@ -7,6 +7,7 @@ Missing required secrets cause startup to fail loudly with a Pydantic validation
 from __future__ import annotations
 
 import ipaddress
+import re
 import warnings
 from functools import lru_cache
 from pathlib import Path
@@ -20,6 +21,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Hosts for which a plain-http origin is still accepted in production.
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+# A DNS name with at least one dot: labels of letters, digits and hyphens.
+_DOMAIN = re.compile(r"^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$")
+
+
+def _split_lower(raw: str) -> list[str]:
+    """Split a comma-separated setting into stripped, lower-case, non-empty entries."""
+    return [part.strip().lower() for part in raw.split(",") if part.strip()]
 
 
 def parse_connection_keys(raw: str) -> dict[int, str]:
@@ -296,6 +305,30 @@ class Settings(BaseSettings):
         description="Who may create a group: anyone signed in, or only a Sane super admin.",
     )
 
+    # --- Sign-up access gate ---------------------------------------------
+    # Who may get an account at all. Checked wherever an account is created
+    # (password register, magic link, Google, Microsoft); existing accounts
+    # keep signing in. See ``sane_core.auth.signup``.
+    signup_mode: Literal["open", "allowlist", "invite_only"] = Field(
+        default="open",
+        description=(
+            "open: anyone may sign up. allowlist: only SIGNUP_ALLOWED_EMAILS / "
+            "SIGNUP_ALLOWED_DOMAINS, or someone holding an invite. invite_only: only "
+            "someone holding an invite."
+        ),
+    )
+    signup_allowed_emails: str = Field(
+        default="",
+        description="Comma-separated email addresses that may sign up (SIGNUP_MODE=allowlist).",
+    )
+    signup_allowed_domains: str = Field(
+        default="",
+        description=(
+            "Comma-separated email domains that may sign up (SIGNUP_MODE=allowlist). "
+            "Exact match: example.com does not cover mail.example.com."
+        ),
+    )
+
     # --- Media / artifact store (promotion #534, opt-in) ------------------
     # Durable blob storage for content.Media bytes. Additive + opt-in: no
     # module constructs a store unless a consuming app calls
@@ -354,6 +387,16 @@ class Settings(BaseSettings):
     def tenancy_exempt_prefix_list(self) -> list[str]:
         """Parse ``tenancy_exempt_prefixes`` into a clean prefix list."""
         return [p.strip() for p in self.tenancy_exempt_prefixes.split(",") if p.strip()]
+
+    @property
+    def signup_allowed_email_set(self) -> frozenset[str]:
+        """``signup_allowed_emails`` as a set of lower-case addresses."""
+        return frozenset(_split_lower(self.signup_allowed_emails))
+
+    @property
+    def signup_allowed_domain_set(self) -> frozenset[str]:
+        """``signup_allowed_domains`` as a set of lower-case domains (no ``@``)."""
+        return frozenset(d.removeprefix("@") for d in _split_lower(self.signup_allowed_domains))
 
     @property
     def trusted_proxy_networks(self) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
@@ -505,6 +548,55 @@ class Settings(BaseSettings):
             msg = f"{v!r} is not a rate limit (expected e.g. '10/minute' or '5/minute;50/hour')"
             raise ValueError(msg) from exc
         return v
+
+    @field_validator("signup_allowed_emails")
+    @classmethod
+    def _validate_signup_emails(cls, v: str) -> str:
+        """Each SIGNUP_ALLOWED_EMAILS entry is one plain address (``name@domain``)."""
+        for position, entry in enumerate(_split_lower(v), 1):
+            local, sep, domain = entry.rpartition("@")
+            if not sep or not local or "@" in local or not _DOMAIN.fullmatch(domain):
+                msg = f"SIGNUP_ALLOWED_EMAILS entry {position} is not an email address."
+                raise ValueError(msg)
+        return v
+
+    @field_validator("signup_allowed_domains")
+    @classmethod
+    def _validate_signup_domains(cls, v: str) -> str:
+        """Each SIGNUP_ALLOWED_DOMAINS entry is a domain (``example.com``, ``@`` optional)."""
+        for entry in _split_lower(v):
+            if not _DOMAIN.fullmatch(entry.removeprefix("@")):
+                msg = f"SIGNUP_ALLOWED_DOMAINS entry {entry!r} is not a domain like example.com."
+                raise ValueError(msg)
+        return v
+
+    @model_validator(mode="after")
+    def _validate_signup_gate(self) -> Settings:
+        """An allowlist with nothing on it would let nobody but invitees in.
+
+        That is what ``invite_only`` says, so require one of the lists rather
+        than guess which the operator meant.
+        """
+        if self.signup_mode == "allowlist" and not (
+            self.signup_allowed_email_set or self.signup_allowed_domain_set
+        ):
+            msg = (
+                "SIGNUP_MODE=allowlist needs SIGNUP_ALLOWED_EMAILS or SIGNUP_ALLOWED_DOMAINS "
+                "(use SIGNUP_MODE=invite_only to let in only people holding an invite)."
+            )
+            raise ValueError(msg)
+        if self.signup_mode == "allowlist" and not (
+            self.magic_link_effectively_enabled
+            or self.google_effectively_enabled
+            or self.microsoft_effectively_enabled
+        ):
+            warnings.warn(
+                "SIGNUP_MODE=allowlist admits only a proved email (magic link, Google or "
+                "Microsoft), and none of those is enabled: password sign-ups need an invite.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+        return self
 
     @field_validator("connections_keys")
     @classmethod

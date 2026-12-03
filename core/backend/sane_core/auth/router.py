@@ -40,6 +40,7 @@ from sane_core.auth.service import (
     get_user_by_email,
     verify_and_upgrade_password,
 )
+from sane_core.auth.signup import check_signup_allowed
 from sane_core.config import get_settings
 from sane_core.deps import DbSession
 from sane_core.plugins import registry as plugin_registry
@@ -135,8 +136,16 @@ async def register(
     """Create a new user, open a session, return the user shape.
 
     Sets the session cookie as a side effect. Duplicate emails return 409.
+    When sign-ups are closed, a password sign-up proves nothing about its
+    email, so it needs the token of an open invite to that email
+    (``invite_token``); anything else is ``signup_not_allowed`` (403). The
+    gate runs before the duplicate check, so a closed app doesn't reveal
+    which emails have accounts.
     """
     _require_password_method()
+    await check_signup_allowed(
+        db, email=payload.email, email_verified=False, invite_token=payload.invite_token
+    )
     existing = await get_user_by_email(db, payload.email)
     if existing is not None:
         raise HTTPException(

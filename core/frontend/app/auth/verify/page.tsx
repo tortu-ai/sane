@@ -25,6 +25,7 @@ type State =
   | { kind: "success" }
   | { kind: "missing-token" }
   | { kind: "refused" }
+  | { kind: "closed" }
   | { kind: "resent" };
 
 /**
@@ -77,6 +78,12 @@ function VerifyInner() {
         // 401 (expired / used / unknown) and 404 (method disabled) both
         // surface as the same friendly refusal — no enumeration through
         // the verify surface either (FR-009).
+        // The link proved the email, so saying sign-ups are closed tells
+        // only its owner something about their own address.
+        if (err instanceof ApiError && err.code === "signup_not_allowed") {
+          setState({ kind: "closed" });
+          return;
+        }
         if (err instanceof ApiError) {
           setState({ kind: "refused" });
           return;
@@ -139,20 +146,24 @@ function RefusedView({
           <CardTitle className="text-2xl">
             {state.kind === "missing-token"
               ? "No sign-in link found"
-              : state.kind === "resent"
-                ? "Check your email"
-                : "That link can no longer be used"}
+              : state.kind === "closed"
+                ? "Sign-ups are closed here"
+                : state.kind === "resent"
+                  ? "Check your email"
+                  : "That link can no longer be used"}
           </CardTitle>
           <CardDescription>
             {state.kind === "missing-token"
               ? "Open the link from your email, or request a new one below."
-              : state.kind === "resent"
-                ? "If that address can sign in, a link is on its way."
-                : "Sign-in links expire 15 minutes after they are sent, and each link can only be used once. Request a new one below."}
+              : state.kind === "closed"
+                ? "This app only creates accounts for people it has been told about. Ask someone who runs it for an invite."
+                : state.kind === "resent"
+                  ? "If that address can sign in, a link is on its way."
+                  : "Sign-in links expire 15 minutes after they are sent, and each link can only be used once. Request a new one below."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {state.kind !== "resent" ? (
+          {state.kind !== "resent" && state.kind !== "closed" ? (
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-3" noValidate>
               <div className="space-y-2">
                 <Label htmlFor="re-request-email">Email</Label>
