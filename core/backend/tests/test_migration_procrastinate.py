@@ -18,23 +18,23 @@ async def test_procrastinate_schema_upgrade_and_downgrade(empty_database_url: st
     _alembic(db, "upgrade", "d24ca4ea7cc2")
     assert "procrastinate" in await _schemas(db)
     # Sane's tables stay where they were; the search_path was put back.
-    assert {"users", "audit_events", "alembic_version"} <= await _tables(db)
+    assert {"users", "audit_events", "alembic_version"} <= await _tables(db, "sane")
     functions = await _rows(
         db,
         "SELECT count(*) FROM pg_proc WHERE pronamespace = 'procrastinate'::regnamespace",
     )
     assert functions[0][0] > 0
 
-    _alembic(db, "downgrade", "e9f0a1b2c3d4")
+    _alembic(db, "downgrade", "68c07f783a8b")
     assert "procrastinate" not in await _schemas(db)
-    assert "audit_events" in await _tables(db)
+    assert "audit_events" in await _tables(db, "sane")
 
 
 def test_offline_sql_creates_the_schema() -> None:
     """``alembic upgrade --sql`` writes the same script for a DBA to run (no connection)."""
     env = {**os.environ, "ENV": "test", "SECRET_KEY": "a" * 64}
     result = subprocess.run(
-        [sys.executable, "-m", "alembic", "upgrade", "e9f0a1b2c3d4:d24ca4ea7cc2", "--sql"],
+        [sys.executable, "-m", "alembic", "upgrade", "68c07f783a8b:d24ca4ea7cc2", "--sql"],
         cwd=BACKEND,
         env=env,
         check=True,
