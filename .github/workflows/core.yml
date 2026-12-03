@@ -105,10 +105,10 @@ jobs:
     name: Licences
     uses: ./.github/workflows/ci-licenses.yml
     with:
-      # The whole uv workspace (cli, core/backend, plugins/maps), dev tools too.
+      # The whole uv workspace (cli, core/backend, plugins/maps, plugins/costs), dev tools too.
       python-directory: .
       node-directories: core/frontend
-      ignore-packages: sane-workspace sane-core sane-cli sane-plugin-maps
+      ignore-packages: sane-workspace sane-core sane-cli sane-plugin-maps sane-plugin-costs
       # A dependency change also changes THIRD_PARTY_NOTICES. Warn rather than
       # fail, so a dependency bump is not blocked; regenerate before a release
       # (core/docs/RELEASING.md).
