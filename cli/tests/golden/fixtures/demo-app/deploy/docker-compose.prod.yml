@@ -21,6 +21,7 @@ services:
     environment:
       DEMO_SECRET_KEY: ${DEMO_SECRET_KEY:?DEMO_SECRET_KEY is not set; run through scripts/with-secrets.sh}
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set; run through scripts/with-secrets.sh}
+      CONNECTIONS_MASTER_KEY: ${CONNECTIONS_MASTER_KEY:?CONNECTIONS_MASTER_KEY is not set; run through scripts/with-secrets.sh}
       DEMO_DATABASE_URL: sqlite+aiosqlite:////data/demo.db
       DATABASE_URL: sqlite+aiosqlite:////data/demo.db
       DEMO_DEV_HOSTNAME: ${DEMO_DEV_HOSTNAME:-}

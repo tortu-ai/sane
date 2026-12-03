@@ -16,6 +16,7 @@ own ``scripts/secrets/run.py``; only the empty keys are walked through.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import secrets as secrets_lib
@@ -37,6 +38,9 @@ ENV_NAME = ".env"
 #: The provider's own settings; never walked through as secrets.
 SETTINGS: tuple[str, ...] = ("SECRETS_PROVIDER", "SECRETS_APP", "APP_ENV", "OP_VAULT")
 
+#: Keys that hold a Fernet key (32 random bytes, urlsafe base64).
+FERNET_KEYS: frozenset[str] = frozenset({"CONNECTIONS_MASTER_KEY", "MEDIA_STORE_KEY"})
+
 _CHOICES = {"1": "env", "2": "1password", "env": "env", "1password": "1password"}
 
 
@@ -50,8 +54,28 @@ class TemplateKey:
 
     @property
     def generated(self) -> bool:
-        """Signing keys are random, so sane init can make them."""
-        return self.key == "SECRET_KEY" or self.key.endswith("_SECRET_KEY")
+        """Signing and encryption keys are random, so sane init can make them."""
+        return self.fernet or self.key == "SECRET_KEY" or self.key.endswith("_SECRET_KEY")
+
+    @property
+    def fernet(self) -> bool:
+        """Encryption keys are Fernet keys, not hex."""
+        return self.key in FERNET_KEYS
+
+    def new_value(self) -> str:
+        """A fresh random value in this key's format."""
+        if self.fernet:
+            return base64.urlsafe_b64encode(os.urandom(32)).decode("ascii")
+        return secrets_lib.token_hex(32)
+
+    @property
+    def generate_hint(self) -> str:
+        if self.fernet:
+            return (
+                "python3 -c 'import base64, os; "
+                "print(base64.urlsafe_b64encode(os.urandom(32)).decode())'"
+            )
+        return "python3 -c 'import secrets; print(secrets.token_hex(32))'"
 
 
 def parse_template(text: str) -> list[TemplateKey]:
@@ -136,7 +160,7 @@ def write_env(target: Path, text: str) -> Path:
 
 
 def generate_keys(target: Path) -> dict[str, str]:
-    """Fresh values for every signing key in *target*'s ``.env.example``.
+    """Fresh values for every signing and encryption key in *target*'s ``.env.example``.
 
     ``sane init`` makes these before the hello-world smoke (the backend needs
     ``SECRET_KEY`` at import time, before ``.env`` exists) and then offers the
@@ -144,7 +168,7 @@ def generate_keys(target: Path) -> dict[str, str]:
     """
     template_text = (target / TEMPLATE_NAME).read_text(encoding="utf-8")
     return {
-        entry.key: secrets_lib.token_hex(32)
+        entry.key: entry.new_value()
         for entry in secret_keys(parse_template(template_text))
         if entry.generated
     }
@@ -159,7 +183,7 @@ def _ask_value(entry: TemplateKey, generated: str | None = None) -> str:
         label = f"{entry.key} (Enter to fill in later)"
     value = typer.prompt(label, default="", show_default=False, hide_input=True)
     if not value and entry.generated:
-        value = generated or secrets_lib.token_hex(32)
+        value = generated or entry.new_value()
     return value
 
 
@@ -187,7 +211,7 @@ def setup(
 ) -> list[str]:
     """Write ``.env`` for *provider* and walk through each secret; return notices.
 
-    *generated* holds signing keys made earlier (see :func:`generate_keys`);
+    *generated* holds keys made earlier (see :func:`generate_keys`);
     they are used wherever a key would otherwise be generated here.
     """
     generated = generated or {}
@@ -205,7 +229,7 @@ def setup(
             if interactive:
                 values[entry.key] = _ask_value(entry, generated.get(entry.key))
             elif entry.generated:
-                values[entry.key] = generated.get(entry.key) or secrets_lib.token_hex(32)
+                values[entry.key] = generated.get(entry.key) or entry.new_value()
         write_env(target, render_env(template_text, values))
         empty = [e.key for e in keys if not values.get(e.key) and not e.optional]
         notices = ["Secrets: written to .env (git-ignored, owner-only)."]
@@ -231,8 +255,8 @@ def setup(
         title, field = item_name(app, app_env, entry)
         wanted.append((title, entry))
         note = " (optional)" if entry.optional else ""
-        hint = " (generate: python3 -c 'import secrets; print(secrets.token_hex(32))')"
-        stdout.print(f"  {title}  field {field}{note}{hint if entry.generated else ''}")
+        hint = f" (generate: {entry.generate_hint})" if entry.generated else ""
+        stdout.print(f"  {title}  field {field}{note}{hint}")
 
     notices = [f"Secrets: 1Password, vault {vault or '(not set)'}; .env holds only the switch."]
     if which("op") is None:

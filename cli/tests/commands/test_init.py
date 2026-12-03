@@ -74,8 +74,8 @@ def test_prompt_flow_with_defaults(stubbed_phases, workdir, monkeypatch):
     monkeypatch.setenv("SANE_CLI_ASSUME_TTY", "1")
     # Directory name "demoapp" validates as a prefix -> offered as default (accept
     # with blank line), then the hostname answer, then the secrets choice (Enter =
-    # a .env file) and Enter for each of the two signing keys (generated).
-    result = runner.invoke(app, ["init", "demoapp"], input="\ndemo.example.com\n\n\n\n")
+    # a .env file) and Enter for each of the three generated keys.
+    result = runner.invoke(app, ["init", "demoapp"], input="\ndemo.example.com\n\n\n\n\n")
     assert result.exit_code == 0, combined_output(result)
     assert "App prefix" in result.output
     assert "Production hostname" in result.output
@@ -88,7 +88,7 @@ def test_prompt_invalid_value_reprompts_with_rule(stubbed_phases, workdir, monke
     result = runner.invoke(
         app,
         ["init", "demoapp"],
-        input="BAD PREFIX\ndemo\nNOT A HOST\ndemo.example.com\n\n\n\n",
+        input="BAD PREFIX\ndemo\nNOT A HOST\ndemo.example.com\n\n\n\n\n",
     )
     assert result.exit_code == 0, combined_output(result)
     assert "Invalid app prefix" in result.output
@@ -305,6 +305,7 @@ def test_non_interactive_writes_env_with_generated_keys(stubbed_phases, workdir)
     assert values["SECRETS_PROVIDER"] == "env"
     assert values["SECRETS_APP"] == "demo"
     assert len(values["SECRET_KEY"]) == 64
+    assert len(values["CONNECTIONS_MASTER_KEY"]) == 44  # Fernet key, generated
     assert len(values["DEMO_SECRET_KEY"]) == 64
     # The template itself never gets a secret value.
     assert _env_values(target / ".env.example")["SECRET_KEY"] == ""
@@ -334,7 +335,7 @@ def test_smoke_gets_generated_keys_that_match_env(stubbed_phases, workdir, monke
 def test_prompt_secrets_typed_value_is_kept_and_hidden(stubbed_phases, workdir, monkeypatch):
     monkeypatch.setenv("SANE_CLI_ASSUME_TTY", "1")
     result = runner.invoke(
-        app, ["init", "demoapp"], input="demo\ndemo.example.com\n1\ntyped-app-key\n\n"
+        app, ["init", "demoapp"], input="demo\ndemo.example.com\n1\ntyped-app-key\n\n\n"
     )
     assert result.exit_code == 0, combined_output(result)
     assert "Where will this app's secrets live?" in combined_output(result)

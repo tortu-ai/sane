@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import importlib.util
 import sys
 from pathlib import Path
@@ -34,11 +35,24 @@ def scaffolded(tmp_path) -> Path:
 
 def test_template_secrets_are_the_empty_keys(scaffolded):
     template = secrets.parse_template((scaffolded / ".env.example").read_text())
-    assert [e.key for e in secrets.secret_keys(template)] == ["DEMO_SECRET_KEY", "SECRET_KEY"]
+    assert [e.key for e in secrets.secret_keys(template)] == [
+        "DEMO_SECRET_KEY",
+        "SECRET_KEY",
+        "CONNECTIONS_MASTER_KEY",
+    ]
     by_key = {e.key: e for e in template}
     assert by_key["SANE_HUB_URL"].setting and by_key["SANE_HUB_URL"].optional
     assert by_key["DATABASE_URL"].setting
     assert by_key["OP_VAULT"].setting
+
+
+def test_generate_keys_makes_hex_signing_keys_and_a_fernet_key(scaffolded):
+    keys = secrets.generate_keys(scaffolded)
+    assert set(keys) == {"DEMO_SECRET_KEY", "SECRET_KEY", "CONNECTIONS_MASTER_KEY"}
+    assert len(keys["SECRET_KEY"]) == 64
+    int(keys["SECRET_KEY"], 16)
+    # A Fernet key: 32 random bytes, urlsafe base64 (sane-core checks this at startup).
+    assert len(base64.urlsafe_b64decode(keys["CONNECTIONS_MASTER_KEY"])) == 32
 
 
 def test_validate_provider_accepts_numbers_and_names():
@@ -96,7 +110,11 @@ def _load_runner(scaffolded: Path):
 def test_runner_only_treats_empty_keys_as_secrets(scaffolded):
     run = _load_runner(scaffolded)
     template = run.parse(scaffolded / ".env.example")
-    assert [e.key for e in run.secrets(template)] == ["DEMO_SECRET_KEY", "SECRET_KEY"]
+    assert [e.key for e in run.secrets(template)] == [
+        "DEMO_SECRET_KEY",
+        "SECRET_KEY",
+        "CONNECTIONS_MASTER_KEY",
+    ]
 
 
 def test_runner_env_provider_uses_template_defaults(scaffolded):
