@@ -8,10 +8,15 @@ belongs to the caller's tenant, and injects the resolved scope onto
 ``tenant_id`` / ``persona_id`` — so CF's 183+ header-driven tests and
 ``test_isolation.py`` pass unchanged once CF re-points at this middleware.
 
-Two 403s (never absence — absence is the *read* filter's job, see ``filter.py``):
+Its refusals are 403s (never absence — absence is the *read* filter's job,
+see ``filter.py``):
   * ``persona_required``  — no active persona could be resolved.
   * ``persona_forbidden`` — the active persona belongs to a DIFFERENT tenant
     than the caller (a foreign-tenant borrow attempt).
+  * ``group_required``    — a signed-in caller with no group to work in.
+  * ``group_forbidden``   — the request names (``X-Sane-Group``) a group other
+    than the one the principal source resolved. Refused everywhere, exempt
+    paths included, like a foreign-persona borrow.
 
 Generalizations over CF (all wired from settings by ``create_sane_app``):
   * **Active-persona header** is configurable (default ``X-Active-Persona``);
@@ -54,6 +59,11 @@ from sane_core.tenancy.models import (
 )
 
 DEFAULT_ACTIVE_PERSONA_HEADER = "X-Active-Persona"
+
+#: Names a group on a service-key request (``sane_core.service_keys``). The
+#: firewall never takes a group from it: a request that names a group other
+#: than the one the firewall resolved is refused (``group_forbidden``).
+GROUP_HEADER = "X-Sane-Group"
 
 
 @dataclass(frozen=True)
@@ -276,6 +286,18 @@ class TenancyMiddleware(BaseHTTPMiddleware):
             request.state.email = principal.email
             request.state.is_sane_admin = principal.is_sane_admin
             request.state.persona_id = None
+
+            # The group comes from the principal source (the session), never
+            # from a header. Naming another group is refused, not ignored, so
+            # a client can't believe it is working somewhere it isn't.
+            named_group = request.headers.get(GROUP_HEADER)
+            if named_group and named_group != principal.tenant_id:
+                return error_response(
+                    "group_forbidden",
+                    "This request names a group it isn't working in.",
+                    hint=f"A signed-in session works in its active group; {GROUP_HEADER} "
+                    "is only for service keys.",
+                )
 
             if principal.tenant_id is None:
                 if exempt:
