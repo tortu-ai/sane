@@ -88,6 +88,7 @@ gate.
 The design tokens in `ui/styles/tokens.css` (the `@tortu-ai/sane-ui`
 package, see `ui/README.md`) are held to AA contrast for
 the surfaces they are used on: light `--muted-foreground` is `oklch(0.50 0 0)`
-(4.88:1 on `--surface-2`), and module and domain names that are set as
+(4.88:1 on `--surface-2`), light `--destructive` is `oklch(0.5 0.2 27.325)`
+(5.56:1 as a destructive button's text on its own tint), and module and domain names that are set as
 colored text use `--mod-<id>-text` and `--dom-<id>-text`, which differ from
 the decorative accents where the accent is too light.
