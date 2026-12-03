@@ -49,10 +49,18 @@ plugin's README names the sane-core socket it fills, or none.
 
 CI: every workflow sits in `.github/workflows/` at the repo root, the only
 place GitHub runs them. `cli.yml` checks the CLI; `core.yml` checks sane-core's
-backend, frontend and Docker builds; `core-security.yml` audits its
+backend, frontend, licences and Docker builds; `core-security.yml` audits its
 dependencies weekly; `core-release.yml` builds sane-core on a `core/v*` tag.
 `core-deploy.yml` runs only by hand, since its droplet steps predate the
 monorepo.
+`ci-backend.yml`, `ci-frontend.yml` and `ci-licenses.yml` are reusable
+workflows (`workflow_call`) that `core.yml` and apps built on Sane both call;
+see `core/docs/BUILDING_ON_SANE.md`.
+
+Licences: no dependency may be GPL or AGPL (LGPL is allowed).
+`python3 scripts/licenses.py check` checks the uv workspace and
+`core/frontend`; `python3 scripts/licenses.py notices` rewrites
+`THIRD_PARTY_NOTICES`.
 
 Versioning: each component is tagged on its own (`core/vX.Y.Z`,
 `cli/vX.Y.Z`). Pin to a package tag, never to this repo. No tags exist yet.
