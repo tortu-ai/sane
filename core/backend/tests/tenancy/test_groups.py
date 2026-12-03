@@ -43,7 +43,6 @@ def _fresh_access() -> None:
 
 @pytest.fixture
 async def db(db_session: AsyncSession) -> AsyncSession:
-    await db_session.execute(text("PRAGMA foreign_keys=ON"))
     return db_session
 
 
@@ -168,6 +167,7 @@ async def test_invite_rules(db: AsyncSession) -> None:
     assert err.value.code == "invalid_email"
 
 
+@pytest.mark.isolation
 async def test_revoke_invite_from_another_group_is_not_found(db: AsyncSession) -> None:
     owner = await _user(db, "owner")
     group = await create_group(db, owner=owner, slug="family")
@@ -245,6 +245,7 @@ async def test_last_admin_is_kept(db: AsyncSession) -> None:
     await set_member_role(db, tenant_id=group.id, user_id=kid.id, role_key="admin")
 
 
+@pytest.mark.isolation
 async def test_role_and_removal_need_a_member(db: AsyncSession) -> None:
     owner = await _user(db, "owner")
     stranger = await _user(db, "stranger")
@@ -261,6 +262,7 @@ async def test_role_and_removal_need_a_member(db: AsyncSession) -> None:
     assert err.value.code == "unknown_role"
 
 
+@pytest.mark.isolation
 async def test_active_group(db: AsyncSession) -> None:
     owner = await _user(db, "owner")
     stranger = await _user(db, "stranger")
@@ -303,7 +305,7 @@ async def test_a_group_with_rows_cannot_be_deleted(db: AsyncSession) -> None:
     db.add(Persona(persona_id="p", tenant_id=group.id, display_name="p", provenance="x"))
     await db.flush()
     with pytest.raises(IntegrityError):
-        await db.execute(text("DELETE FROM tenants WHERE id = :id"), {"id": group.id})
+        await db.execute(text("DELETE FROM sane.tenants WHERE id = :id"), {"id": group.id})
 
 
 async def test_invite_rows_hold_no_raw_token(db: AsyncSession) -> None:

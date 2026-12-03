@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # sane-core production environment — nginx (TLS) + postgres + uvicorn + next.js
+# + the background job worker
 #
 # Single-host Docker Compose stack intended for a Digital Ocean Droplet (or any
 # Linux VPS with Docker engine + the docker-compose plugin). For the operator
@@ -58,7 +59,7 @@ services:
       context: ..
       dockerfile: core/deploy/docker/Dockerfile.backend
     container_name: sane_backend
-    environment:
+    environment: &backend_environment
       # The DB URL is composed from the postgres service hostname rather than
       # carried in .env so the file can be copied between hosts.
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-sane}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sane}
@@ -102,7 +103,10 @@ services:
       - RATE_LIMIT_MAGIC_LINK_REQUEST
       - RATE_LIMIT_MAGIC_LINK_VERIFY
       - RATE_LIMIT_OAUTH
+      - RATE_LIMIT_OAUTH_CONNECT
       - RATE_LIMIT_GROUPS_INVITE
+      - RATE_LIMIT_ACCOUNT_EXPORT
+      - RATE_LIMIT_ACCOUNT_DELETE
       - TRUSTED_PROXIES
       - LOG_LEVEL
       - LOG_FORMAT
@@ -118,6 +122,11 @@ services:
       - REGISTRY_HEALTH_TIMEOUT_SECONDS
       - SANE_PLUGINS_DISABLED
       - SANE_PYPROJECT_PATH
+      - JOBS_MODULES
+      # Demo sites only (docs/DEMO.md).
+      - DEMO
+      - DEMO_RESET_CRON
+      - DEMO_ALLOW_PRODUCTION_RESET
     volumes:
       - ./keys:/app/keys:ro
       - sane_media:/app/data/media
@@ -142,6 +151,30 @@ services:
     restart: unless-stopped
 
   # -----------------------------------------------------------------
+  # Worker — background jobs and periodic tasks (docs/JOBS.md). Same image
+  # and settings as the backend. It starts once the backend is healthy, so
+  # the backend's entrypoint has applied the migrations first. One worker
+  # is enough to start; periodic tasks are deferred once per tick however
+  # many workers run.
+  # -----------------------------------------------------------------
+  worker:
+    build:
+      context: ..
+      dockerfile: core/deploy/docker/Dockerfile.backend
+    container_name: sane_worker
+    environment: *backend_environment
+    volumes:
+      - ./keys:/app/keys:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    command: ["python", "-m", "sane_core.cli", "jobs", "worker"]
+    # The image's healthcheck polls the API, which the worker doesn't serve.
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+
+  # -----------------------------------------------------------------
   # Frontend — Next.js standalone server. Same-origin /api/* served by nginx.
   # -----------------------------------------------------------------
   frontend:
@@ -154,6 +187,8 @@ services:
     container_name: sane_frontend
     environment:
       NODE_ENV: production
+      # Where the Next server fetches translation labels and overrides.
+      SANE_SERVER_API_URL: http://backend:8000
     depends_on:
       backend:
         condition: service_healthy

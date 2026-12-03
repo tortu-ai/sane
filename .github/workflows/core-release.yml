@@ -23,8 +23,26 @@ permissions:
   contents: write  # required to create + upload Release assets
 
 jobs:
+  security:
+    # The same checks as every PR (gitleaks over the whole history, Semgrep,
+    # pip-audit, pnpm audit) plus a Trivy scan of both Docker images, failing
+    # on HIGH or CRITICAL. Nothing is published unless this passes.
+    name: Release security gate
+    uses: ./.github/workflows/sec-release.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ github.event.inputs.tag || github.ref }}
+      python-directory: .
+      sync-args: "--frozen --all-packages"
+      node-directories: core/frontend
+      images: >-
+        [{"name": "backend", "context": ".", "file": "core/deploy/docker/Dockerfile.backend"},
+         {"name": "frontend", "context": "core", "file": "core/deploy/docker/Dockerfile.frontend"}]
+
   build:
     name: Build wheel + sdist
+    needs: security
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repo at tag
