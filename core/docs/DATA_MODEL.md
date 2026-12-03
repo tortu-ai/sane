@@ -45,14 +45,17 @@ tier comes.
 ### Where the code stands
 
 The rules below already hold for Sane's tables except where this list says
-otherwise. Each gap is closed by its own pull request.
+otherwise. Each gap is closed by its own pull request. Decisions 1, 3 and 4
+are built: Sane's tables are in the `sane` schema, apps and plugins run
+their own Alembic tracks in their own schemas, an app's manifest names the
+Sane version it needs, and Sane runs only on Postgres (see
+[Schemas and migration tracks](#schemas-and-migration-tracks)).
 
-- Sane's tables sit in the default schema, and app tables are told to use a
-  name prefix (rule 4), not a schema of their own.
-- There is one Alembic history; apps and plugins have no track of their own
-  and no way to declare the Sane version they need.
 - Soft delete exists for users only; there is no "delete my data" action
   and no export yet.
+- `sane init` still copies Sane's first migrations into a new app's own
+  Alembic history (ADR_S0001's snapshot); the app should run Sane's track
+  from the installed package instead (`python -m sane_core.cli db upgrade`).
 
 ## Table rules
 
@@ -73,19 +76,21 @@ migration of their own.
    `sane_core.database.JSONDocument`, which is `JSONB` on Postgres (Sane runs
    only on Postgres, tests included). Keep JSON for small, loosely shaped data (details,
    settings); anything you filter or join on gets a real column.
-4. **App tables carry the app's prefix** (until decision 1 lands; then an
-   app's tables move into the app's own schema). An app's tables are named
-   `<app_prefix>_<name>` (`bugout_landmarks`, `stax_jobs`), using the
-   `app_prefix` from the app's `pyproject.toml`. Sane's own tables have no
-   prefix (`users`, `tenants`, `connections`), so the unprefixed names are
-   Sane's and an app's tables never collide with Sane's or another app's.
+4. **App tables live in the app's own schema.** An app's tables sit in a
+   Postgres schema named after the app, its `app_prefix` from
+   `[tool.sane]` (`bugout.landmarks`, `stax.jobs`), and a plugin's in one
+   named after the plugin. Table names carry no
+   prefix. Sane's own tables are in the `sane` schema (`sane.users`,
+   `sane.tenants`), so an app's tables never collide with Sane's or another
+   app's. An app never creates a table in `sane` or `public`.
 5. **Group-owned rows point at the group.** A row that belongs to a group
-   has `tenant_id`, a real foreign key to `tenants.id`, through
+   has `tenant_id`, a real foreign key to `sane.tenants.id`, through
    `sane_core.tenancy.models.TenantScopedMixin`, and is read through
    `scope_to_tenant`.
 6. **Names follow the naming convention.** Constraints and indexes are named
    by `sane_core.database.NAMING_CONVENTION` (`pk_<table>`,
-   `fk_<table>_<column>_<referred table>`, `ix_...`, `uq_...`), so Alembic
+   `fk_<table>_<column>_<referred table>`, `ix_<table>_<column>`, `uq_...`;
+   no schema in the name), so Alembic
    diffs are stable across databases.
 7. **Every schema change is an Alembic migration** with a working downgrade
    and a test. `alembic check` runs in CI (`test_models_match_migrations`), so
@@ -107,6 +112,95 @@ migration of their own.
   a `procrastinate` Postgres schema of their own, are created from
   procrastinate's schema SQL by migration `d24ca4ea7cc2`, and are never
   changed by hand. See `JOBS.md`.
+
+## Schemas and migration tracks
+
+Every Sane database holds one schema per owner, and each schema has its own
+Alembic track: its own `versions/` folder and its own `alembic_version`
+table inside that schema, so no history mixes with another.
+
+| Schema | Holds | Track |
+|---|---|---|
+| `sane` | Sane's tables, `sane.alembic_version` | `sane_core/alembic/`, inside the installed package |
+| `<app>` (`bugout`) | the app's tables, `bugout.alembic_version` | the app's `backend/alembic/` |
+| `<plugin>` | a plugin's tables, if it has any | the plugin's own `alembic/` |
+
+No plugin has tables yet (the maps plugin keeps its feed cache in memory).
+
+`sane_core.database.Base` (the base for Sane's own models) puts every table
+in `sane`. An app or plugin keeps its models on its own metadata and points
+its `alembic/env.py` at `sane_core.migrations.run_track`:
+
+```python
+# models.py
+from sqlalchemy.orm import DeclarativeBase
+from sane_core.migrations import schema_metadata
+
+class Base(DeclarativeBase):
+    metadata = schema_metadata("bugout")
+
+# alembic/env.py
+from sane_core.migrations import run_track
+from bugout.models import Base
+
+run_track(schema="bugout", target_metadata=Base.metadata)
+```
+
+`run_track` creates the schema if it is missing, keeps the version table in
+it, and limits autogenerate and `alembic check` to that schema, so a track
+never sees, alters or drops Sane's tables or another app's. It refuses the
+names `sane`, `public` and Postgres's own. It reads `DATABASE_URL` through
+Sane's settings (pass `url=` to override) and works offline (`--sql`) too.
+
+**Foreign keys to Sane.** An app table may point at `sane.users` and
+`sane.tenants` with a real foreign key. Name the column itself, not a
+string, because the app's metadata doesn't hold Sane's tables:
+`ForeignKey(User.id, ondelete="CASCADE")`; on a mixin, build that column in
+a `declared_attr`, since copying a mixin's column turns the key back into a
+string. `TenantScopedMixin` already does this for `tenant_id`. Run Sane's track before the app's, so those tables
+exist.
+
+**Running the tracks.** Sane's migrations ship inside the `sane_core`
+package (`sane_core/alembic/`, in the wheel too), so an app that installs
+sane-core from a tag runs Sane's track without a checkout. One command runs
+Sane's track to head, then the app's:
+
+```bash
+cd backend                              # the folder holding the app's alembic.ini
+python -m sane_core.cli db upgrade      # or: --app-config path/to/alembic.ini
+```
+
+Without an app `alembic.ini` (given, or in the current folder) it runs only
+Sane's track. A deploy script can call the same thing from Python:
+`sane_core.migrations.upgrade_database("alembic.ini")`. Both read
+`DATABASE_URL`. `sane_core.migrations.sane_config()` is an Alembic config
+for Sane's track alone (`command.current(sane_config())`). Inside sane-core,
+`alembic upgrade head` in `core/backend` still works: its `alembic.ini`
+points at the package folder.
+
+**Upgrading an older install.** The migration `68c07f783a8b` moves Sane's
+tables from `public` into `sane` (`ALTER TABLE ... SET SCHEMA`, which keeps
+rows, indexes and keys). Sane's track used to keep its version table in
+`public`; on the next run it moves `public.alembic_version` into `sane` first,
+but only when every revision in it is one of Sane's, so an app's own version
+table in `public` is left alone. Downgrading past `68c07f783a8b` moves the
+tables back to `public` and leaves the version table in `sane`; to go back
+to an older sane-core after that, move it too
+(`ALTER TABLE sane.alembic_version SET SCHEMA public`).
+
+**The Sane version an app needs.** An app names it in its manifest, the
+`[tool.sane]` table `sane init` writes into `backend/pyproject.toml`:
+
+```toml
+[tool.sane]
+sane_core_version = "1.0.0"     # exactly this release; or a specifier such as ">=1.0,<2"
+```
+
+`create_sane_app` reads it before it builds anything (from
+`SANE_PYPROJECT_PATH`, or the nearest `pyproject.toml` with a `[tool.sane]`
+table above the working directory) and refuses to start with a
+`SaneVersionError` naming both versions when the installed sane-core doesn't
+match. A manifest without the key (sane-core's own) sets no requirement.
 
 ## Users (`users`)
 

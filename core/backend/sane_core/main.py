@@ -34,6 +34,7 @@ from sane_core.registry.poller import run_poll_loop
 from sane_core.render import SecurityHeadersMiddleware
 from sane_core.security import OriginCheckMiddleware, install_rate_limits
 from sane_core.tenancy import TenancyMiddleware
+from sane_core.version_check import check_sane_version
 
 logger = logging.getLogger(__name__)
 
@@ -119,6 +120,10 @@ def create_sane_app(
     # structlog; error tracking only when SENTRY_DSN is set.
     configure_logging(settings)
     init_error_tracking(settings)
+
+    # Refuse to start on a sane-core the app's manifest doesn't accept
+    # ([tool.sane].sane_core_version), before anything else is built.
+    check_sane_version(settings.sane_pyproject_path)
 
     app = FastAPI(
         title=title,
