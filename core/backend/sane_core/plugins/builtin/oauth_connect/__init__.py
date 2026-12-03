@@ -2,8 +2,9 @@
 """oauth-connect — every way in and every outside account, on Authlib.
 
 The built-in plugin that owns Google and Microsoft sign-in (``oauth``) and
-magic-link sign-in (``magic_link``), with the shared OAuth machinery in
-``flows``. Password sign-in stays in ``sane_core.auth``.
+magic-link sign-in (``magic_link``), and connecting outside accounts
+(``connect``), with the shared OAuth machinery in ``flows``. Password
+sign-in stays in ``sane_core.auth``.
 
 It ships inside the sane-core distribution so it is on by default: the
 plugin host loads sane-core's own plugins without a pin, and every app
