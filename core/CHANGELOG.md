@@ -32,6 +32,20 @@ which use the same procedure with elevated priority.
   maps API client (`lib/api/maps.ts`). New dependency: `maplibre-gl`
   (BSD-3-Clause). The unit test project now compiles JSX so tests can render
   components to static markup.
+- **Groups API** at `/api/v1/groups` (`sane_core.tenancy.router`): create a
+  group, list my groups, choose the session's active group, rename a group,
+  list members, change a member's role, remove a member or leave, and invite
+  by email (list, send, revoke, accept). Each route needs a signed-in user and
+  checks a Sane permission in the group named in the path; a non-member gets
+  `group_not_found`. Errors use the shared envelope. Only an admin can make
+  someone an admin. Invites are emailed through the configured sender when
+  there is one, and the accept link (`<frontend>/groups/accept?token=...`) is
+  returned once to the inviter either way. `GROUP_CREATION=sane_admin` limits
+  group creation to Sane super admins (default `anyone`). With tenancy on, add
+  `/api/v1/groups` to `TENANCY_EXEMPT_PREFIXES`.
+- Email providers gain `send_message(to, subject, text, html)`, so features
+  other than magic links can send through the one configured sender;
+  `Settings.email_configured` says whether one is set up.
 - **Groups, memberships, roles and invites** (`sane_core.tenancy`). A group is a
   `tenants` row. People join through a `memberships` row (one per person per
   group, status `pending`, `approved` or `removed`) that carries their role.
