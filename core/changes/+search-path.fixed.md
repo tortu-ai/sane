@@ -1,0 +1,1 @@
+**Migration tracks** connect with `search_path = public`, so a track whose schema has the database user's name (user `bugout`, schema `bugout`) no longer has `alembic check` and autogenerate see all its tables as missing.

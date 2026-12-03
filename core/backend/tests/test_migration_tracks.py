@@ -19,6 +19,7 @@ from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
 
 from sane_core.config import get_settings
 from sane_core.migrations import (
@@ -225,6 +226,31 @@ async def test_app_track_runs_in_its_own_schema(
     await _in_process(command.downgrade, config, "base")
     assert await _tables(db, "demo") == {"alembic_version"}
     assert await _tables(db, "sane") == sane_tables
+
+
+async def test_app_track_compares_its_schema_when_it_is_the_default(
+    empty_database_url: str, use_database, tmp_path: Path
+) -> None:
+    """A schema named like the database user is Postgres's default ("$user").
+
+    Alembic compares the default schema as "no schema", so a track whose
+    schema was the default would see its own tables as missing. Tracks
+    connect with ``search_path = public`` so that never happens.
+    """
+    db = empty_database_url
+    _alembic(db, "upgrade", "head")
+    use_database(db)
+    config = _app_config(tmp_path)
+    await _in_process(command.revision, config, message="notes", autogenerate=True, rev_id="d0001")
+    await _in_process(command.upgrade, config, "head")
+
+    # As if the database user were named "demo": "$user" puts demo first.
+    name = make_url(db).database
+    await _execute(db, f'ALTER DATABASE "{name}" SET search_path TO demo, public')
+    assert await _rows(db, "SELECT current_schema()") == [("demo",)]
+
+    await _in_process(command.check, config)  # no tables seen as missing
+    await _in_process(command.upgrade, config, "head")  # and nothing to do
 
 
 def test_app_track_offline_emits_its_schema(tmp_path: Path) -> None:
