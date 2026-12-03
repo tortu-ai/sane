@@ -17,8 +17,8 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ApiError } from "@/lib/api/client";
 import { requestMagicLink, verifyMagicLink } from "@/lib/api/auth";
+import { verifyFailure } from "@/lib/auth/verify-outcome";
 
 type State =
   | { kind: "loading" }
@@ -75,20 +75,12 @@ function VerifyInner() {
       })
       .catch((err) => {
         if (cancelled) return;
-        // 401 (expired / used / unknown) and 404 (method disabled) both
-        // surface as the same friendly refusal — no enumeration through
-        // the verify surface either (FR-009).
-        // The link proved the email, so saying sign-ups are closed tells
-        // only its owner something about their own address.
-        if (err instanceof ApiError && err.code === "signup_not_allowed") {
-          setState({ kind: "closed" });
+        const failure = verifyFailure(err);
+        if (failure.kind === "redirect") {
+          router.replace(failure.href);
           return;
         }
-        if (err instanceof ApiError) {
-          setState({ kind: "refused" });
-          return;
-        }
-        setState({ kind: "refused" });
+        setState(failure);
       });
     return () => {
       cancelled = true;

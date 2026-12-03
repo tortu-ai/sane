@@ -26,6 +26,7 @@ from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, 
 from sqlalchemy.exc import IntegrityError
 
 from sane_core.auth.deps import SESSION_COOKIE_NAME, CurrentUser
+from sane_core.auth.methods import available_sign_in_methods
 from sane_core.auth.schemas import (
     LoginRequest,
     ProfileUpdate,
@@ -43,12 +44,8 @@ from sane_core.auth.service import (
 from sane_core.auth.signup import check_signup_allowed
 from sane_core.config import get_settings
 from sane_core.deps import DbSession
-from sane_core.plugins import registry as plugin_registry
 from sane_core.security.ratelimit import client_ip, rate_limit
 from sane_core.users.service import update_profile
-
-# The plugin that owns OAuth and magic-link sign-in (on by default).
-SIGN_IN_PLUGIN_ID = "oauth-connect"
 
 router = APIRouter()
 
@@ -66,19 +63,13 @@ async def providers() -> ProvidersResponse:
     absent from ``oauth`` — not present with ``false`` — so the frontend
     treats ``"google" in resp.oauth`` as the single source of truth.
     """
-    settings = get_settings()
-    magic_link = False
-    oauth: list[str] = []
     # OAuth and magic link come from the oauth-connect plugin. Turned off
-    # (SANE_PLUGINS_DISABLED) or failed to load, it isn't registered and
-    # its methods aren't offered.
-    plugin_cls = plugin_registry.get(SIGN_IN_PLUGIN_ID)
-    if plugin_cls is not None:
-        magic_link, oauth = plugin_cls.sign_in_methods(settings)  # type: ignore[attr-defined]
+    # (SANE_PLUGINS_DISABLED) or failed to load, its methods aren't offered.
+    methods = available_sign_in_methods(get_settings())
     return ProvidersResponse(
-        password=settings.password_effectively_enabled,
-        magic_link=magic_link,
-        oauth=oauth,
+        password=methods.password,
+        magic_link=methods.magic_link,
+        oauth=list(methods.oauth),
     )
 
 

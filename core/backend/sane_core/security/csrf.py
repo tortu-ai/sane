@@ -16,6 +16,17 @@ browser that ignores it, so this check closes the rest:
   cross-origin POST, PUT, PATCH and DELETE, so a request without one comes
   from a non-browser client (curl, a server-side fetch), which can't be made
   to carry a victim's cookie.
+* A POST to one of the sign-in callbacks in ``SIGN_IN_CALLBACK_PATHS`` passes
+  whatever its origin. A provider that answers with OIDC
+  ``response_mode=form_post`` (Sign in with Apple, or Microsoft when asked)
+  has the browser POST the code from the provider's own page, so its Origin
+  is the provider's and the check would refuse every such sign-in. Those
+  routes prove the request themselves: the callback compares the ``state``
+  it receives with the sealed, httpOnly state cookie and redeems the code
+  with the PKCE verifier sealed beside it, so a forged POST gets nowhere.
+  The list is explicit and short on purpose: only POST, only those exact
+  paths (``{name}`` matches one path segment), and nothing else a plugin
+  serves.
 
 Why this and not a CSRF token: the frontend reaches the API through a
 same-origin proxy and server actions, the allowlist already exists for CORS,
@@ -27,6 +38,7 @@ login CSRF (signing a victim in to the attacker's account).
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from urllib.parse import urlsplit
 
@@ -38,6 +50,23 @@ from sane_core.errors import error_response
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
 
 CSRF_FAILED_MESSAGE = "This request came from a page that isn't allowed to make it."
+
+# Sign-in callbacks a provider may POST back to (form_post). Keep this list to
+# routes that check a sealed state cookie and a PKCE verifier; see the module
+# docstring. The account-connect callback is not here: it is a signed-in
+# user's GET and stays checked.
+SIGN_IN_CALLBACK_PATHS: tuple[str, ...] = ("/api/v1/auth/oauth/{provider}/callback",)
+
+# The only method an exempt path is exempt for: form_post is a POST.
+EXEMPT_METHOD = "POST"
+
+_PLACEHOLDER = re.compile(r"\{[^/{}]+\}")
+
+
+def _path_pattern(template: str) -> re.Pattern[str]:
+    """Compile ``/a/{b}/c`` to a regex where ``{b}`` is exactly one segment."""
+    parts = _PLACEHOLDER.split(template)
+    return re.compile("[^/]+".join(re.escape(p) for p in parts))
 
 
 def _origin_of(url: str) -> str | None:
@@ -64,14 +93,29 @@ def _source_origin(headers: Headers) -> str | None:
 class OriginCheckMiddleware:
     """Refuse unsafe requests whose Origin (or Referer) isn't allowed."""
 
-    def __init__(self, app: ASGIApp, *, allowed_origins: Iterable[str]) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        allowed_origins: Iterable[str],
+        exempt_paths: Iterable[str] = (),
+    ) -> None:
         self.app = app
         self.allowed = frozenset(
             o for o in (_origin_of(a) for a in allowed_origins if a.strip()) if o
         )
+        self.exempt = tuple(_path_pattern(p) for p in exempt_paths)
+
+    def is_exempt(self, method: str, path: str) -> bool:
+        """True for a POST to one of the exempt paths (exact match)."""
+        return method == EXEMPT_METHOD and any(p.fullmatch(path) for p in self.exempt)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope["method"] in SAFE_METHODS:
+        if (
+            scope["type"] != "http"
+            or scope["method"] in SAFE_METHODS
+            or self.is_exempt(scope["method"], scope["path"])
+        ):
             await self.app(scope, receive, send)
             return
         headers = Headers(scope=scope)

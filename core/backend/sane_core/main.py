@@ -19,6 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sane_core import __version__
 from sane_core.api.v1.router import api_v1_router
 from sane_core.api.v1.well_known import router as well_known_router
+from sane_core.auth.methods import check_sign_in_methods
 from sane_core.config import get_settings
 from sane_core.database import get_sessionmaker, reset_engine
 from sane_core.errors import register_exception_handlers
@@ -31,7 +32,11 @@ from sane_core.observability import (
 from sane_core.plugins import loader as plugin_loader
 from sane_core.registry.poller import run_poll_loop
 from sane_core.render import SecurityHeadersMiddleware
-from sane_core.security import OriginCheckMiddleware, install_rate_limits
+from sane_core.security import (
+    SIGN_IN_CALLBACK_PATHS,
+    OriginCheckMiddleware,
+    install_rate_limits,
+)
 from sane_core.tenancy import TenancyMiddleware
 
 logger = logging.getLogger(__name__)
@@ -135,7 +140,12 @@ def create_sane_app(
 
     # CSRF: refuse unsafe requests whose Origin/Referer isn't an allowed origin
     # (sane_core.security.csrf). Innermost, so CORS answers preflights first.
-    app.add_middleware(OriginCheckMiddleware, allowed_origins=settings.cors_origins)
+    # The one exemption: sign-in callbacks a provider POSTs back to (form_post).
+    app.add_middleware(
+        OriginCheckMiddleware,
+        allowed_origins=settings.cors_origins,
+        exempt_paths=SIGN_IN_CALLBACK_PATHS,
+    )
 
     app.add_middleware(
         CORSMiddleware,
@@ -190,6 +200,10 @@ def create_sane_app(
     # at app construction; lifespan is too late to mount them. Idempotent —
     # the loader runs once per process.
     plugin_loader.ensure_loaded(api_v1_router)
+
+    # With the plugins loaded, refuse to start when nobody could sign in
+    # (e.g. passwords off and the oauth-connect plugin disabled). Not in ENV=test.
+    check_sign_in_methods(settings)
 
     # --- Routes ---------------------------------------------------------------
     # Distribution-provided routes mount BEFORE the substrate's built-in
