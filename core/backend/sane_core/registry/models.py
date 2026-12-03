@@ -3,18 +3,13 @@
 from __future__ import annotations
 
 import enum
-import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import JSON, DateTime, Enum, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from sane_core.auth.models import User
-from sane_core.database import Base, timestamp_column
-
-
-def _new_uuid() -> str:
-    return str(uuid.uuid4())
+from sane_core.database import Base, new_uuid, timestamp_column
 
 
 class AppStatus(enum.StrEnum):
@@ -43,7 +38,7 @@ class RegisteredApp(Base):
 
     __tablename__ = "registered_apps"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
 
     # The user who registered this app owns the relationship. Only the owner
     # can remove or update it.

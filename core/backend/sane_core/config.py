@@ -216,6 +216,9 @@ class Settings(BaseSettings):
     # (MAGIC_LINK_RATE_LIMIT_*) do the real limiting without a visible 429.
     rate_limit_magic_link_request: str = Field(default="30/minute")
     rate_limit_magic_link_verify: str = Field(default="10/minute;60/hour")
+    # Shared by OAuth sign-in's authorize and callback routes.
+    rate_limit_oauth: str = Field(default="20/minute;200/hour")
+    rate_limit_groups_invite: str = Field(default="10/minute;100/hour")
     # Proxies whose X-Forwarded-For is believed when finding the client IP.
     # Empty (the default) trusts no forwarded header: the client is the TCP peer.
     trusted_proxies: str = Field(
@@ -495,6 +498,8 @@ class Settings(BaseSettings):
         "rate_limit_register",
         "rate_limit_magic_link_request",
         "rate_limit_magic_link_verify",
+        "rate_limit_oauth",
+        "rate_limit_groups_invite",
     )
     @classmethod
     def _validate_rate_limit(cls, v: str) -> str:

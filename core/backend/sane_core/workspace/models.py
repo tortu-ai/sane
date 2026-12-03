@@ -3,17 +3,12 @@
 from __future__ import annotations
 
 import enum
-import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import DateTime, Enum, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from sane_core.database import Base, timestamp_column
-
-
-def _new_uuid() -> str:
-    return str(uuid.uuid4())
+from sane_core.database import Base, new_uuid, timestamp_column
 
 
 class PublicationStatus(enum.StrEnum):
@@ -34,7 +29,7 @@ class PublicationAttempt(Base):
 
     __tablename__ = "publication_attempts"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     post_id: Mapped[str] = mapped_column(
         String(36),
         ForeignKey("posts.id", ondelete="CASCADE"),

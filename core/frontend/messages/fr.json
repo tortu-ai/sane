@@ -36,6 +36,7 @@
         "oauth_cancelled": "Vous avez annulé la connexion. Réessayez quand vous serez prêt.",
         "oauth_invalid": "Cette tentative de connexion n'a pas pu être vérifiée. Veuillez réessayer.",
         "oauth_rejected": "Ce compte n'est pas accepté par cette application. Essayez un autre mode de connexion.",
+        "account_deleted": "Ce compte a été supprimé, il ne peut donc pas se connecter.",
         "default": "La connexion n'a pas pu aboutir. Veuillez réessayer."
       },
       "oauth": {
