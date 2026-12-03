@@ -1,0 +1,40 @@
+# gitleaks configuration for this repo. sec-continuous.yml runs gitleaks from
+# the repo root, which loads this file; the default rules stay on.
+#
+# The test suites are full of made-up tokens and passwords on purpose (they
+# check that secrets are never logged, exported or leaked). gitleaks scans
+# the whole history on the weekly run, a manual run and before a release, so
+# those values are allowed here by rule rather than one commit fingerprint
+# at a time: a fingerprint names a commit, and the commit changes whenever a
+# branch is rebased or squashed. .gitleaksignore still lists the findings
+# reviewed before this file existed.
+#
+# Only test code is allowed. A real secret anywhere else still fails the scan.
+
+title = "Sane"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Test code: made-up tokens, keys and passwords"
+paths = [
+  '''^core/backend/tests/''',
+  '''^cli/tests/''',
+  '''^plugins/[^/]+/tests/''',
+  '''^core/frontend/test/''',
+  '''^core/frontend/e2e/''',
+]
+
+[[allowlists]]
+description = "The exact made-up values the tests use, wherever the test file moves"
+regexTarget = "line"
+regexes = [
+  '''smtp-pass-do-not-leak-1234''',
+  '''re_secret_do_not_leak_5678''',
+  '''ghp_example_1234567890''',
+  '''ghp_secret_value_1234567890''',
+  '''ghp_route_secret_1234567890''',
+  '''s3cr3t-share''',
+  '''correct-horse-battery-staple''',
+]
