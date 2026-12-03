@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from sane_core.audit.service import record_audit
 from sane_core.auth.models import Session, User
 from sane_core.tenancy.models import Invite
 from sane_core.users.languages import normalize_language_tag
@@ -58,28 +59,41 @@ async def update_profile(
         language = preferred_language
     else:
         language = normalize_language_tag(preferred_language)
-    if not isinstance(name, _Unset):
+    changed = []
+    if not isinstance(name, _Unset) and name != user.display_name:
         user.display_name = name
-    if not isinstance(language, _Unset):
+        changed.append("display_name")
+    if not isinstance(language, _Unset) and language != user.preferred_language:
         user.preferred_language = language
+        changed.append("preferred_language")
     await db.flush()
+    if changed:
+        await record_audit(
+            db,
+            action="user.profile.update",
+            actor=user,
+            target_kind="user",
+            target_id=user.id,
+            details={"fields": changed},
+        )
     return user
 
 
-async def soft_delete_user(db: AsyncSession, user: User) -> User:
+async def soft_delete_user(db: AsyncSession, user: User, *, actor: User | None = None) -> User:
     """Soft-delete *user*: keep the row, end every way in.
 
     Sets ``deleted_at``, ends all of the user's sessions and revokes any open
     invite sent to their email. Memberships, connections and everything else
     pointing at the user are kept. From then on no sign-in method opens a
     session for them (see :class:`sane_core.auth.service.AccountDeletedError`)
-    and they can't be invited. Calling it again changes nothing.
+    and they can't be invited. Calling it again changes nothing. Records a
+    ``user.delete`` audit event by *actor* (``None``: Sane itself).
     """
     if user.deleted_at is not None:
         return user
     now = datetime.now(UTC)
     user.deleted_at = now
-    await db.execute(delete(Session).where(Session.user_id == user.id))
+    ended = await db.execute(delete(Session).where(Session.user_id == user.id))
     open_invites = await db.execute(
         select(Invite).where(
             func.lower(Invite.email) == user.email.lower(),
@@ -87,9 +101,19 @@ async def soft_delete_user(db: AsyncSession, user: User) -> User:
             Invite.revoked_at.is_(None),
         )
     )
+    revoked = 0
     for invite in open_invites.scalars():
         invite.revoked_at = now
+        revoked += 1
     await db.flush()
+    await record_audit(
+        db,
+        action="user.delete",
+        actor=actor,
+        target_kind="user",
+        target_id=user.id,
+        details={"sessions_ended": ended.rowcount, "invites_revoked": revoked},
+    )
     # The bulk delete bypasses the ORM; drop stale Session objects from the
     # user's loaded collection so the identity map matches the database.
     await db.refresh(user, attribute_names=["sessions"])
