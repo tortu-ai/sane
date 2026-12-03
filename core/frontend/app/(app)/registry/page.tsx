@@ -131,6 +131,7 @@ export default function RegistryPage() {
               </DialogDescription>
             </DialogHeader>
             <form
+              method="post"
               onSubmit={handleSubmit(onSubmit)}
               className="space-y-4"
               noValidate

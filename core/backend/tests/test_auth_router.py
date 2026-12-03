@@ -28,6 +28,7 @@ VALID_PASSWORD = "correct-horse-battery-staple"
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.asvs("V15.3.1")
 async def test_register_success_returns_user_and_sets_cookie(client: AsyncClient) -> None:
     response = await client.post(
         "/api/v1/auth/register",
@@ -73,6 +74,7 @@ async def test_register_duplicate_email_case_insensitive(client: AsyncClient) ->
     assert response.status_code == 409
 
 
+@pytest.mark.asvs("V6.2.1")
 async def test_register_rejects_short_password(client: AsyncClient) -> None:
     response = await client.post(
         "/api/v1/auth/register",
@@ -81,6 +83,7 @@ async def test_register_rejects_short_password(client: AsyncClient) -> None:
     assert response.status_code == 422
 
 
+@pytest.mark.asvs("V2.2.1")
 async def test_register_rejects_invalid_email(client: AsyncClient) -> None:
     response = await client.post(
         "/api/v1/auth/register",
@@ -153,6 +156,7 @@ async def test_login_success_returns_user_and_sets_cookie(client: AsyncClient) -
     assert SESSION_COOKIE_NAME in response.headers.get("set-cookie", "")
 
 
+@pytest.mark.asvs("V6.2.8")
 async def test_login_upgrades_a_legacy_bcrypt_hash(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:
@@ -214,6 +218,7 @@ async def test_login_case_insensitive_email(client: AsyncClient) -> None:
     assert response.status_code == 200
 
 
+@pytest.mark.asvs("V7.2.2")
 async def test_login_creates_new_session_each_time(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:
@@ -264,12 +269,14 @@ async def test_me_without_cookie_returns_401(client: AsyncClient) -> None:
     assert response.json()["detail"] == "Not authenticated"
 
 
+@pytest.mark.asvs("V7.2.1")
 async def test_me_with_invalid_cookie_returns_401(client: AsyncClient) -> None:
     client.cookies.set(SESSION_COOKIE_NAME, "deadbeef" * 8)
     response = await client.get("/api/v1/auth/me")
     assert response.status_code == 401
 
 
+@pytest.mark.asvs("V7.4.1")
 async def test_me_with_expired_session_returns_401(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:
@@ -293,6 +300,7 @@ async def test_me_with_expired_session_returns_401(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.asvs("V7.4.1")
 async def test_logout_invalidates_session(client: AsyncClient, db_session: AsyncSession) -> None:
     register_resp = await client.post(
         "/api/v1/auth/register",

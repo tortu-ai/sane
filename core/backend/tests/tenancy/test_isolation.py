@@ -74,6 +74,7 @@ async def test_stored_active_persona_resolves_without_header(client_factory):
     assert resp.json()["persona_id"] == "ada-lovelace"
 
 
+@pytest.mark.asvs("V8.2.2")
 @pytest.mark.isolation
 async def test_scoped_reads_are_tenant_isolated_over_http(client_factory):
     """Through the firewall + scope_to_tenant, each tenant sees only its rows."""

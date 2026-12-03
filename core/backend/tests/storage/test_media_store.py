@@ -190,6 +190,7 @@ def _stores(base: Path):
     return [LocalDiskMediaStore(base), EncryptedFileMediaStore(base, Fernet.generate_key())]
 
 
+@pytest.mark.asvs("V5.3.2")
 @pytest.mark.parametrize("bad_id", _BAD_IDS)
 async def test_bad_storage_ids_never_touch_the_filesystem(tmp_path: Path, bad_id: str) -> None:
     base = tmp_path / "media"

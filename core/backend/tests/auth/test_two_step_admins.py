@@ -164,6 +164,7 @@ async def test_creating_groups_in_sane_admin_mode_needs_two_step(
     assert (await admin.post(GROUPS, json={"slug": "home"})).status_code == 201
 
 
+@pytest.mark.asvs("V8.2.1")
 async def test_super_admin_needs_two_step_for_the_admin_pages(
     sign_up: SignUp, db_session: AsyncSession, clock: Clock
 ) -> None:
@@ -196,6 +197,7 @@ async def test_non_admin_still_gets_admin_required_from_the_admin_pages(sign_up:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.asvs("V8.2.1")
 async def test_group_admin_needs_two_step_for_admin_permissions(
     sign_up: SignUp, clock: Clock
 ) -> None:
