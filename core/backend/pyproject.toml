@@ -19,8 +19,7 @@ dependencies = [
     # Database
     "sqlalchemy[asyncio]>=2.0.35",
     "alembic>=1.13.3",
-    "aiosqlite>=0.20.0",            # dev driver
-    "asyncpg>=0.30.0",              # prod driver
+    "asyncpg>=0.30.0",              # Postgres driver (the only database Sane runs on)
     "greenlet>=3.1.0",              # required by SQLAlchemy async
 
     # Auth / crypto

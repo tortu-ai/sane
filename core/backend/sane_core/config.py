@@ -69,9 +69,11 @@ class Settings(BaseSettings):
 
     # --- Database ---------------------------------------------------------
     database_url: str = Field(
-        default="sqlite+aiosqlite:///./sane.db",
+        default="postgresql+asyncpg://localhost:5432/sane",
         description=(
-            "Async SQLAlchemy URL. Use sqlite+aiosqlite for dev, postgresql+asyncpg for prod."
+            "Async SQLAlchemy URL of the app's Postgres database, "
+            "postgresql+asyncpg://user:password@host:5432/name. Postgres only, in "
+            "every ENV (dev, test, production); SQLite is refused at startup."
         ),
     )
 
@@ -414,6 +416,28 @@ class Settings(BaseSettings):
         """
         if isinstance(v, str) and not v.strip():
             return None
+        return v
+
+    @field_validator("database_url")
+    @classmethod
+    def _require_postgres(cls, v: str) -> str:
+        """DATABASE_URL must be Postgres: Sane no longer runs on SQLite.
+
+        Sane keeps its tables in their own schema and each app and plugin in
+        theirs, which SQLite can't do, so dev, tests and CI use Postgres too.
+        """
+        scheme = v.strip().split(":", 1)[0].lower()
+        if scheme.startswith("sqlite"):
+            msg = (
+                "DATABASE_URL is a SQLite URL, and Sane runs only on Postgres "
+                "(in development and tests too). Point it at a Postgres database, "
+                "e.g. postgresql+asyncpg://sane:<password>@localhost:5432/sane; "
+                "the dev compose file starts one (see docs/SETUP.md)."
+            )
+            raise ValueError(msg)
+        if not scheme.startswith("postgresql"):
+            msg = "DATABASE_URL must be a Postgres URL starting with postgresql+asyncpg://"
+            raise ValueError(msg)
         return v
 
     @field_validator("app_base_url")
