@@ -39,7 +39,10 @@ class RenderError(ScaffoldError):
 
 
 def _environment() -> jinja2.Environment:
-    return jinja2.Environment(
+    # autoescape stays off: the templates are source files (Python, TypeScript,
+    # TOML, Markdown, shell) written to disk, never HTML served to a browser,
+    # and escaping would corrupt them (.semgrep/xss.yml).
+    return jinja2.Environment(  # nosemgrep: sane-xss-jinja2-autoescape-off
         undefined=jinja2.StrictUndefined,
         keep_trailing_newline=True,
         autoescape=False,

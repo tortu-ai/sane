@@ -26,12 +26,79 @@
 | Security headers | Built with `secure` in `SecurityHeadersMiddleware`: strict CSP (relaxed only on dev docs), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Cross-Origin-Opener-Policy: same-origin`, a deny-all `Permissions-Policy` for camera/mic/geolocation/payment/usb, `X-Permitted-Cross-Domain-Policies: none`, and HSTS (1 year) in production. A header a handler set itself wins | 1 |
 | User-typed links | `sane_core.net.validate_link` / the `SafeLink` field type: http(s) only, a host, no user name or password, no spaces or control characters, at most 2048 characters. `check_outbound_url` runs the same checks before its private-address check | 1 |
 | Group isolation | A group's rows are read through `scope_to_tenant` (firewall routes) or a `/groups/{group_id}` permission check; someone outside a group gets `group_not_found` (404), the same as for a group that doesn't exist. A signed-in session's group is server-side (the session's active group); a session request naming another group in `X-Sane-Group` is refused (`group_forbidden`). A group's service key works only in its own group. Checked by the "Tenant isolation" CI job (below) | 1 |
+| XSS | React escapes by default. User HTML is sanitized on write with `sane_core.security.html.sanitize_html` (nh3 allowlist) and rendered only through the `SafeHtml` component. ESLint (`core/frontend/eslint.config.mjs`) fails on `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML` assignment, `insertAdjacentHTML`, `document.write` and `javascript:` URLs; Semgrep rules in `.semgrep/xss.yml` cover the same plus Python HTML sinks. See User HTML below | 1 |
 | SQL injection | SQLAlchemy ORM only, no raw SQL strings | All |
 | Error responses | `HTTPException` with `{"detail": "..."}` — never expose stack traces | 1 |
 | Dependency audit | `pip-audit` (Python) + `pnpm audit` (Node) in CI + weekly scheduled run | 1 |
 | Plugin isolation | Plugins declare required connections; Sane enforces scope at delegation time | 4 |
 | Secrets in logs | Never log tokens, passwords, cookie values, or decrypted credentials, and no emails at INFO. The structlog pipeline (`sane_core.observability`) also redacts structured keys that look like secrets (password, token, secret, cookie, authorization, api key, DSN) and `email` at INFO and above. uvicorn's access log is off (it prints query strings, e.g. an OAuth `code`); Sane's own access line logs method, route template, status and duration only. httpx request lines are raised to WARNING | All |
 | Error tracking | sentry-sdk to GlitchTip only when `SENTRY_DSN` is set: `send_default_pii=False`, no local variables, no request bodies, and query strings and cookies dropped in `before_send` | 1 |
+
+---
+
+## User HTML
+
+React escapes every string it renders, so most screens need nothing. When an
+app has to accept HTML from users (a rich-text field, a pasted snippet), it
+follows one path:
+
+1. **Sanitize on write.** Run the value through
+   `sane_core.security.html.sanitize_html` before it is stored, for example
+   in the request model:
+
+   ```python
+   from typing import Annotated
+   from pydantic import AfterValidator, BaseModel
+   from sane_core.security.html import sanitize_html
+
+   class NoteIn(BaseModel):
+       body_html: Annotated[str, AfterValidator(sanitize_html)]
+   ```
+
+   The default allowlist keeps basic formatting only (paragraphs, headings,
+   bold, italic, underline, strike, code, quotes, lists, line breaks) and
+   links. Links keep `href` only for `http`, `https` and `mailto` (relative
+   and `//host` URLs are dropped) and always get
+   `rel="noopener noreferrer nofollow"`. There are no `style`, `class` or
+   `id` attributes, no event handlers and no `<script>`, `<style>`, `<svg>`,
+   `<iframe>` or forms. Images are off by default (an image URL tells its
+   host who viewed the page); `sanitize_html(value, allow_images=True)` keeps
+   `<img>` with an `https` source. Sanitizing is done by `nh3` (Rust
+   `ammonia`), which parses the HTML the way a browser does.
+
+2. **Brand it at the API layer.** In `core/frontend/lib/api`, type the
+   response field as `SanitizedHtml` (`lib/security/sanitized-html.ts`).
+   That is the only place a value gets the brand; ESLint refuses a cast to
+   `SanitizedHtml` anywhere else.
+
+3. **Render with `SafeHtml`.** `<SafeHtml html={note.body_html} />`
+   (`components/security/SafeHtml.tsx`) is the one component allowed to use
+   `dangerouslySetInnerHTML`, through an `eslint-disable` comment that says
+   why. Everywhere else the XSS lint rules fail the build.
+
+`sane_core.render.SafeHtml` is the older gate for post bodies
+(`/api/v1/sane/content`), with a wider allowlist (images, tables,
+`div`/`span`); it sanitizes on every model validation. New user-HTML fields
+use `sanitize_html`.
+
+### The gates
+
+- **ESLint** (`core/frontend/eslint.config.mjs`, run by `pnpm lint` in CI):
+  `react/no-danger` plus `no-restricted-syntax` patterns for
+  `dangerouslySetInnerHTML` on any element or in a props object,
+  `innerHTML`/`outerHTML` assignment, `insertAdjacentHTML`,
+  `document.write`/`writeln`, `javascript:` URLs in `href`, `src`, `action`,
+  `formAction` and `xlinkHref`, and casts to `SanitizedHtml` outside
+  `lib/api` and tests. `test/xss-gate.test.ts` lints sample code with the
+  real config, so dropping a rule fails the unit tests.
+- **Semgrep** (`.semgrep/xss.yml` at the repo root): the same frontend rules,
+  plus Python ones for `HTMLResponse` built from an f-string, `.format()`,
+  `%` or concatenation, Jinja2 `autoescape=False`, and `markupsafe.Markup()`
+  on a non-literal. Run it with `semgrep scan --config .semgrep/ --error`.
+  A finding that is safe gets a `nosemgrep: <rule-id>` comment with the
+  reason next to it (the CLI scaffold renderer is one: it writes source
+  files, not HTML). `core/backend/tests/test_semgrep_rules.py` checks that
+  the file parses.
 
 ---
 
@@ -84,7 +151,7 @@ Before every commit (see `CLAUDE.md` for the full checklist):
 - [ ] No hardcoded secrets (API keys, passwords, tokens)
 - [ ] All user inputs validated with Pydantic or Zod
 - [ ] SQL parameterized (no string concatenation) — SQLAlchemy ORM enforces this
-- [ ] XSS prevention — React escapes by default; avoid `dangerouslySetInnerHTML`
+- [ ] XSS prevention: React escapes by default; user HTML goes through `sanitize_html` on write and `SafeHtml` on render, never `dangerouslySetInnerHTML` (see User HTML)
 - [ ] CSRF protection for state-changing endpoints (session cookie + same-site attribute)
 - [ ] Authentication/authorization verified — every protected route checks `get_current_user`
 - [ ] Rate limiting on auth endpoints and any other unauthenticated write (`Depends(rate_limit(...))`)
