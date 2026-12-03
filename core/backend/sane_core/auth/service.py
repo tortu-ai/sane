@@ -28,6 +28,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sane_core.auth.models import ExternalIdentity, Session, User
+from sane_core.auth.signup import check_signup_allowed
 from sane_core.config import get_settings
 from sane_core.errors import SaneError
 
@@ -177,6 +178,7 @@ async def get_or_create_user_by_verified_email(
     provider: str | None = None,
     subject: str | None = None,
     tenant_id: str | None = None,
+    email_verified: bool = True,
 ) -> tuple[User, bool]:
     """Identity-first lookup with automatic linking per research.md R5.
 
@@ -192,10 +194,17 @@ async def get_or_create_user_by_verified_email(
        its sessions are revoked before the link: the verified owner takes
        the account over, never the other way round.
     3. No match → create a fresh User with ``hashed_password=NULL`` and a
-       fresh ExternalIdentity.
+       fresh ExternalIdentity, if the sign-up gate
+       (:func:`sane_core.auth.signup.check_signup_allowed`) lets this email
+       have an account; otherwise :class:`~sane_core.auth.signup.SignupNotAllowedError`.
 
     For magic-link callers, pass ``provider=None`` / ``subject=None`` —
     only steps 2 and 3 apply (email-only lookup, no identity row).
+
+    Pass ``email_verified=False`` when the provider's email claim isn't
+    proof the caller owns the address (a Microsoft work or school account
+    without ``xms_edov``). Only the sign-up gate reads it: such an email
+    can't match the sign-up allowlist or an invite.
 
     Returns:
         (user, created). ``created`` is True iff a new User row was
@@ -246,7 +255,8 @@ async def get_or_create_user_by_verified_email(
             )
         return user, False
 
-    # Step 3: brand-new account (no password).
+    # Step 3: brand-new account (no password), if the sign-up gate allows it.
+    await check_signup_allowed(db, email=normalized_email, email_verified=email_verified)
     user = await create_user(db, email=normalized_email, password=None, email_verified=True)
     if provider is not None and subject is not None:
         await _create_identity(
