@@ -36,6 +36,13 @@ which use the same procedure with elevated priority.
   highest encrypts new secrets. `python -m sane_core.cli connections
   rotate-keys` re-encrypts older secrets with the newest key. Sane still
   refuses to start without a key.
+- **Service keys** (`sane_core.service_keys`, table `service_keys`): API keys
+  for Helm, app-to-app calls and devices. A key (`sane_<prefix>_<secret>`) is
+  shown once; only its SHA-256 hash and a 12-character prefix are stored. A
+  key is owned by the app (any group) or by one group, carries registered
+  permissions, and can expire and be revoked. `require_service_permission`
+  authenticates `Authorization: Bearer` and checks the permission (401
+  `service_key_invalid`, 403 without the permission or outside its group).
 - **Data-model write-up** (`docs/DATA_MODEL.md`) with the table rules: UUID
   ids, time-zone-aware timestamps, JSONB on Postgres (the new
   `sane_core.database.JSONDocument` type), app-prefixed table names.
