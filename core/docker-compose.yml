@@ -23,7 +23,7 @@ services:
       DEBUG: "true"
       DATABASE_URL: sqlite+aiosqlite:////data/sane.db
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set — see .env.example}
-      CONNECTIONS_MASTER_KEY: ${CONNECTIONS_MASTER_KEY:-}
+      CONNECTIONS_MASTER_KEY: ${CONNECTIONS_MASTER_KEY:?CONNECTIONS_MASTER_KEY must be set — see .env.example}
       MEDIA_STORE_KEY: ${MEDIA_STORE_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}

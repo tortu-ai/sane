@@ -24,10 +24,9 @@ dependencies = [
     "greenlet>=3.1.0",              # required by SQLAlchemy async
 
     # Auth / crypto
-    "passlib>=1.7.4",
-    # passlib 1.7.4 reads bcrypt.__about__.__version__ which was removed in bcrypt 5.0.
-    # Pin to 4.x until passlib publishes a compatible release.
-    "bcrypt>=4.2.0,<5.0.0",
+    # Password hashing: Argon2id for new hashes; bcrypt kept only to verify
+    # (and then upgrade) hashes written before the passlib -> pwdlib swap.
+    "pwdlib[argon2,bcrypt]>=0.2.1",
     "cryptography>=43.0.0",         # Fernet + RS256 JWT signing (via PyJWT[crypto])
     "pyjwt[crypto]>=2.10.0",        # SSO token issuance (Phase 2 Commit 3)
     "httpx>=0.28.0",                # Registry manifest fetch (Phase 2 Commit 4)
@@ -194,7 +193,6 @@ markers = [
 ]
 filterwarnings = [
     "error",
-    "ignore::DeprecationWarning:passlib.*",       # passlib has a known deprecation in 3.13; we pin 3.11-3.12
 ]
 
 # ---------------------------------------------------------------------------

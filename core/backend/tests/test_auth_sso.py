@@ -7,6 +7,7 @@ from pathlib import Path
 
 import jwt
 import pytest
+from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import serialization as ser
 from cryptography.hazmat.primitives.asymmetric import rsa
 from httpx import AsyncClient
@@ -62,7 +63,7 @@ def test_ensure_keypair_fails_loudly_in_production(
     _keys_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("ENV", "production")
-    monkeypatch.setenv("CONNECTIONS_MASTER_KEY", "x" * 44)  # Settings wants it in prod
+    monkeypatch.setenv("CONNECTIONS_MASTER_KEY", Fernet.generate_key().decode())
     monkeypatch.setenv("ALLOWED_ORIGINS", "https://sane.example")
     get_settings.cache_clear()
 

@@ -21,6 +21,7 @@ services:
     environment:
       {{ env_prefix }}_SECRET_KEY: ${ {{- env_prefix }}_SECRET_KEY:?{{ env_prefix }}_SECRET_KEY is not set; run through scripts/with-secrets.sh}
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is not set; run through scripts/with-secrets.sh}
+      CONNECTIONS_MASTER_KEY: ${CONNECTIONS_MASTER_KEY:?CONNECTIONS_MASTER_KEY is not set; run through scripts/with-secrets.sh}
       {{ env_prefix }}_DATABASE_URL: sqlite+aiosqlite:////data/{{ app_prefix }}.db
       DATABASE_URL: sqlite+aiosqlite:////data/{{ app_prefix }}.db
       {{ env_prefix }}_DEV_HOSTNAME: ${ {{- env_prefix }}_DEV_HOSTNAME:-}

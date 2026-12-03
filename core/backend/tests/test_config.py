@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from cryptography.fernet import Fernet
 
 from sane_core.config import Settings, get_settings
 
@@ -29,7 +30,7 @@ def test_cors_wildcard_rejected_in_production(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setenv("ENV", "production")
     monkeypatch.setenv("ALLOWED_ORIGINS", "*")
     monkeypatch.setenv("SECRET_KEY", "a" * 64)
-    monkeypatch.setenv("CONNECTIONS_MASTER_KEY", "x" * 44)  # dummy-valid length
+    monkeypatch.setenv("CONNECTIONS_MASTER_KEY", Fernet.generate_key().decode())
 
     with pytest.raises(Exception, match="wildcard"):
         Settings()  # type: ignore[call-arg]
@@ -75,3 +76,43 @@ def test_empty_pyproject_path_means_unset(monkeypatch):
     monkeypatch.setenv("SANE_PYPROJECT_PATH", "")
     monkeypatch.setenv("SECRET_KEY", "x" * 40)
     assert Settings(_env_file=None).sane_pyproject_path is None
+
+
+def test_master_key_required_in_development(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Development refuses to start without CONNECTIONS_MASTER_KEY too."""
+    monkeypatch.setenv("ENV", "development")
+    monkeypatch.setenv("SECRET_KEY", "a" * 64)
+    monkeypatch.setenv("CONNECTIONS_MASTER_KEY", "")
+
+    with pytest.raises(Exception, match="CONNECTIONS_MASTER_KEY is required"):
+        Settings(_env_file=None)  # type: ignore[call-arg]
+
+
+def test_master_key_may_be_empty_under_test(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ENV=test is the one place an empty key is allowed."""
+    monkeypatch.setenv("ENV", "test")
+    monkeypatch.setenv("SECRET_KEY", "a" * 64)
+    monkeypatch.setenv("CONNECTIONS_MASTER_KEY", "")
+
+    assert Settings(_env_file=None).connections_master_key == ""  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize("env", ["development", "production", "test"])
+def test_malformed_master_key_fails_at_startup(monkeypatch: pytest.MonkeyPatch, env: str) -> None:
+    """A key that isn't a Fernet key fails at startup, not at the first encrypt."""
+    monkeypatch.setenv("ENV", env)
+    monkeypatch.setenv("ALLOWED_ORIGINS", "https://sane.example")
+    monkeypatch.setenv("SECRET_KEY", "a" * 64)
+    monkeypatch.setenv("CONNECTIONS_MASTER_KEY", "not-a-fernet-key")
+
+    with pytest.raises(Exception, match="not a valid Fernet key"):
+        Settings(_env_file=None)  # type: ignore[call-arg]
+
+
+def test_valid_master_key_loads(monkeypatch: pytest.MonkeyPatch) -> None:
+    key = Fernet.generate_key().decode()
+    monkeypatch.setenv("ENV", "development")
+    monkeypatch.setenv("SECRET_KEY", "a" * 64)
+    monkeypatch.setenv("CONNECTIONS_MASTER_KEY", key)
+
+    assert Settings(_env_file=None).connections_master_key == key  # type: ignore[call-arg]
