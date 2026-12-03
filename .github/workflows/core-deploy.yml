@@ -19,10 +19,9 @@
 
 name: Deploy
 
-# Manual only since the move to the repo root: it never ran from core/.github/,
-# and the droplet steps below assume a standalone sane-core checkout at
-# /opt/sane-core. Check that path (and the compose file's place in it) before
-# the first run, then add back a workflow_run trigger on "sane-core" if wanted.
+# Manual only. The droplet holds a checkout of this monorepo at /opt/sane;
+# sane-core's compose files, scripts and .env sit in /opt/sane/core (core/DEPLOY.md).
+# Add back a workflow_run trigger on "sane-core" once a droplet is set up that way.
 on:
   workflow_dispatch: {}
 
@@ -65,10 +64,11 @@ jobs:
         run: |
           ssh -i ~/.ssh/id_deploy "${SSH_USER}@${SSH_HOST}" \
             'set -euo pipefail; \
-             cd /opt/sane-core && \
+             cd /opt/sane && \
              git fetch --tags && \
              git checkout main && \
              git pull --ff-only origin main && \
+             cd core && \
              scripts/with-secrets.sh docker compose -f docker-compose.prod.yml up -d --build && \
              docker compose -f docker-compose.prod.yml ps'
 
@@ -89,4 +89,4 @@ jobs:
           SSH_USER: ${{ secrets.DO_DROPLET_USER }}
         run: |
           ssh -i ~/.ssh/id_deploy "${SSH_USER}@${SSH_HOST}" \
-            'cd /opt/sane-core && docker compose -f docker-compose.prod.yml logs --tail=200 backend nginx'
+            'cd /opt/sane/core && docker compose -f docker-compose.prod.yml logs --tail=200 backend nginx'
