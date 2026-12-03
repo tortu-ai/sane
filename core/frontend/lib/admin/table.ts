@@ -7,6 +7,11 @@
  * `manualSorting` / `manualPagination` and passes `rowCount`; a table that
  * holds every row (members, invites, join requests) lets the client sort and
  * slice. Kept at module scope so the table never sees a new features object.
+ *
+ * Every admin table passes `sortDescFirst: false`. Without it TanStack picks a
+ * column's first direction from its first rows (text: ascending, anything
+ * else: descending), so a header clicked before the rows load sorted
+ * descending, and the same click sorted ascending a moment later.
  */
 import {
   createPaginatedRowModel,

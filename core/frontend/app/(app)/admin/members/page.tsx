@@ -264,6 +264,8 @@ function MembersTable({
 
   const table = useTable({
     features: adminTableFeatures,
+    // A first click sorts ascending, also before the rows have loaded (see lib/admin/table).
+    sortDescFirst: false,
     columns,
     data: rows ?? EMPTY_MEMBERS,
     getRowId: (row) => row.user_id,
@@ -387,6 +389,8 @@ function JoinRequestsTable({
 
   const table = useTable({
     features: adminTableFeatures,
+    // A first click sorts ascending, also before the rows have loaded (see lib/admin/table).
+    sortDescFirst: false,
     columns,
     data: rows ?? EMPTY_REQUESTS,
     getRowId: (row) => row.user_id,
@@ -476,6 +480,8 @@ function InvitesTable({
 
   const table = useTable({
     features: adminTableFeatures,
+    // A first click sorts ascending, also before the rows have loaded (see lib/admin/table).
+    sortDescFirst: false,
     columns,
     data: rows ?? EMPTY_INVITES,
     getRowId: (row) => row.id,
