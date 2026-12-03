@@ -191,6 +191,16 @@ class Settings(BaseSettings):
     # where apps run on localhost.
     registry_allow_private_urls: bool = Field(default=False)
 
+    # --- Translations (sane_core.i18n) -------------------------------------
+    # How often each worker reloads the translation overrides an admin saved,
+    # so a fix made through one worker reaches the others. 0 turns it off.
+    i18n_overrides_refresh_seconds: int = Field(
+        default=60,
+        ge=0,
+        le=3600,
+        description="Seconds between reloads of translation overrides (0: never).",
+    )
+
     # --- CORS -------------------------------------------------------------
     allowed_origins: str = Field(
         default="http://localhost:3000",

@@ -73,11 +73,19 @@ class GroupError(SaneError, ValueError):
     """A group action that isn't allowed. ``code`` is a stable slug for the API.
 
     It is a :class:`~sane_core.errors.SaneError`, so a route can let it
-    propagate and the app answers with the shared error envelope.
+    propagate and the app answers with the shared error envelope. The message
+    is the string ``sane.error.<code>`` unless *key* names another one.
     """
 
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
+    def __init__(
+        self,
+        code: str,
+        message: str = "",
+        *,
+        key: str | None = None,
+        params: dict[str, object] | None = None,
+    ) -> None:
+        super().__init__(message, key=key or f"sane.error.{code}", params=params)
         self.code = code
         self.slug = code
         self.status = GROUP_ERROR_STATUS.get(code, 400)
@@ -125,7 +133,7 @@ async def sync_roles(session: AsyncSession, registry: AccessRegistry | None = No
 
 def _require_role(role_key: str) -> None:
     if not get_access_registry().has_role(role_key):
-        raise GroupError("unknown_role", f"Role {role_key!r} isn't registered.")
+        raise GroupError("unknown_role", params={"role": role_key})
 
 
 # -- groups and memberships ----------------------------------------------------
@@ -137,14 +145,10 @@ async def create_group(
     """Create a group; *owner* becomes its first admin."""
     slug = slug.strip().lower()
     if not SLUG_PATTERN.fullmatch(slug):
-        raise GroupError(
-            "invalid_slug",
-            "A group handle uses lowercase letters, digits and hyphens, "
-            "and starts and ends with a letter or digit.",
-        )
+        raise GroupError("invalid_slug")
     taken = await session.execute(select(Tenant.id).where(Tenant.slug == slug))
     if taken.scalar_one_or_none() is not None:
-        raise GroupError("group_slug_taken", f"A group called {slug!r} already exists.")
+        raise GroupError("group_slug_taken", params={"slug": slug})
     await sync_roles(session)
     group = Tenant(slug=slug, display_name=display_name)
     session.add(group)
@@ -165,14 +169,14 @@ async def get_group_by_slug(session: AsyncSession, slug: str) -> Tenant:
     result = await session.execute(select(Tenant).where(Tenant.slug == slug.strip().lower()))
     group = result.scalar_one_or_none()
     if group is None:
-        raise GroupError("group_not_found", "That group doesn't exist.")
+        raise GroupError("group_not_found")
     return group
 
 
 async def get_group(session: AsyncSession, tenant_id: str) -> Tenant:
     group = await session.get(Tenant, tenant_id)
     if group is None:
-        raise GroupError("group_not_found", "That group doesn't exist.")
+        raise GroupError("group_not_found")
     return group
 
 
@@ -252,7 +256,7 @@ async def _approved_admin_count(session: AsyncSession, tenant_id: str) -> int:
 async def _require_member(session: AsyncSession, *, user_id: str, tenant_id: str) -> Membership:
     membership = await get_membership(session, user_id=user_id, tenant_id=tenant_id)
     if membership is None or membership.status == MembershipStatus.REMOVED:
-        raise GroupError("not_a_member", "That person isn't a member of this group.")
+        raise GroupError("not_a_member")
     return membership
 
 
@@ -262,7 +266,7 @@ async def _guard_last_admin(session: AsyncSession, membership: Membership) -> No
         and membership.status == MembershipStatus.APPROVED
         and await _approved_admin_count(session, membership.tenant_id) <= 1
     ):
-        raise GroupError("last_admin", "A group needs at least one admin.")
+        raise GroupError("last_admin")
 
 
 async def _require_admin_to_grant_admin(
@@ -277,7 +281,7 @@ async def _require_admin_to_grant_admin(
         or membership.status != MembershipStatus.APPROVED
         or membership.role_key != ADMIN_ROLE
     ):
-        raise GroupError("admin_required", "Only a group admin can make someone an admin.")
+        raise GroupError("admin_required", key="sane.error.group_admin_required")
 
 
 async def set_member_role(
@@ -316,7 +320,7 @@ async def set_active_group(
     if tenant_id is not None and not user.is_sane_admin:
         membership = await get_membership(session, user_id=user.id, tenant_id=tenant_id)
         if membership is None or membership.status != MembershipStatus.APPROVED:
-            raise GroupError("not_a_member", "You aren't a member of that group.")
+            raise GroupError("not_a_member", key="sane.error.not_a_member_self")
     db_session.active_tenant_id = tenant_id
     await session.flush()
 
@@ -328,7 +332,7 @@ async def request_to_join(session: AsyncSession, *, user: User, tenant_id: str) 
     """Ask to join a group: a ``pending`` membership an admin approves or declines."""
     membership = await get_membership(session, user_id=user.id, tenant_id=tenant_id)
     if membership is not None and membership.status == MembershipStatus.APPROVED:
-        raise GroupError("already_member", "You're already a member of this group.")
+        raise GroupError("already_member", key="sane.error.already_member_self")
     if membership is not None and membership.status == MembershipStatus.PENDING:
         return membership
     await sync_roles(session)
@@ -370,7 +374,7 @@ async def list_join_requests(session: AsyncSession, tenant_id: str) -> list[tupl
 async def _require_pending(session: AsyncSession, *, tenant_id: str, user_id: str) -> Membership:
     membership = await get_membership(session, user_id=user_id, tenant_id=tenant_id)
     if membership is None or membership.status != MembershipStatus.PENDING:
-        raise GroupError("join_request_not_found", "There's no open request from that person.")
+        raise GroupError("join_request_not_found")
     return membership
 
 
@@ -389,7 +393,7 @@ async def approve_join_request(
     membership = await _require_pending(session, tenant_id=tenant_id, user_id=user_id)
     requester = await session.get(User, user_id)
     if requester is None or requester.deleted_at is not None:
-        raise GroupError("account_deleted", "That account has been deleted.")
+        raise GroupError("account_deleted", key="sane.error.member_account_deleted")
     membership.role_key = role_key
     membership.status = MembershipStatus.APPROVED
     await session.flush()
@@ -445,7 +449,7 @@ async def create_invite(
         await _require_admin_to_grant_admin(session, actor=invited_by, tenant_id=tenant_id)
     email = _normalize_email(email)
     if "@" not in email:
-        raise GroupError("invalid_email", "That isn't an email address.")
+        raise GroupError("invalid_email")
 
     member = await session.execute(
         select(Membership.id)
@@ -457,12 +461,12 @@ async def create_invite(
         )
     )
     if member.scalar_one_or_none() is not None:
-        raise GroupError("already_member", "That person is already a member.")
+        raise GroupError("already_member")
     deleted = await session.execute(
         select(User.id).where(func.lower(User.email) == email, User.deleted_at.is_not(None))
     )
     if deleted.scalar_one_or_none() is not None:
-        raise GroupError("account_deleted", "That account has been deleted and can't be invited.")
+        raise GroupError("account_deleted", key="sane.error.invite_account_deleted")
 
     now = _now()
     open_invites = await session.execute(
@@ -493,7 +497,7 @@ async def create_invite(
 async def revoke_invite(session: AsyncSession, *, tenant_id: str, invite_id: str) -> Invite:
     invite = await session.get(Invite, invite_id)
     if invite is None or invite.tenant_id != tenant_id:
-        raise GroupError("invite_not_found", "That invite doesn't exist.")
+        raise GroupError("invite_not_found")
     if invite.accepted_at is None and invite.revoked_at is None:
         invite.revoked_at = _now()
         await session.flush()
@@ -531,13 +535,9 @@ async def accept_invite(session: AsyncSession, *, raw_token: str, user: User) ->
         or invite.accepted_at is not None
         or _aware(invite.expires_at) <= _now()
     ):
-        raise GroupError("invite_invalid", "This invite link isn't valid any more.")
+        raise GroupError("invite_invalid")
     if _normalize_email(user.email) != invite.email:
-        raise GroupError(
-            "invite_email_mismatch",
-            "This invite was sent to a different email address. "
-            "Sign in with that address to accept it.",
-        )
+        raise GroupError("invite_email_mismatch")
 
     membership = await get_membership(session, user_id=user.id, tenant_id=invite.tenant_id)
     if membership is None:
