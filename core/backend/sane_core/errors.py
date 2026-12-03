@@ -23,7 +23,9 @@ successful responses and the plugin-route error boundary are untouched.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
 
+from asgi_correlation_id import correlation_id
 from fastapi import FastAPI, Request
 from starlette.responses import JSONResponse
 
@@ -52,30 +54,45 @@ SLUG_STATUS: dict[str, int] = {
     "admin_required": 403,
     "not_allowed": 403,
     "not_found": 404,
+    "csrf_failed": 403,
     "validation_error": 422,
+    "rate_limited": 429,
     "not_implemented": 501,
     "internal_error": 500,
 }
 
 
 def envelope(error: str, message: str, hint: str | None = None) -> dict:
-    """Build the error body, adding a fresh ``trace_id``."""
-    body: dict = {"error": error, "message": message, "trace_id": str(uuid.uuid4())}
+    """Build the error body with a ``trace_id``.
+
+    Inside a request the ``trace_id`` is the request id (the ``X-Request-ID``
+    response header, and the ``request_id`` on that request's log lines), so a
+    toast's id finds the logs. Outside one it is a fresh UUID.
+    """
+    trace_id = correlation_id.get() or str(uuid.uuid4())
+    body: dict = {"error": error, "message": message, "trace_id": trace_id}
     if hint is not None:
         body["hint"] = hint
     return body
 
 
 def error_response(
-    error: str, message: str, *, status: int | None = None, hint: str | None = None
+    error: str,
+    message: str,
+    *,
+    status: int | None = None,
+    hint: str | None = None,
+    headers: Mapping[str, str] | None = None,
 ) -> JSONResponse:
     """Build a ``JSONResponse`` carrying the shared error envelope.
 
     ``status`` defaults from :data:`SLUG_STATUS` (400 for an unknown slug).
+    ``headers`` are added to the response (e.g. ``Retry-After`` on a 429).
     """
     return JSONResponse(
         status_code=status or SLUG_STATUS.get(error, 400),
         content=envelope(error, message, hint),
+        headers=dict(headers) if headers else None,
     )
 
 
@@ -89,6 +106,8 @@ class SaneError(Exception):
 
     slug: str = "internal_error"
     status: int = 500
+    # Extra response headers for this error (e.g. Retry-After); None for most.
+    headers: Mapping[str, str] | None = None
 
     def __init__(self, message: str = "", *, hint: str | None = None) -> None:
         super().__init__(message)
@@ -131,4 +150,6 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(SaneError)
     async def _sane_error(request: Request, exc: SaneError) -> JSONResponse:
         message = str(exc) or exc.slug.replace("_", " ").capitalize()
-        return error_response(exc.slug, message, status=exc.status, hint=exc.hint)
+        return error_response(
+            exc.slug, message, status=exc.status, hint=exc.hint, headers=exc.headers
+        )
