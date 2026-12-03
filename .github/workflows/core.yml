@@ -76,6 +76,15 @@ jobs:
             --fail-under=100 \
             --show-missing
 
+      - name: Coverage gate — oauth-connect sign-in plugin must be 100%
+        # Google, Microsoft and magic-link sign-in moved here from
+        # sane_core/auth/, so the auth bar moved with them.
+        run: |
+          uv run coverage report \
+            --include="sane_core/plugins/builtin/oauth_connect/*" \
+            --fail-under=100 \
+            --show-missing
+
       - name: Coverage gate — sane_core/** must be >= 80%
         run: |
           uv run coverage report --fail-under=80
