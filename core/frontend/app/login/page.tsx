@@ -25,6 +25,7 @@ import {
   type ProvidersResponse,
 } from "@/lib/api/auth";
 import { useAuthStore } from "@/lib/stores/auth";
+import { isTwoStepChallenge, TWO_STEP_PATH } from "@/lib/auth/two-step";
 
 type Mode = "login" | "register";
 
@@ -158,7 +159,12 @@ function LoginPageInner() {
     setSubmitError(null);
     try {
       if (mode === "login") {
-        await login(values);
+        // A user with two-step on gets a challenge instead of a session:
+        // the code comes next, on its own screen.
+        if (isTwoStepChallenge(await login(values))) {
+          router.push(TWO_STEP_PATH);
+          return;
+        }
       } else {
         await register(values);
       }

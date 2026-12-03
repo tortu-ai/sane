@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy import text
 
 from sane_core.config import get_settings
@@ -45,6 +46,10 @@ def _sane_config(buffer: io.StringIO | None = None) -> Config:
     if buffer:
         config.output_buffer = buffer
     return config
+
+
+# Where ``upgrade head`` ends: the move or any later migration on Sane's track.
+HEAD = ScriptDirectory.from_config(_sane_config()).get_current_head()
 
 
 @pytest.fixture
@@ -111,7 +116,7 @@ async def test_install_with_public_version_table_upgrades(
 
     assert "alembic_version" not in await _tables(db)
     assert await _tables(db) == set()
-    assert await _version(db, "sane") == [(MOVE,)]
+    assert await _version(db, "sane") == [(HEAD,)]
     assert await _rows(db, "SELECT email FROM sane.users") == [("a@example.com",)]
 
 
@@ -129,7 +134,7 @@ async def test_an_apps_public_version_table_is_left_alone(
     await _in_process(command.upgrade, _sane_config(), "head")
 
     assert await _version(db, "public") == [("0a99app",)]
-    assert await _version(db, "sane") == [(MOVE,)]
+    assert await _version(db, "sane") == [(HEAD,)]
     assert await _tables(db) == {"alembic_version"}
 
 
@@ -192,7 +197,7 @@ async def test_app_track_runs_in_its_own_schema(
     await _in_process(command.upgrade, config, "head")
     assert await _tables(db, "demo") == {"notes", "alembic_version"}
     assert await _version(db, "demo") == [("d0001",)]
-    assert await _version(db, "sane") == [(MOVE,)]
+    assert await _version(db, "sane") == [(HEAD,)]
     assert await _tables(db, "sane") == sane_tables
     await _in_process(command.check, config)  # the app's models and migrations agree
 

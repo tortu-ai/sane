@@ -79,10 +79,33 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.pool import NullPool
 
+from sane_core.auth import two_step
 from sane_core.config import get_settings
 from sane_core.database import SANE_SCHEMA, Base, get_db, reset_engine
 from sane_core.main import create_app
 from sane_core.security import reset_rate_limits
+
+# The real rule, kept before the suite-wide override below replaces it.
+_ADMINS_MUST_USE_TWO_STEP = two_step.admins_must_use_two_step
+
+
+@pytest.fixture(autouse=True)
+def _admins_without_two_step(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Most tests use admins without two-step sign-in, so the rule is off here.
+
+    It is switched off in code rather than with TWO_STEP_REQUIRED_FOR_ADMINS,
+    because production Settings refuse that variable and many tests build
+    production Settings. Tests of the rule use ``admins_need_two_step``.
+    """
+    monkeypatch.setattr(two_step, "admins_must_use_two_step", lambda: False)
+
+
+@pytest.fixture
+def admins_need_two_step(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Put the real rule back, with TWO_STEP_REQUIRED_FOR_ADMINS on."""
+    monkeypatch.setattr(two_step, "admins_must_use_two_step", _ADMINS_MUST_USE_TWO_STEP)
+    monkeypatch.setenv("TWO_STEP_REQUIRED_FOR_ADMINS", "true")
+    get_settings.cache_clear()
 
 
 @pytest.fixture(autouse=True)

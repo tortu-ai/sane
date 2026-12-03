@@ -48,8 +48,20 @@ export function register(input: RegisterInput): Promise<UserPublic> {
   });
 }
 
-export function login(input: LoginInput): Promise<UserPublic> {
-  return api<UserPublic>("/api/v1/auth/login", {
+/**
+ * A sign-in that still needs its second step (the account has two-step
+ * sign-in on). The session cookie is set, but it signs nobody in until
+ * `verifyTwoStep` takes a code; send the person to `/login/two-step`.
+ */
+export interface TwoStepChallenge {
+  two_step_required: true;
+}
+
+/** What password login and magic-link verify answer. */
+export type SignInResult = UserPublic | TwoStepChallenge;
+
+export function login(input: LoginInput): Promise<SignInResult> {
+  return api<SignInResult>("/api/v1/auth/login", {
     method: "POST",
     body: input,
   });
@@ -101,9 +113,67 @@ export interface MagicLinkVerifyInput {
 
 export function verifyMagicLink(
   input: MagicLinkVerifyInput,
-): Promise<UserPublic> {
-  return api<UserPublic>("/api/v1/auth/magic-link/verify", {
+): Promise<SignInResult> {
+  return api<SignInResult>("/api/v1/auth/magic-link/verify", {
     method: "POST",
     body: input,
   });
+}
+
+// ---------------------------------------------------------------------------
+// Two-step sign-in (an authenticator app, plus recovery codes)
+// ---------------------------------------------------------------------------
+
+const TWO_STEP = "/api/v1/auth/two-step";
+
+export interface TwoStepStatus {
+  enabled: boolean;
+  recovery_codes_left: number;
+  /** True for a Sane super admin while admins must use two-step sign-in. */
+  required: boolean;
+}
+
+export interface TwoStepEnrollment {
+  /** Base32 secret to type into the authenticator app. Shown once. */
+  secret: string;
+  /** otpauth:// link (opens the app on a phone). */
+  otpauth_uri: string;
+}
+
+export interface RecoveryCodes {
+  recovery_codes: string[];
+}
+
+/** Exactly one of the two. */
+export type TwoStepCodeInput = { code: string } | { recovery_code: string };
+
+export function getTwoStepStatus(): Promise<TwoStepStatus> {
+  return api<TwoStepStatus>(TWO_STEP);
+}
+
+export function startTwoStepEnrollment(): Promise<TwoStepEnrollment> {
+  return api<TwoStepEnrollment>(`${TWO_STEP}/enroll`, { method: "POST" });
+}
+
+export function confirmTwoStep(code: string): Promise<RecoveryCodes> {
+  return api<RecoveryCodes>(`${TWO_STEP}/enroll/confirm`, {
+    method: "POST",
+    body: { code },
+  });
+}
+
+export function regenerateRecoveryCodes(code: string): Promise<RecoveryCodes> {
+  return api<RecoveryCodes>(`${TWO_STEP}/recovery-codes`, {
+    method: "POST",
+    body: { code },
+  });
+}
+
+export function disableTwoStep(input: TwoStepCodeInput): Promise<void> {
+  return api<void>(`${TWO_STEP}/disable`, { method: "POST", body: input });
+}
+
+/** The second step of sign-in: completes a pending session. */
+export function verifyTwoStep(input: TwoStepCodeInput): Promise<UserPublic> {
+  return api<UserPublic>(`${TWO_STEP}/verify`, { method: "POST", body: input });
 }

@@ -34,6 +34,8 @@ dependencies = [
     # Authlib owns state/PKCE/JWKS/ID-token validation; our code owns provider
     # config + account-linking. Constitution V: new dep requires ADR.
     "authlib>=1.9.1",
+    # Two-step sign-in: TOTP codes from an authenticator app (pyotp, MIT).
+    "pyotp>=2.12.4",
 
     # AI
     "pydantic-ai-slim[anthropic,openai]>=0.0.14",  # Design Agent (Phase 4 Commit 3)

@@ -36,6 +36,7 @@ from sane_core.access.registry import ADMIN_ROLE, AccessClashError, get_access_r
 from sane_core.auth.deps import CurrentSession, CurrentUser
 from sane_core.auth.email import get_magic_link_provider
 from sane_core.auth.models import User
+from sane_core.auth.two_step import require_admin_two_step
 from sane_core.config import Settings, get_settings
 from sane_core.deps import DbSession
 from sane_core.errors import AuthzError
@@ -248,8 +249,10 @@ async def _send_invite_email(
 @router.post("", response_model=GroupOut, status_code=status.HTTP_201_CREATED)
 async def create_group(body: GroupCreate, user: CurrentUser, db: DbSession) -> GroupOut:
     """Create a group. The caller becomes its first admin."""
-    if get_settings().group_creation == "sane_admin" and not user.is_sane_admin:
-        raise AuthzError("Only a Sane admin can create groups here.")
+    if get_settings().group_creation == "sane_admin":
+        if not user.is_sane_admin:
+            raise AuthzError("Only a Sane admin can create groups here.")
+        await require_admin_two_step(db, user_id=user.id)
     group = await svc.create_group(db, owner=user, slug=body.slug, display_name=body.display_name)
     return _group_out(group, ADMIN_ROLE)
 

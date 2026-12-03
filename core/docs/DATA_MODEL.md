@@ -53,6 +53,7 @@ Sane version it needs, and Sane runs only on Postgres (see
 
 - Soft delete exists for users only; there is no "delete my data" action
   and no export yet.
+- Two-step sign-in takes an authenticator app only; passkeys come later.
 - `sane init` still copies Sane's first migrations into a new app's own
   Alembic history (ADR_S0001's snapshot); the app should run Sane's track
   from the installed package instead (`python -m sane_core.cli db upgrade`).
@@ -231,6 +232,44 @@ email. After that:
 The user reads and changes their own profile through `GET` and `PATCH`
 `/api/v1/auth/me` (`display_name`, `preferred_language`).
 
+## Two-step sign-in (`totp_authenticators`, `two_step_recovery_codes`)
+
+A user may turn on two-step sign-in with an authenticator app
+(`sane_core.auth.two_step`, TOTP through pyotp). Admins must
+(see [SECURITY.md](./SECURITY.md)).
+
+`totp_authenticators`, one row per user:
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `String(36)` | UUIDv7 |
+| `user_id` | FK `users.id`, unique | cascade on delete |
+| `encrypted_secret` | text | Fernet ciphertext of the base32 secret, made with the connections keys |
+| `key_version` | int | which configured key encrypted it (rotation as for connections) |
+| `confirmed_at` | timestamp, null | null while enrolling: two-step is on once a first code confirms it |
+| `last_used_step` | bigint, null | the 30-second step of the last accepted code; a code at or before it is refused (no replay) |
+| `created_at`, `updated_at` | timestamp | |
+
+`two_step_recovery_codes`, ten per user while two-step is on:
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `String(36)` | UUIDv7 |
+| `user_id` | FK `users.id`, indexed | cascade on delete |
+| `code_hash` | `String(64)`, unique | SHA-256 of the normalized code; the code itself is shown once and never stored |
+| `used_at` | timestamp, null | each code works once |
+| `created_at` | timestamp | |
+
+A recovery code has 80 bits of randomness, so a fast hash is enough (as for
+service keys). Making new codes deletes the old ones; turning two-step off
+deletes the authenticator and every code.
+
+**Pending sessions (`sessions.two_step_pending`).** For a user with two-step
+on, every sign-in method makes its session with `two_step_pending` true, for
+`TWO_STEP_PENDING_MINUTES`. Such a session signs nobody in: only
+`POST /api/v1/auth/two-step/verify` reads it. A right code clears the flag,
+gives the session a new token and its full lifetime.
+
 ## Connections (`connections`)
 
 A connection is a stored credential for an outside service (a GitHub token,
@@ -312,7 +351,9 @@ looks like a secret and refuses details over 2000 characters.
 Sane records these today: `user.profile.update`, `user.delete`,
 `connection.create`, `connection.update`, `connection.delete`,
 `connections.rotate_keys`, `service_key.issue`, `service_key.revoke`,
-`membership.request`, `membership.approve`, `membership.decline`.
+`membership.request`, `membership.approve`, `membership.decline`,
+`two_step.enable`, `two_step.disable`, `two_step.recovery_codes.regenerate`,
+`two_step.recovery_code.use`, `two_step.sign_in.fail`.
 
 ## Sign-up gate (no table)
 

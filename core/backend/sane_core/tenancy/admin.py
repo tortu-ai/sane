@@ -24,8 +24,10 @@ Mechanics
 
 Every mutating/admin route guards on ``request.state.real_is_admin`` — the REAL
 identity — so an admin who is currently acting-as someone else can still switch
-again or clear. Guards *return* an error response (never raise), so the
-``get_db`` session commits cleanly (the commit-before-raise convention, P6).
+again or clear. The real admin also needs two-step sign-in (while
+``TWO_STEP_REQUIRED_FOR_ADMINS`` is on), else ``two_step_setup_required``.
+Guards *return* an error response (never raise), so the ``get_db`` session
+commits cleanly (the commit-before-raise convention, P6).
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from starlette.responses import JSONResponse
 
+from sane_core.auth.two_step import TwoStepSetupRequiredError, two_step_satisfied
 from sane_core.deps import DbSession
 from sane_core.tenancy.errors import error_response
 from sane_core.tenancy.models import AdminActingPersona, Persona
@@ -46,10 +49,17 @@ class SwitchPersonaInput(BaseModel):
     target_persona_id: str
 
 
-def _admin_guard(request: Request) -> JSONResponse | None:
-    """403 ``admin_required`` unless the caller's REAL identity is a sane-admin."""
+async def _admin_guard(request: Request, db: DbSession) -> JSONResponse | None:
+    """403 unless the caller's REAL identity is a sane-admin with two-step sign-in.
+
+    ``admin_required`` for a non-admin; ``two_step_setup_required`` for an
+    admin who hasn't turned two-step on.
+    """
     if not getattr(request.state, "real_is_admin", False):
         return error_response("admin_required", "Admin access required.")
+    if not await two_step_satisfied(db, user_id=request.state.real_user_id):
+        exc = TwoStepSetupRequiredError()
+        return error_response(exc.slug, str(exc), hint=exc.hint)
     return None
 
 
@@ -91,7 +101,7 @@ def build_tenancy_admin_router() -> APIRouter:
     async def switch(
         request: Request, db: DbSession, body: SwitchPersonaInput
     ) -> dict | JSONResponse:
-        if (guard := _admin_guard(request)) is not None:
+        if (guard := await _admin_guard(request, db)) is not None:
             return guard
 
         target = await db.get(Persona, body.target_persona_id)
@@ -115,7 +125,7 @@ def build_tenancy_admin_router() -> APIRouter:
 
     @router.post("/switch/clear", summary="Admin: clear the active switch", response_model=None)
     async def switch_clear(request: Request, db: DbSession) -> dict | JSONResponse:
-        if (guard := _admin_guard(request)) is not None:
+        if (guard := await _admin_guard(request, db)) is not None:
             return guard
         row = await db.get(AdminActingPersona, request.state.real_user_id)
         if row is not None:
@@ -127,7 +137,7 @@ def build_tenancy_admin_router() -> APIRouter:
         "/admin/personas", summary="Admin: list switch-target personas", response_model=None
     )
     async def list_personas(request: Request, db: DbSession) -> dict | JSONResponse:
-        if (guard := _admin_guard(request)) is not None:
+        if (guard := await _admin_guard(request, db)) is not None:
             return guard
         rows = (await db.execute(select(Persona).order_by(Persona.persona_id))).scalars().all()
         return {"items": [_persona_dict(p) for p in rows], "total": len(rows)}

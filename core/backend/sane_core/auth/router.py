@@ -2,6 +2,7 @@
 """Authentication routes — /providers, /register, /login, /logout, /me.
 
 ``PATCH /me`` changes the caller's own profile (display name, language).
+Two-step sign-in lives under ``/two-step`` (:mod:`sane_core.auth.two_step_router`).
 
 Cookie flow:
 - Login / register set ``sane_session`` as httpOnly, SameSite=Lax, Secure in prod
@@ -26,11 +27,15 @@ from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, 
 from sqlalchemy.exc import IntegrityError
 
 from sane_core.auth.deps import SESSION_COOKIE_NAME, CurrentUser
+from sane_core.auth.deps import set_session_cookie as _set_session_cookie
+from sane_core.auth.models import Session, User
 from sane_core.auth.schemas import (
     LoginRequest,
     ProfileUpdate,
     ProvidersResponse,
     RegisterRequest,
+    SignInResult,
+    TwoStepChallenge,
     UserPublic,
 )
 from sane_core.auth.service import (
@@ -41,6 +46,7 @@ from sane_core.auth.service import (
     verify_and_upgrade_password,
 )
 from sane_core.auth.signup import check_signup_allowed
+from sane_core.auth.two_step_router import router as two_step_router
 from sane_core.config import get_settings
 from sane_core.deps import DbSession
 from sane_core.plugins import registry as plugin_registry
@@ -51,6 +57,7 @@ from sane_core.users.service import update_profile
 SIGN_IN_PLUGIN_ID = "oauth-connect"
 
 router = APIRouter()
+router.include_router(two_step_router, prefix="/two-step", tags=["auth"])
 
 
 @router.get(
@@ -93,18 +100,20 @@ def _require_password_method() -> None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
 
 
-def _set_session_cookie(response: Response, raw_token: str) -> None:
-    """Apply the server-side session cookie to the response."""
-    settings = get_settings()
-    response.set_cookie(
-        key=SESSION_COOKIE_NAME,
-        value=raw_token,
-        max_age=settings.session_expire_hours * 3600,
-        httponly=True,
-        samesite="lax",
-        secure=settings.is_production,
-        path="/",
-    )
+def sign_in_response(
+    response: Response, *, user: User, session: Session, raw_token: str
+) -> UserPublic | TwoStepChallenge:
+    """Set the session cookie and answer a sign-in.
+
+    The answer is the user, or a :class:`TwoStepChallenge` when the session
+    still waits for its second step (the account has two-step on). Every
+    sign-in route that answers JSON (password login, magic-link verify) ends
+    here; the OAuth callback redirects instead (see the oauth-connect plugin).
+    """
+    _set_session_cookie(response, raw_token)
+    if session.two_step_pending:
+        return TwoStepChallenge()
+    return UserPublic.model_validate(user)
 
 
 def _delete_session_cookie(response: Response) -> None:
@@ -161,6 +170,7 @@ async def register(
             detail="Email already registered",
         ) from exc
 
+    # A brand-new account has no two-step, so this session is never pending.
     _session, raw_token = await create_session(
         db,
         user=user,
@@ -173,7 +183,7 @@ async def register(
 
 @router.post(
     "/login",
-    response_model=UserPublic,
+    response_model=SignInResult,
     summary="Log in with email + password",
     dependencies=[Depends(rate_limit("login"))],
 )
@@ -183,11 +193,13 @@ async def login(
     request: Request,
     db: DbSession,
     user_agent: Annotated[str | None, Header()] = None,
-) -> UserPublic:
+) -> UserPublic | TwoStepChallenge:
     """Authenticate and open a session.
 
     Returns 401 on any credentials failure without distinguishing between
-    "no such user" and "wrong password" — prevents user enumeration.
+    "no such user" and "wrong password" — prevents user enumeration. With
+    two-step on, the right password answers ``{"two_step_required": true}``
+    and a pending session: the second step is ``POST /two-step/verify``.
     """
     _require_password_method()
     invalid = HTTPException(
@@ -203,14 +215,13 @@ async def login(
     if new_hash is not None:
         user.hashed_password = new_hash  # bcrypt -> Argon2id, committed with the session
 
-    _session, raw_token = await create_session(
+    session, raw_token = await create_session(
         db,
         user=user,
         user_agent=user_agent,
         ip_address=client_ip(request),
     )
-    _set_session_cookie(response, raw_token)
-    return UserPublic.model_validate(user)
+    return sign_in_response(response, user=user, session=session, raw_token=raw_token)
 
 
 @router.post(
@@ -225,7 +236,8 @@ async def logout(
 ) -> Response:
     """Delete the server-side session and clear the cookie.
 
-    Idempotent: returns 204 whether or not a session was active.
+    Idempotent: returns 204 whether or not a session was active. It also
+    ends a sign-in that is waiting for its second step.
     """
     if session_cookie:
         await delete_session_by_token(db, session_cookie)

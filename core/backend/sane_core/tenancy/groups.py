@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sane_core.access.registry import ADMIN_ROLE, AccessRegistry, get_access_registry
 from sane_core.audit.service import record_audit
 from sane_core.auth.models import Session, User
+from sane_core.auth.two_step import require_admin_two_step
 from sane_core.errors import SaneError
 from sane_core.tenancy.models import (
     Invite,
@@ -312,11 +313,16 @@ async def remove_member(session: AsyncSession, *, tenant_id: str, user_id: str) 
 async def set_active_group(
     session: AsyncSession, *, db_session: Session, user: User, tenant_id: str | None
 ) -> None:
-    """Point a sign-in session at a group the user belongs to (``None`` clears it)."""
-    if tenant_id is not None and not user.is_sane_admin:
+    """Point a sign-in session at a group the user belongs to (``None`` clears it).
+
+    A Sane super admin may pick any group, once they have two-step sign-in on.
+    """
+    if tenant_id is not None:
         membership = await get_membership(session, user_id=user.id, tenant_id=tenant_id)
         if membership is None or membership.status != MembershipStatus.APPROVED:
-            raise GroupError("not_a_member", "You aren't a member of that group.")
+            if not user.is_sane_admin:
+                raise GroupError("not_a_member", "You aren't a member of that group.")
+            await require_admin_two_step(session, user_id=user.id)
     db_session.active_tenant_id = tenant_id
     await session.flush()
 
