@@ -56,6 +56,10 @@ dependencies = [
     "structlog>=26.1.0",
     "asgi-correlation-id>=5.0.1",
     "sentry-sdk>=2.30,<3",          # 2.x has send_default_pii; 3.x replaced it
+
+    # Version checks: the app's [tool.sane].sane_core_version against the
+    # installed sane-core at startup (packaging: Apache-2.0 OR BSD-2-Clause).
+    "packaging>=24.0",
 ]
 
 # Built-ins ride the same discovery path external plugins will use
