@@ -1,5 +1,10 @@
 # Sane Persistence Contract
 
+> **Update (Dec 2026): Sane runs only on Postgres.** sane-core refuses a
+> SQLite `DATABASE_URL`, and its own dev compose now runs a Postgres container
+> on the named volume `sane_dev_postgres`. The SQLite dev-tier canon below, and
+> the `sane doctor` / scaffold code that follows it, are still to be updated.
+
 > **Status: Normative.** Every Sane app MUST persist its state to a durable,
 > container-external location. This contract is enforced (WARN-tier) by
 > `sane doctor`'s `persistence-durable` check, emitted by the `sane-cli`

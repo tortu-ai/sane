@@ -23,7 +23,6 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, QueryableAttribute, mapped_column
 from sqlalchemy.orm.properties import MappedColumn
-from sqlalchemy.pool import StaticPool
 
 from sane_core.config import get_settings
 
@@ -31,8 +30,11 @@ from sane_core.config import get_settings
 # Naming convention — consistent constraint names for predictable Alembic diffs
 # -----------------------------------------------------------------------------
 
+# ``ix`` names the table and column, not the column's label: a label carries
+# the schema (``sane_users_email``), and index names stay as they were before
+# Sane's tables moved into the ``sane`` schema.
 NAMING_CONVENTION = {
-    "ix": "ix_%(column_0_label)s",
+    "ix": "ix_%(table_name)s_%(column_0_name)s",
     "uq": "uq_%(table_name)s_%(column_0_name)s",
     "ck": "ck_%(table_name)s_%(constraint_name)s",
     "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
@@ -40,16 +42,29 @@ NAMING_CONVENTION = {
 }
 
 
-# A JSON document column: JSONB on Postgres (indexable, compact), plain JSON
-# elsewhere (SQLite in dev and tests). Use it for every new JSON column; see
-# docs/DATA_MODEL.md.
+# A JSON document column: JSONB on Postgres (indexable, compact). Sane runs
+# only on Postgres; the plain-JSON base type is kept so the column type the
+# existing migrations render stays the same. Use it for every new JSON column;
+# see docs/DATA_MODEL.md.
 JSONDocument = JSON().with_variant(JSONB(), "postgresql")
 
 
-class Base(DeclarativeBase):
-    """Declarative base for all ORM models."""
+# Sane's own tables live in this Postgres schema (docs/DATA_MODEL.md,
+# decision 1). An app's or plugin's tables live in a schema of their own and
+# are migrated as their own Alembic track (``sane_core.migrations``).
+SANE_SCHEMA = "sane"
 
-    metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+class Base(DeclarativeBase):
+    """Declarative base for Sane's own ORM models.
+
+    Its metadata puts every table, and every foreign key that names a table
+    without a schema, in the ``sane`` schema. Apps and plugins don't build on
+    this base: they use :func:`sane_core.migrations.schema_metadata` for a
+    metadata in their own schema.
+    """
+
+    metadata = MetaData(schema=SANE_SCHEMA, naming_convention=NAMING_CONVENTION)
 
 
 def timestamp_column(*, server_default_now: bool = True) -> MappedColumn[datetime]:
@@ -186,19 +201,10 @@ class _EngineState:
 
 def _init_engine() -> tuple[AsyncEngine, async_sessionmaker[AsyncSession]]:
     settings = get_settings()
-    url = settings.database_url
-    extra: dict = {}
-    if url.startswith("sqlite") and (":memory:" in url or "mode=memory" in url):
-        # In-memory SQLite needs one shared connection. SQLAlchemy used to pick
-        # StaticPool implicitly for these URLs; that implicit choice is deprecated.
-        extra["poolclass"] = StaticPool
     engine = create_async_engine(
-        url,
+        settings.database_url,
         echo=settings.debug and not settings.is_test,
         future=True,
-        # SQLite needs check_same_thread=False under async; asyncpg doesn't care.
-        connect_args={"check_same_thread": False} if url.startswith("sqlite") else {},
-        **extra,
     )
     sessionmaker = async_sessionmaker(
         engine,
