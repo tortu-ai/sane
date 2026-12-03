@@ -79,7 +79,10 @@ uses (`create_user`, `update_profile`, `create_group`, `request_to_join`,
 - three demo users, `demo@example.com` (the one-click sign-in user and the
   group's admin), `demo2@example.com` and `demo3@example.com`. `example.com`
   is reserved for examples (RFC 2606), so no real mailbox is ever used. They
-  have no password and are not Sane admins;
+  have no password and are not Sane admins. Everyone shares them, so while
+  `DEMO` is on they need no two-step sign-in for admin permissions and can't
+  turn it on (`two_step_demo_account`): one visitor's authenticator app
+  would lock everyone else out;
 - the demo group, handle `demo`, with the other two as approved members;
 - two published posts for each user;
 - then every app's and plugin's seeder, in order.

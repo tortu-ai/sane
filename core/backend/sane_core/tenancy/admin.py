@@ -61,7 +61,13 @@ async def _admin_guard(request: Request, db: DbSession) -> JSONResponse | None:
         )
     if not await two_step_satisfied(db, user_id=request.state.real_user_id):
         exc = TwoStepSetupRequiredError()
-        return error_response(exc.slug, str(exc), hint=exc.hint)
+        return error_response(
+            exc.slug,
+            str(exc),
+            hint=exc.hint,
+            key=exc.key,
+            hint_key="sane.error.two_step_setup_required_hint",
+        )
     return None
 
 

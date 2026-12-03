@@ -555,7 +555,9 @@ Every list is paged on the server: `limit` (1 to 100, default 25) and
 | `POST /api/v1/groups/{id}/service-keys` `{name, permissions, expires_at?}` | `service_keys.manage` in that group | issues a group key; each permission must be one the caller holds in the group |
 | `POST /api/v1/groups/{id}/service-keys/{key_id}/revoke` | `service_keys.manage` in that group | revokes one of the group's keys; another group's key answers 404 |
 
-Others get 403 (`admin_required` or `not_allowed`); someone outside the group
+Others get 403 (`admin_required` or `not_allowed`), and an admin without
+two-step sign-in gets 403 `two_step_setup_required` (`audit.view` and
+`service_keys.manage` are admin-only permissions); someone outside the group
 gets 404 `group_not_found`, as with the other group routes. The audit
 `action` filter matches exactly, or as a prefix when it ends with a dot
 (`membership.`); `actor` matches a user's id or email; `since` counts and
