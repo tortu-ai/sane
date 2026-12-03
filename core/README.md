@@ -155,6 +155,7 @@ To put a Sane stack behind a real URL on a DigitalOcean Droplet (or any Ubuntu h
 | [`docs/BUILDING_ON_SANE.md`](./docs/BUILDING_ON_SANE.md) | Build a new app on the substrate with `sane init` |
 | [`docs/REFACTORING_ONTO_SANE.md`](./docs/REFACTORING_ONTO_SANE.md) | Move an existing codebase onto the base |
 | [`DEPLOY.md`](./DEPLOY.md) | Droplet deployment runbook (DO / Ubuntu + Docker) |
+| [`docs/BACKUPS.md`](./docs/BACKUPS.md) | Daily restic backups of the database and uploads, the restore test, recovery |
 
 Reference docs in this repo:
 

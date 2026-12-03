@@ -1,0 +1,41 @@
+# syntax=docker/dockerfile:1.7
+#
+# Sane backup image: restic plus the Postgres 16 client tools (pg_dump,
+# pg_restore, psql) and the scripts in deploy/backup/. Runs as the `backup`
+# service in docker-compose.prod.yml; see docs/BACKUPS.md.
+#
+# restic (BSD-2-Clause) comes from its official image, pinned by version. The
+# base is the same postgres:16-alpine image the database runs, so pg_dump
+# always matches the server's major version.
+#
+# Build from core/:
+#     docker build -f deploy/docker/Dockerfile.backup -t sane-backup:dev .
+
+FROM restic/restic:0.19.1 AS restic
+
+FROM postgres:16-alpine
+
+COPY --from=restic /usr/bin/restic /usr/local/bin/restic
+COPY deploy/backup/*.sh /usr/local/lib/sane-backup/
+
+# Same uid/gid as the backend's `sane` user, so the backup can read uploads
+# the backend wrote with mode 0600 and a restore writes them back as its own.
+# /backup holds the dump while a backup runs; the uploads volume is mounted
+# read-only at /backup/files. /cache is restic's cache (a volume in compose).
+# /restore is where a recovery mounts a fresh volume (docs/BACKUPS.md); a new
+# volume takes the owner of the directory it is mounted on.
+RUN chmod 0755 /usr/local/lib/sane-backup/*.sh \
+    && mkdir -p /backup/files /cache /restore \
+    && chown -R 1000:1000 /backup /cache /restore
+
+ENV BACKUP_ROOT=/backup \
+    RESTIC_CACHE_DIR=/cache \
+    HOME=/tmp
+
+USER 1000:1000
+
+HEALTHCHECK --interval=5m --timeout=10s --start-period=1m --retries=1 \
+    CMD ["/usr/local/lib/sane-backup/entrypoint.sh", "health"]
+
+ENTRYPOINT ["/usr/local/lib/sane-backup/entrypoint.sh"]
+CMD ["schedule"]
