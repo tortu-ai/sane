@@ -51,6 +51,12 @@ dependencies = [
     # security headers (secure). Both MIT.
     "slowapi>=0.1.10",
     "secure>=2.0.2",
+    # Logs and error tracking: structured logs (structlog, MIT OR Apache-2.0),
+    # request ids (asgi-correlation-id, MIT), errors to GlitchTip / Sentry
+    # (sentry-sdk, MIT; only when SENTRY_DSN is set).
+    "structlog>=26.1.0",
+    "asgi-correlation-id>=5.0.1",
+    "sentry-sdk>=2.30,<3",          # 2.x has send_default_pii; 3.x replaced it
 ]
 
 # Built-ins ride the same discovery path external plugins will use
