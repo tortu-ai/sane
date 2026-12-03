@@ -62,7 +62,7 @@ the `op` CLI when a command starts (set `OP_VAULT` to the vault's ID). Commands
 that need secrets run through `scripts/with-secrets.sh`; `scripts/dev.sh` does
 this for you. Then edit `.env`:
 - Paste the generated values into `SECRET_KEY` and `CONNECTIONS_MASTER_KEY`
-- Keep `DATABASE_URL=sqlite+aiosqlite:///./sane.db` for dev
+- Set `POSTGRES_PASSWORD` (any value; it is the dev database's password)
 - (Optional) Add `ANTHROPIC_API_KEY` to activate the Design Agent
 - (Optional) Plugin-host controls: `SANE_PLUGINS_DISABLED`, `SANE_PYPROJECT_PATH` — see `.env.example`
 
@@ -77,7 +77,12 @@ this for you. Then edit `.env`:
 This starts:
 - Backend (uvicorn with `--reload`) on port 8000
 - Frontend (Next.js dev server) on port 3000
-- SQLite database in `./sane.db`
+- Postgres 16 (`postgres` service, data in the `sane_dev_postgres` volume),
+  published on `127.0.0.1:5432`
+
+Sane runs only on Postgres, in dev and tests too: a SQLite `DATABASE_URL` is
+refused at startup. The backend container gets its URL from the `POSTGRES_*`
+values in `.env`.
 
 Open `http://localhost:3000`. Register → log in → dashboard.
 
@@ -86,6 +91,14 @@ Open `http://localhost:3000`. Register → log in → dashboard.
 ## Manual Start (without Docker)
 
 ### Backend
+
+The backend still needs Postgres. Start just the database container, and point
+`DATABASE_URL` at it:
+
+```bash
+scripts/with-secrets.sh docker compose up -d postgres
+export DATABASE_URL=postgresql+asyncpg://sane:<POSTGRES_PASSWORD>@localhost:5432/sane
+```
 
 ```bash
 cd backend
@@ -107,6 +120,22 @@ Open `http://localhost:3000`.
 ---
 
 ## Running Tests
+
+The backend tests run on Postgres. They read the server from
+`TEST_DATABASE_URL` (default
+`postgresql+asyncpg://postgres:postgres@localhost:5432/sane_test`). The suite
+builds the schema once into a template database and gives every test a fresh
+database cloned from it, so no state is shared between tests; every database it
+makes is named after the `TEST_DATABASE_URL` database (`sane_test_...`) and
+dropped afterwards. The user needs permission to create databases. Against the
+dev container:
+
+```bash
+scripts/with-secrets.sh docker compose up -d postgres
+export TEST_DATABASE_URL=postgresql+asyncpg://sane:<POSTGRES_PASSWORD>@localhost:5432/sane_test
+```
+
+CI runs the same suite against a `postgres:16` service container.
 
 ```bash
 # Full suite
@@ -151,7 +180,7 @@ When backend models change:
 ```bash
 cd backend
 uv run alembic revision --autogenerate -m "describe the change"
-# review the generated file in alembic/versions/
+# review the generated file in sane_core/alembic/versions/
 uv run alembic upgrade head
 ```
 
@@ -207,7 +236,7 @@ lsof -ti:3000 | xargs kill -9   # frontend
 
 ### Migrations won't apply
 
-Check `DATABASE_URL` in `.env`. For SQLite dev, it should be `sqlite+aiosqlite:///./sane.db` (the `+aiosqlite` is the async driver).
+Check `DATABASE_URL`. It must be a Postgres URL, `postgresql+asyncpg://user:password@host:5432/name` (the `+asyncpg` is the async driver); Sane refuses a SQLite URL. Check the database is up: `docker compose ps postgres`.
 
 ### "CONNECTIONS_MASTER_KEY must be a 32-byte urlsafe-base64 encoded value"
 
