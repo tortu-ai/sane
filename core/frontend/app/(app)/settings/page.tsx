@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useId, useState } from "react";
 import { useTranslations } from "next-intl";
+import { AdminLinkList } from "@/components/admin/Admin_Links";
+import { adminLinks, type AdminLink } from "@/lib/admin/access";
+import { useAdminAccess } from "@/lib/admin/use-admin-access";
 import { MODULES, DOMAINS } from "@/lib/modules/Registry";
 import { useAuthStore } from "@/lib/stores/auth";
 import { ApiError } from "@/lib/api/client";
@@ -23,6 +26,10 @@ export default function SettingsPage() {
   const [section, setSection] = useState("modules");
   const user = useAuthStore((s) => s.user);
   const isAdmin = user?.is_sane_admin ?? false;
+  // The admin pages this person may open (super admin, or group admin of the
+  // active group); the section is hidden when there are none.
+  const { access } = useAdminAccess();
+  const admin = adminLinks(access);
 
   const sections = [
     { id: "modules", label: t("sections.modules") },
@@ -31,6 +38,7 @@ export default function SettingsPage() {
     { id: "appearance", label: t("sections.appearance") },
     { id: "security", label: t("sections.security") },
     { id: "system", label: t("sections.system") },
+    ...(admin.length > 0 ? [{ id: "administration", label: t("sections.administration") }] : []),
     ...(isAdmin ? [{ id: "dev-tools", label: t("sections.devTools") }] : []),
   ];
 
@@ -66,6 +74,9 @@ export default function SettingsPage() {
         {section === "appearance" && <AppearancePanel />}
         {section === "security" && <SecurityPanel />}
         {section === "system" && <SystemPanel />}
+        {section === "administration" && admin.length > 0 && (
+          <AdministrationPanel links={admin} />
+        )}
         {section === "dev-tools" && isAdmin && <DeveloperToolsPanel />}
       </div>
     </div>
@@ -166,6 +177,18 @@ function SystemPanel() {
         <InfoRow label={t("system.stack")} value="FastAPI + Next.js 15 + SQLite" />
         <InfoRow label={t("system.database")} value="SQLite (dev)" />
       </div>
+    </div>
+  );
+}
+
+/** Links to the admin pages (users, members, audit log, service keys). */
+function AdministrationPanel({ links }: { links: AdminLink[] }) {
+  const t = useTranslations("sane.settings");
+  return (
+    <div>
+      <h2 className="text-[15px] font-semibold">{t("sections.administration")}</h2>
+      <p className="mb-4 text-xs text-muted-foreground">{t("administration.subtitle")}</p>
+      <AdminLinkList links={links} />
     </div>
   );
 }

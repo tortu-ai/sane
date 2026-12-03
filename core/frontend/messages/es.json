@@ -163,6 +163,7 @@
         "appearance": "Apariencia",
         "security": "Seguridad",
         "system": "Sistema",
+        "administration": "Administración",
         "devTools": "Herramientas de desarrollo"
       },
       "modules": {
@@ -208,6 +209,9 @@
         "onlyChance": "Es tu única oportunidad de copiar este token. Si recargas la página, desaparecerá.",
         "expires": "Caduca el {when}.",
         "auditRows": "Registro de auditoría: {count, plural, one {# fila} other {# filas}}."
+      },
+      "administration": {
+        "subtitle": "Las páginas de administración que puedes usar aquí. Las páginas de grupo siguen el grupo elegido en la barra lateral."
       }
     },
     "demo": {

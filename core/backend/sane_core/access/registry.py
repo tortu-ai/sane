@@ -49,6 +49,8 @@ SANE_PERMISSIONS: tuple[str, ...] = (
     "members.view",  # see who is in the group
     "members.invite",  # invite people to join
     "members.manage",  # change roles, remove members
+    "audit.view",  # read the group's audit log
+    "service_keys.manage",  # list, issue and revoke the group's service keys
 )
 
 # Sane's roles, which every group has.

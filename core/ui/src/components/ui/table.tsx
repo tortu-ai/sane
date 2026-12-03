@@ -4,11 +4,24 @@ import * as React from "react"
 
 import { cn } from "../../lib/utils.js"
 
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+/**
+ * A table in a horizontal scroll container. Pass `scrollLabel` for a table
+ * that can be wider than the screen: the container then becomes a named
+ * region that takes keyboard focus, so keyboard users can scroll it too
+ * (WCAG 2.1.1, axe's scrollable-region-focusable).
+ */
+function Table({
+  className,
+  scrollLabel,
+  ...props
+}: React.ComponentProps<"table"> & { scrollLabel?: string }) {
   return (
     <div
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      className="relative w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      {...(scrollLabel
+        ? { role: "region", "aria-label": scrollLabel, tabIndex: 0 }
+        : {})}
     >
       <table
         data-slot="table"

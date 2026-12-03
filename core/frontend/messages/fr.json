@@ -163,6 +163,7 @@
         "appearance": "Apparence",
         "security": "Sécurité",
         "system": "Système",
+        "administration": "Administration",
         "devTools": "Outils de développement"
       },
       "modules": {
@@ -208,6 +209,9 @@
         "onlyChance": "C'est votre seule occasion de copier ce jeton. Il disparaîtra si vous rechargez la page.",
         "expires": "Expire le {when}.",
         "auditRows": "Journal d'audit : {count, plural, one {# ligne} other {# lignes}}."
+      },
+      "administration": {
+        "subtitle": "Les pages d'administration que vous pouvez utiliser ici. Les pages de groupe suivent le groupe choisi dans la barre latérale."
       }
     },
     "demo": {

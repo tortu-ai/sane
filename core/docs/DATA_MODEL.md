@@ -488,6 +488,50 @@ reset, not soft-deleted (an exception to rule 9), so their `@example.com`
 addresses are free for the next seed; their audit rows stay. The reset
 writes `demo.wipe` and the seed `demo.seed` to the audit log.
 
+## Admin pages and API (no new table)
+
+Read and manage routes over the tables above (`sane_core.admin`), and the
+screens under `/admin` in `core/frontend` that use them. Two group
+permissions guard the group pages: `audit.view` and `service_keys.manage`.
+The `admin` role has both; `member` and `viewer` have neither. A Sane admin
+passes every check, as before.
+
+Every list is paged on the server: `limit` (1 to 100, default 25) and
+`offset`, answered as `{items, total, limit, offset}`.
+
+| Route | Who | What |
+|---|---|---|
+| `GET /api/v1/admin/access` | any signed-in user | whether they are a Sane admin, the active group, the permissions they hold there, and the registered permissions and roles; the screens use it to show only the pages a user may open |
+| `GET /api/v1/admin/users` | Sane admin | search (`q`, email or name), `status` (`active`, `deleted`, `all`), `sort` and `order` |
+| `GET /api/v1/admin/users/{id}` | Sane admin | one user and every group they belong to or asked to join |
+| `DELETE /api/v1/admin/users/{id}` | Sane admin | `soft_delete_user`, audited as `user.delete`; refuses the caller's own account (409 `cannot_delete_self`) |
+| `GET /api/v1/admin/audit` | Sane admin | every row, newest first; filters `group_id`, `action`, `actor`, `since`, `until` |
+| `GET /api/v1/admin/service-keys` | Sane admin | app keys |
+| `POST /api/v1/admin/service-keys` `{name, app_id, permissions, expires_at?}` | Sane admin | issues an app key; the answer holds the whole key once |
+| `POST /api/v1/admin/service-keys/{id}/revoke` | Sane admin | revokes an app key |
+| `GET /api/v1/groups/{id}/audit` | `audit.view` in that group | the group's rows only (`tenant_id` is the group), same filters |
+| `GET /api/v1/groups/{id}/service-keys` | `service_keys.manage` in that group | the group's keys only |
+| `POST /api/v1/groups/{id}/service-keys` `{name, permissions, expires_at?}` | `service_keys.manage` in that group | issues a group key; each permission must be one the caller holds in the group |
+| `POST /api/v1/groups/{id}/service-keys/{key_id}/revoke` | `service_keys.manage` in that group | revokes one of the group's keys; another group's key answers 404 |
+
+Others get 403 (`admin_required` or `not_allowed`); someone outside the group
+gets 404 `group_not_found`, as with the other group routes. The audit
+`action` filter matches exactly, or as a prefix when it ends with a dot
+(`membership.`); `actor` matches a user's id or email; `since` counts and
+`until` doesn't. Issuing and revoking a key go through `issue_service_key`
+and `revoke_service_key`, so both are audited (`service_key.issue`,
+`service_key.revoke`). Members, invites and join requests keep their
+existing routes below.
+
+The screens: `/admin` lists the pages the user may open, and Settings links
+to the same list under Administration. Users is for Sane admins; Members,
+Audit log and Service keys follow the permissions above in the active group
+(a Sane admin also sees every audit row and the app keys). Users, Members
+and Audit log have a Print button and a print stylesheet that drops the
+shell and the paging controls and prints the rows on screen. The pages'
+text is plain English kept at the top of each page file for now; it moves
+to the translation catalog later.
+
 ## Sign-up gate (no table)
 
 Who may get an account at all (`sane_core.auth.signup`), set by

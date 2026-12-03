@@ -180,6 +180,9 @@ msgstr "El rol '{role}' no está registrado."
 msgid "sane.error.validation_error"
 msgstr "Parte de lo que enviaste no es válido."
 
+msgid "sane.permission.audit.view"
+msgstr "Ver el registro de auditoría del grupo"
+
 msgid "sane.permission.group.edit"
 msgstr "Cambiar el nombre y los ajustes del grupo"
 
@@ -194,6 +197,9 @@ msgstr "Cambiar roles y quitar miembros"
 
 msgid "sane.permission.members.view"
 msgstr "Ver quién está en el grupo"
+
+msgid "sane.permission.service_keys.manage"
+msgstr "Emitir y revocar las claves de servicio del grupo"
 
 msgid "sane.role.admin"
 msgstr "Administrador"

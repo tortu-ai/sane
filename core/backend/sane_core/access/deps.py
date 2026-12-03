@@ -60,8 +60,12 @@ async def require_sane_admin(user: CurrentUser) -> User:
     """A dependency that returns the signed-in user if they are a Sane super admin.
 
     Anyone else signed in gets 403 ``admin_required``; no session is 401.
-    For instance-wide settings that belong to no group (translation
-    overrides, say), where :func:`require_permission` doesn't apply.
+    For instance-wide routes that belong to no group (the admin pages'
+    user list, translation overrides), where :func:`require_permission`
+    doesn't apply::
+
+        @router.get("/users")
+        async def list_users(admin: SaneAdmin): ...
     """
     if not user.is_sane_admin:
         raise SaneAdminRequiredError
