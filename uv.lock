@@ -11,6 +11,7 @@ resolution-markers = [
 members = [
     "sane-cli",
     "sane-core",
+    "sane-plugin-costs",
     "sane-plugin-maps",
     "sane-workspace",
 ]
@@ -1857,6 +1858,41 @@ requires-dist = [
 dev = [
     { name = "pip-audit", specifier = ">=2.7.0" },
     { name = "pip-licenses", specifier = ">=6.0.0" },
+    { name = "pytest", specifier = ">=8.3.0" },
+    { name = "pytest-asyncio", specifier = ">=0.24.0" },
+    { name = "pytest-cov", specifier = ">=6.0.0" },
+    { name = "ruff", specifier = ">=0.8.0" },
+]
+
+[[package]]
+name = "sane-plugin-costs"
+version = "0.1.0"
+source = { editable = "plugins/costs" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "pydantic" },
+    { name = "sane-core" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "httpx" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.121.0" },
+    { name = "pydantic", specifier = ">=2.9.0" },
+    { name = "sane-core", editable = "core/backend" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "httpx", specifier = ">=0.28.0" },
     { name = "pytest", specifier = ">=8.3.0" },
     { name = "pytest-asyncio", specifier = ">=0.24.0" },
     { name = "pytest-cov", specifier = ">=6.0.0" },
