@@ -309,6 +309,11 @@ Why these choices:
   waits for it; Sane's sign-ins are full-page redirects. An app with a popup
   flow passes `coop: "same-origin-allow-popups"`.
 
+**Zod 4** probes for eval with `Function("")` on its first object parse; it
+falls back cleanly, but the browser reports a CSP violation. Turn the probe
+off before your code runs, in `instrumentation-client.ts` (Next 15.3+):
+`import { z } from "zod"; z.config({ jitless: true });`. The console does.
+
 Options: `csp.extend` adds sources per directive, `csp.override` replaces a
 directive, `csp.upgradeInsecureRequests` adds that directive; `permissions`
 changes Permissions-Policy features; `coep` (`"credentialless"`,

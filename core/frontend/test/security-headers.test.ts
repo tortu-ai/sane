@@ -139,3 +139,11 @@ describe("next.config", () => {
     );
   });
 });
+
+describe("instrumentation-client", () => {
+  it("tells Zod not to compile schemas with eval, which the CSP forbids", async () => {
+    const { z } = await import("zod");
+    await import("@/instrumentation-client");
+    expect(z.config().jitless).toBe(true);
+  });
+});
