@@ -51,6 +51,9 @@ class ConnectionType(enum.StrEnum):
     PLATFORM_GHOST = "platform-ghost"
     PLATFORM_SUBSTACK = "platform-substack"
     PLATFORM_MEDIUM = "platform-medium"
+    # Outgoing email (sane_core.email)
+    SMTP = "smtp"
+    RESEND = "resend"
 
 
 class HealthStatus(enum.StrEnum):

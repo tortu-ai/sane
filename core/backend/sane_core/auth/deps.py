@@ -14,6 +14,7 @@ from fastapi import Cookie, Depends, HTTPException, status
 from sane_core.auth.models import Session, User
 from sane_core.auth.service import get_session_by_token, get_user_by_email
 from sane_core.deps import DbSession
+from sane_core.i18n.locale import set_current_locale
 
 SESSION_COOKIE_NAME = "sane_session"
 
@@ -27,7 +28,8 @@ async def get_current_user(
     Reads the session cookie, looks up the session by token hash, verifies
     non-expiry, and loads the User. Any failure returns 401 with a generic
     message — no information leakage about whether the cookie was missing,
-    the session expired, or the user was deleted.
+    the session expired, or the user was deleted. A user with a preferred
+    language switches the request's locale (:mod:`sane_core.i18n`) to it.
     """
     credentials_error = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -46,6 +48,8 @@ async def get_current_user(
     if user is None:
         raise credentials_error
 
+    # Answer the rest of this request in the user's language, if they chose one.
+    set_current_locale(user.preferred_language)
     return user
 
 

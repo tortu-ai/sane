@@ -1,0 +1,134 @@
+# XSS rules for Sane (core/docs/SECURITY.md, "User HTML").
+#
+# The frontend rules mirror the ESLint gate in core/frontend/eslint.config.mjs.
+# The backend rules catch HTML built by hand in Python. User HTML is
+# sanitized on write with sane_core.security.html.sanitize_html and rendered
+# with the SafeHtml component (core/frontend/components/security/SafeHtml.tsx),
+# the one file allowed to use dangerouslySetInnerHTML.
+#
+# Run: semgrep scan --config .semgrep/ --error
+rules:
+  # ---------------------------------------------------------------- frontend
+  - id: sane-xss-dangerously-set-inner-html
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      dangerouslySetInnerHTML is an XSS sink. Sanitize the HTML on the backend
+      with sanitize_html and render it with <SafeHtml>
+      (core/frontend/components/security/SafeHtml.tsx).
+    paths:
+      exclude:
+        - "**/components/security/SafeHtml.tsx"
+    pattern-either:
+      - pattern: <$EL dangerouslySetInnerHTML={$X} />
+      - pattern: "{..., dangerouslySetInnerHTML: $X, ...}"
+
+  - id: sane-xss-inner-html-assignment
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Assigning innerHTML or outerHTML is an XSS sink. Use textContent,
+      replaceChildren() or React; for user HTML use <SafeHtml>.
+    pattern-either:
+      - pattern: $EL.innerHTML = $X
+      - pattern: $EL.innerHTML += $X
+      - pattern: $EL.outerHTML = $X
+      - pattern: $EL.outerHTML += $X
+
+  - id: sane-xss-insert-adjacent-html
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      insertAdjacentHTML is an XSS sink. Use insertAdjacentText,
+      insertAdjacentElement or React; for user HTML use <SafeHtml>.
+    pattern: $EL.insertAdjacentHTML(...)
+
+  - id: sane-xss-document-write
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: document.write is an XSS sink and blocks parsing. Build DOM nodes or use React.
+    pattern-either:
+      - pattern: document.write(...)
+      - pattern: document.writeln(...)
+
+  - id: sane-xss-javascript-url
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A javascript: URL runs script. Use an onClick handler or a real http(s)
+      link.
+    patterns:
+      - pattern-either:
+          - pattern: <$EL href=$URL />
+          - pattern: <$EL src=$URL />
+          - pattern: <$EL action=$URL />
+          - pattern: <$EL formAction=$URL />
+          - pattern: <$EL xlinkHref=$URL />
+          - pattern: $OBJ.href = $URL
+      - metavariable-regex:
+          metavariable: $URL
+          regex: '(?i)^[\s{"''`]*javascript:'
+
+  # ----------------------------------------------------------------- backend
+  - id: sane-xss-html-response-formatted
+    languages: [python]
+    severity: ERROR
+    message: >-
+      HTMLResponse built from a formatted string puts request data into HTML
+      unescaped. Sanitize with sane_core.security.html.sanitize_html (or wrap
+      in sane_core.render.SafeHtml) and return render_html(...), or render a
+      Jinja2 template with autoescape on.
+    paths:
+      exclude:
+        # A deliberately unsafe plugin the CLI conformance tests must reject.
+        - "**/tests/fixtures/**"
+    pattern-either:
+      - pattern: HTMLResponse(f"...", ...)
+      - pattern: HTMLResponse(content=f"...", ...)
+      - pattern: HTMLResponse("...".format(...), ...)
+      - pattern: HTMLResponse(content="...".format(...), ...)
+      - pattern: HTMLResponse("..." % $X, ...)
+      - pattern: HTMLResponse(content="..." % $X, ...)
+      - pattern: HTMLResponse($A + $B, ...)
+      - pattern: HTMLResponse(content=$A + $B, ...)
+      - patterns:
+          - pattern-inside: |
+              $V = f"..."
+              ...
+          - pattern-either:
+              - pattern: HTMLResponse($V, ...)
+              - pattern: HTMLResponse(content=$V, ...)
+      - patterns:
+          - pattern-inside: |
+              $V = $A + $B
+              ...
+          - pattern-either:
+              - pattern: HTMLResponse($V, ...)
+              - pattern: HTMLResponse(content=$V, ...)
+
+  - id: sane-xss-jinja2-autoescape-off
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Jinja2 with autoescape=False renders every variable unescaped. Use
+      autoescape=True (or select_autoescape()) for HTML. Code generators that
+      never emit HTML may opt out with a nosemgrep comment that says why.
+    pattern-either:
+      - pattern: jinja2.Environment(..., autoescape=False, ...)
+      - pattern: jinja2.Template(..., autoescape=False, ...)
+
+  - id: sane-xss-markup-non-literal
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Markup() marks its argument as safe HTML, so a non-literal value skips
+      escaping. Use markupsafe.escape(), Markup("...{}").format(value) (which
+      escapes value), or sanitize_html for user HTML.
+    patterns:
+      - pattern-either:
+          - pattern: markupsafe.Markup($X, ...)
+          - pattern: jinja2.Markup($X, ...)
+          - pattern: flask.Markup($X, ...)
+      - pattern-not: markupsafe.Markup("...", ...)
+      - pattern-not: jinja2.Markup("...", ...)
+      - pattern-not: flask.Markup("...", ...)
