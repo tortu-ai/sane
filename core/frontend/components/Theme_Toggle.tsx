@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 
@@ -8,6 +9,7 @@ import { useEffect, useState } from "react";
  * Uses next-themes under the hood (already configured in root layout).
  */
 export function ThemeToggle() {
+  const t = useTranslations("sane.theme");
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
@@ -29,9 +31,9 @@ export function ThemeToggle() {
   }
 
   const options = [
-    { value: "light", label: "Light" },
-    { value: "dark", label: "Dark" },
-    { value: "system", label: "System" },
+    { value: "light", label: t("light") },
+    { value: "dark", label: t("dark") },
+    { value: "system", label: t("system") },
   ] as const;
 
   return (
@@ -40,6 +42,7 @@ export function ThemeToggle() {
         <button
           key={opt.value}
           type="button"
+          aria-pressed={theme === opt.value}
           onClick={() => setTheme(opt.value)}
           className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
             theme === opt.value

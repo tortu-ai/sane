@@ -54,7 +54,7 @@ Plugins are discovered, gated, loaded, and isolated by the host in `backend/sane
 
 - **Backend:** Python 3.11, FastAPI, Pydantic v2, SQLAlchemy 2.0 async, Alembic, uv, ruff
 - **Frontend:** Next.js 16 (App Router), React 19, TypeScript strict, Tailwind 4, shadcn/ui, pnpm
-- **Storage:** PostgreSQL (prod) / SQLite (dev), Fernet-encrypted secrets
+- **Storage:** PostgreSQL (dev, tests and prod), Fernet-encrypted secrets
 - **Deploy:** Docker + docker-compose, nginx, self-hosted
 - **AI:** PydanticAI (anthropic / openai / ollama via `SANE_MODEL_PROVIDER` env)
 

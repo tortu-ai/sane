@@ -68,6 +68,7 @@ async def test_roles_decide(db_session: AsyncSession) -> None:
     assert not await can(member, "members.view")
 
 
+@pytest.mark.isolation
 async def test_non_members_and_other_statuses_are_refused(db_session: AsyncSession) -> None:
     group, _, member = await _group_with_member(db_session)
     stranger = await create_user(db_session, email="x@example.com", password="x" * 12)

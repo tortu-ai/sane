@@ -4,3 +4,6 @@ Copyright 2026 Tortu
 The web-app substrate for 78 Ventures. Consolidated from sane-core,
 sane-base, sane-boot, sane-cli, and sane-plugins; each retains its own
 NOTICE under its folder.
+
+Third-party notices for the packages Sane depends on are in
+THIRD_PARTY_NOTICES at the repo root (written by scripts/licenses.py).

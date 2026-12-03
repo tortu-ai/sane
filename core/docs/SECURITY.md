@@ -20,17 +20,90 @@
 | Delegated tokens | Time-limited (1hr default), scoped to specific connection + requesting app | 2 |
 | SSO JWTs | RS256 signed with private key from `keys/sane_sso.pem`, 15-min expiry, satellites validate via public key endpoint | 2 |
 | CORS | Allowlist from `ALLOWED_ORIGINS` env. Production refuses wildcards and any http origin other than localhost (startup error) | 1 |
-| Rate limits | One slowapi limiter (`sane_core.security.ratelimit`), keyed by client IP. Login `10/minute;100/hour`, register `5/minute;30/hour`, magic-link request `30/minute` (flood guard; the FR-013 windows above do the real limiting), magic-link verify `10/minute;60/hour`, each overridable (`RATE_LIMIT_*`). Over the limit: 429 in the error envelope (`rate_limited`) with `Retry-After`. Memory storage per worker by default; `RATE_LIMIT_STORAGE_URI=redis://...` shares counts. Routes opt in with `Depends(rate_limit(...))` | 1 |
+| Rate limits | One slowapi limiter (`sane_core.security.ratelimit`), keyed by client IP. Login `10/minute;100/hour`, register `5/minute;30/hour`, magic-link request `30/minute` (flood guard; the FR-013 windows above do the real limiting), magic-link verify `10/minute;60/hour`, OAuth sign-in start and callback `20/minute;200/hour` (`RATE_LIMIT_OAUTH`), connecting an outside account's start and callback `20/minute;200/hour` (`RATE_LIMIT_OAUTH_CONNECT`), sending a group invite `10/minute;100/hour`, each overridable (`RATE_LIMIT_*`). Over the limit: 429 in the error envelope (`rate_limited`) with `Retry-After`. Memory storage per worker by default; `RATE_LIMIT_STORAGE_URI=redis://...` shares counts. Routes opt in with `Depends(rate_limit(...))` | 1 |
 | Client IP behind a proxy | `TRUSTED_PROXIES` (IPs/CIDRs). Empty by default: X-Forwarded-For is ignored and the TCP peer is the client. When the peer is trusted, the right-most X-Forwarded-For hop that isn't a trusted proxy is the client. The bundled stack instead has uvicorn (`--proxy-headers`) read the header, which is safe only because nginx sets X-Forwarded-For to `$remote_addr` rather than appending to the client's | 1 |
-| CSRF | Origin check (`sane_core.security.csrf`): a POST/PUT/PATCH/DELETE whose `Origin` (or, without one, `Referer`) is not in `ALLOWED_ORIGINS` or the backend's own origin is refused with 403 `csrf_failed`. Requests with neither header (non-browser clients) pass. On top of the SameSite=Lax session cookie; covers sibling subdomains and login CSRF. Chosen over tokens because it needs no frontend or plugin changes | 1 |
+| CSRF | Origin check (`sane_core.security.csrf`): a POST/PUT/PATCH/DELETE whose `Origin` (or, without one, `Referer`) is not in `ALLOWED_ORIGINS` or the backend's own origin is refused with 403 `csrf_failed`. Requests with neither header (non-browser clients) pass. One explicit exemption list, `SIGN_IN_CALLBACK_PATHS`: a POST to the OAuth sign-in callback (`/api/v1/auth/oauth/{provider}/callback`) passes, because a provider answering with `response_mode=form_post` (Apple) posts it from its own page; that route checks the sealed state cookie and the PKCE verifier instead. Nothing else is exempt, not even the account-connect callback. On top of the SameSite=Lax session cookie; covers sibling subdomains and login CSRF. Chosen over tokens because it needs no frontend or plugin changes | 1 |
 | Security headers | Built with `secure` in `SecurityHeadersMiddleware`: strict CSP (relaxed only on dev docs), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Cross-Origin-Opener-Policy: same-origin`, a deny-all `Permissions-Policy` for camera/mic/geolocation/payment/usb, `X-Permitted-Cross-Domain-Policies: none`, and HSTS (1 year) in production. A header a handler set itself wins | 1 |
 | User-typed links | `sane_core.net.validate_link` / the `SafeLink` field type: http(s) only, a host, no user name or password, no spaces or control characters, at most 2048 characters. `check_outbound_url` runs the same checks before its private-address check | 1 |
+| Group isolation | A group's rows are read through `scope_to_tenant` (firewall routes) or a `/groups/{group_id}` permission check; someone outside a group gets `group_not_found` (404), the same as for a group that doesn't exist. A signed-in session's group is server-side (the session's active group); a session request naming another group in `X-Sane-Group` is refused (`group_forbidden`). A group's service key works only in its own group. Checked by the "Tenant isolation" CI job (below) | 1 |
+| XSS | React escapes by default. User HTML is sanitized on write with `sane_core.security.html.sanitize_html` (nh3 allowlist) and rendered only through the `SafeHtml` component. ESLint (`core/frontend/eslint.config.mjs`) fails on `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML` assignment, `insertAdjacentHTML`, `document.write` and `javascript:` URLs; Semgrep rules in `.semgrep/xss.yml` cover the same plus Python HTML sinks. See User HTML below | 1 |
 | SQL injection | SQLAlchemy ORM only, no raw SQL strings | All |
 | Error responses | `HTTPException` with `{"detail": "..."}` — never expose stack traces | 1 |
-| Dependency audit | `pip-audit` (Python) + `pnpm audit` (Node) in CI + weekly scheduled run | 1 |
+| Dependency audit | `pip-audit` (Python) + `pnpm audit` (Node, high or critical) on every PR and push to main + weekly scheduled run (`sec-continuous.yml`) | 1 |
+| Secrets in git | gitleaks on every PR (its commits) and push (the pushed commits); the whole history on the weekly run and before a release. Made-up values in test code are allowed by `.gitleaks.toml` (test folders and the exact fake values), so a full-history scan stays green; other reviewed false positives are listed in `.gitleaksignore` | 1 |
+| Static analysis | Semgrep with the community rules (github.com/semgrep/semgrep-rules at a pinned commit, no account) plus the repo's own `.semgrep/` rules, on every PR and push; ERROR-severity security rules that are not audit rules, and every ERROR-severity rule of the repo's own, fail the build, the rest are listed in the job summary | 1 |
+| Image scan | Trivy on the backend and frontend images before a release (`sec-release.yml`, called by `core-release.yml`), failing on HIGH or CRITICAL vulnerabilities that have a fix | 1 |
 | Plugin isolation | Plugins declare required connections; Sane enforces scope at delegation time | 4 |
 | Secrets in logs | Never log tokens, passwords, cookie values, or decrypted credentials, and no emails at INFO. The structlog pipeline (`sane_core.observability`) also redacts structured keys that look like secrets (password, token, secret, cookie, authorization, api key, DSN) and `email` at INFO and above. uvicorn's access log is off (it prints query strings, e.g. an OAuth `code`); Sane's own access line logs method, route template, status and duration only. httpx request lines are raised to WARNING | All |
 | Error tracking | sentry-sdk to GlitchTip only when `SENTRY_DSN` is set: `send_default_pii=False`, no local variables, no request bodies, and query strings and cookies dropped in `before_send` | 1 |
+
+---
+
+## User HTML
+
+React escapes every string it renders, so most screens need nothing. When an
+app has to accept HTML from users (a rich-text field, a pasted snippet), it
+follows one path:
+
+1. **Sanitize on write.** Run the value through
+   `sane_core.security.html.sanitize_html` before it is stored, for example
+   in the request model:
+
+   ```python
+   from typing import Annotated
+   from pydantic import AfterValidator, BaseModel
+   from sane_core.security.html import sanitize_html
+
+   class NoteIn(BaseModel):
+       body_html: Annotated[str, AfterValidator(sanitize_html)]
+   ```
+
+   The default allowlist keeps basic formatting only (paragraphs, headings,
+   bold, italic, underline, strike, code, quotes, lists, line breaks) and
+   links. Links keep `href` only for `http`, `https` and `mailto` (relative
+   and `//host` URLs are dropped) and always get
+   `rel="noopener noreferrer nofollow"`. There are no `style`, `class` or
+   `id` attributes, no event handlers and no `<script>`, `<style>`, `<svg>`,
+   `<iframe>` or forms. Images are off by default (an image URL tells its
+   host who viewed the page); `sanitize_html(value, allow_images=True)` keeps
+   `<img>` with an `https` source. Sanitizing is done by `nh3` (Rust
+   `ammonia`), which parses the HTML the way a browser does.
+
+2. **Brand it at the API layer.** In `core/frontend/lib/api`, type the
+   response field as `SanitizedHtml` (`lib/security/sanitized-html.ts`).
+   That is the only place a value gets the brand; ESLint refuses a cast to
+   `SanitizedHtml` anywhere else.
+
+3. **Render with `SafeHtml`.** `<SafeHtml html={note.body_html} />`
+   (`components/security/SafeHtml.tsx`) is the one component allowed to use
+   `dangerouslySetInnerHTML`, through an `eslint-disable` comment that says
+   why. Everywhere else the XSS lint rules fail the build.
+
+`sane_core.render.SafeHtml` is the older gate for post bodies
+(`/api/v1/sane/content`), with a wider allowlist (images, tables,
+`div`/`span`); it sanitizes on every model validation. New user-HTML fields
+use `sanitize_html`.
+
+### The gates
+
+- **ESLint** (`core/frontend/eslint.config.mjs`, run by `pnpm lint` in CI):
+  `react/no-danger` plus `no-restricted-syntax` patterns for
+  `dangerouslySetInnerHTML` on any element or in a props object,
+  `innerHTML`/`outerHTML` assignment, `insertAdjacentHTML`,
+  `document.write`/`writeln`, `javascript:` URLs in `href`, `src`, `action`,
+  `formAction` and `xlinkHref`, and casts to `SanitizedHtml` outside
+  `lib/api` and tests. `test/xss-gate.test.ts` lints sample code with the
+  real config, so dropping a rule fails the unit tests.
+- **Semgrep** (`.semgrep/xss.yml` at the repo root): the same frontend rules,
+  plus Python ones for `HTMLResponse` built from an f-string, `.format()`,
+  `%` or concatenation, Jinja2 `autoescape=False`, and `markupsafe.Markup()`
+  on a non-literal. Run it with `semgrep scan --config .semgrep/ --error`.
+  A finding that is safe gets a `nosemgrep: <rule-id>` comment with the
+  reason next to it (the CLI scaffold renderer is one: it writes source
+  files, not HTML). `core/backend/tests/test_semgrep_rules.py` checks that
+  the file parses. The Semgrep job in `sec-continuous.yml` loads `.semgrep/`
+  beside the pinned community rules on every PR and push, and any
+  ERROR-severity finding from it fails the job.
 
 ---
 
@@ -38,6 +111,7 @@
 
 - Never hardcode secrets. Use environment variables or a secret manager.
 - Required secrets validated at startup (`sane_core/config.py`). Missing → startup fails loudly.
+- Sane refuses to start (outside `ENV=test`) when no sign-in method works once the plugins are loaded, e.g. `AUTH_PASSWORD_ENABLED=false` with the oauth-connect plugin disabled, or with no OAuth provider configured and no mail backend for magic links (`sane_core.auth.methods`).
 - Rotate any secret that may have been exposed (committed to git, leaked in logs, shared insecurely).
 - `CONNECTIONS_MASTER_KEY` is the most sensitive secret — losing it makes every stored Connection credential unrecoverable. Back it up independently of the database backups, on different media (the restic backups in [BACKUPS.md](BACKUPS.md) don't hold it, and `RESTIC_PASSWORD` needs the same care).
 
@@ -82,7 +156,7 @@ Before every commit (see `CLAUDE.md` for the full checklist):
 - [ ] No hardcoded secrets (API keys, passwords, tokens)
 - [ ] All user inputs validated with Pydantic or Zod
 - [ ] SQL parameterized (no string concatenation) — SQLAlchemy ORM enforces this
-- [ ] XSS prevention — React escapes by default; avoid `dangerouslySetInnerHTML`
+- [ ] XSS prevention: React escapes by default; user HTML goes through `sanitize_html` on write and `SafeHtml` on render, never `dangerouslySetInnerHTML` (see User HTML)
 - [ ] CSRF protection for state-changing endpoints (session cookie + same-site attribute)
 - [ ] Authentication/authorization verified — every protected route checks `get_current_user`
 - [ ] Rate limiting on auth endpoints and any other unauthenticated write (`Depends(rate_limit(...))`)
@@ -126,6 +200,20 @@ If a security issue is discovered:
 - `pnpm audit` runs on every push to `main` + weekly cron
 - Any HIGH/CRITICAL finding fails the build
 - Dependabot is disabled — manual review on upgrades
+- **Tenant isolation** (`core.yml` job "Tenant isolation", from the reusable
+  `.github/workflows/tenant-isolation.yml`) runs only the tests marked
+  `isolation` (`uv run pytest -m isolation`) and fails on any failure or if
+  none are found. Everything in `core/backend/tests/isolation/` is marked
+  automatically. The suite finds Sane's group-scoped routes from the app
+  itself (`tests/isolation/routes.py`): any route with `{group_id}` or
+  `{tenant_id}` in its path is probed from outside the group (refused,
+  nothing of the other group in the answer, the other group's rows
+  unchanged), with spoofed group, user and forwarded-for headers, with
+  tenancy off and behind the firewall. A route that picks its group any other
+  way (request body, firewall scope, service key) fails the job until it has
+  a hand-written probe listed in `EXPLICIT_PROBES`. The full backend job runs
+  these tests too, so they still count toward coverage. Branch protection
+  should list "Tenant isolation / Tenant isolation" as a required check.
 
 ---
 

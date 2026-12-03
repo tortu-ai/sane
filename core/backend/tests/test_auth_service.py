@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from sane_core.auth.models import Session
 from sane_core.auth.service import (
     create_session,
     create_user,
@@ -195,6 +196,14 @@ async def test_session_is_expired_accepts_reference_now(db_session: AsyncSession
     session, _ = await create_session(db_session, user=user)
     future = datetime.now(UTC) + timedelta(days=365)
     assert session.is_expired(now=future) is True
+
+
+def test_session_is_expired_reads_naive_expires_at_as_utc() -> None:
+    """A tz-naive expires_at (set in Python, not read back) is read as UTC."""
+    expired = Session(user_id="u", token_hash="h", expires_at=datetime(2020, 1, 1))
+    assert expired.is_expired() is True
+    later = datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=1)
+    assert Session(user_id="u", token_hash="h", expires_at=later).is_expired() is False
 
 
 # ---------------------------------------------------------------------------
