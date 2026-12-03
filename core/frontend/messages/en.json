@@ -121,6 +121,27 @@
         "subtitle": "Choose how Sane looks for you.",
         "colorMode": "Color mode",
         "colorModeHelp": "System follows your OS preference."
+      },
+      "yourData": {
+        "title": "Your data",
+        "subtitle": "Download what Sane and this app keep about you, or delete it.",
+        "export": {
+          "button": "Export my data",
+          "preparing": "Preparing…",
+          "help": "A JSON file. Passwords, sign-in tokens and stored credentials are never in it.",
+          "done": "Your data was downloaded.",
+          "failed": "Couldn't export your data. Try again."
+        },
+        "delete": {
+          "button": "Delete my data",
+          "help": "Deletes your account and your data, and signs you out everywhere.",
+          "dialogTitle": "Delete your data?",
+          "dialogBody": "Your account is deleted, your data in Sane and this app is removed, and you are signed out everywhere. You can't undo this. Export your data first if you want a copy.",
+          "confirmLabel": "Type your email ({email}) to confirm",
+          "cancel": "Cancel",
+          "deleting": "Deleting…",
+          "failed": "Couldn't delete your data. Try again."
+        }
       }
     },
     "theme": {
