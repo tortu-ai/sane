@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """The groups API: create groups, invite people, manage members and roles.
 
-Mounted at ``/api/v1/groups``. Every route needs a signed-in user (the session
+Mounted at ``/api/v1/groups``. Signed-in people can also ask to join a group
+by its handle (``POST /join-requests``); a group admin approves or declines
+(``/{group_id}/join-requests``). Every route needs a signed-in user (the session
 cookie); the group comes from the path, not from the tenancy firewall, so these
 routes work whether or not an app turns tenancy on. An app that does turn it on
 lists ``/api/v1/groups`` in ``TENANCY_EXEMPT_PREFIXES`` (like ``/api/v1/auth``),
@@ -106,6 +108,27 @@ class InviteCreated(InviteOut):
 
 class InviteAccept(BaseModel):
     token: str = Field(min_length=1, max_length=200)
+
+
+class JoinRequestCreate(BaseModel):
+    slug: str = Field(min_length=1, max_length=100)  # the group's handle
+
+
+class JoinRequestOut(BaseModel):
+    group_id: str
+    slug: str
+    display_name: str | None
+    status: str  # "pending" until an admin decides
+
+
+class JoinRequestPending(BaseModel):
+    user_id: str
+    email: str
+    requested_at: datetime
+
+
+class JoinRequestApproval(BaseModel):
+    role: str = Field(default=svc.JOIN_REQUEST_ROLE, min_length=1, max_length=100)
 
 
 # -- permission check for /groups/{group_id}/... ---------------------------------
@@ -259,6 +282,25 @@ async def accept_invite(body: InviteAccept, user: CurrentUser, db: DbSession) ->
     return _group_out(group, membership.role_key)
 
 
+@router.post("/join-requests", response_model=JoinRequestOut, status_code=status.HTTP_201_CREATED)
+async def request_to_join(
+    body: JoinRequestCreate, user: CurrentUser, db: DbSession
+) -> JoinRequestOut:
+    """Ask to join the group with this handle. A group admin approves or declines.
+
+    Asking again while a request is open returns it unchanged. A member gets
+    ``already_member`` (409); an unknown handle ``group_not_found`` (404).
+    """
+    group = await svc.get_group_by_slug(db, body.slug)
+    membership = await svc.request_to_join(db, user=user, tenant_id=group.id)
+    return JoinRequestOut(
+        group_id=group.id,
+        slug=group.slug,
+        display_name=group.display_name,
+        status=membership.status,
+    )
+
+
 @router.get("/{group_id}", response_model=GroupOut)
 async def get_group(
     access: Annotated[GroupAccess, Depends(require_group_permission("group.view"))],
@@ -325,6 +367,54 @@ async def remove_member(
     ):
         raise AuthzError("You don't have permission to do this (members.manage).")
     await svc.remove_member(db, tenant_id=access.group.id, user_id=user_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/{group_id}/join-requests", response_model=list[JoinRequestPending])
+async def list_join_requests(
+    access: Annotated[GroupAccess, Depends(require_group_permission("members.manage"))],
+    db: DbSession,
+) -> list[JoinRequestPending]:
+    """Requests to join that are waiting for a decision, oldest first."""
+    rows = await svc.list_join_requests(db, access.group.id)
+    return [
+        JoinRequestPending(user_id=m.user_id, email=email, requested_at=m.updated_at)
+        for m, email in rows
+    ]
+
+
+@router.post("/{group_id}/join-requests/{user_id}/approve", response_model=MemberOut)
+async def approve_join_request(
+    user_id: str,
+    access: Annotated[GroupAccess, Depends(require_group_permission("members.manage"))],
+    db: DbSession,
+    body: JoinRequestApproval | None = None,
+) -> MemberOut:
+    """Let the requester in, as ``member`` unless *role* says otherwise.
+
+    Only a group admin can let someone in as an admin.
+    """
+    membership = await svc.approve_join_request(
+        db,
+        tenant_id=access.group.id,
+        user_id=user_id,
+        approved_by=access.user,
+        role_key=(body or JoinRequestApproval()).role,
+    )
+    target = await db.get(User, membership.user_id)  # approve_join_request loaded it
+    return _member_out(membership, target.email)  # type: ignore[union-attr]
+
+
+@router.post("/{group_id}/join-requests/{user_id}/decline", status_code=status.HTTP_204_NO_CONTENT)
+async def decline_join_request(
+    user_id: str,
+    access: Annotated[GroupAccess, Depends(require_group_permission("members.manage"))],
+    db: DbSession,
+) -> Response:
+    """Turn the request down. The requester may ask again later."""
+    await svc.decline_join_request(
+        db, tenant_id=access.group.id, user_id=user_id, declined_by=access.user
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
