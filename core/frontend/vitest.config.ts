@@ -27,6 +27,9 @@ export default defineConfig({
         resolve: {
           alias: { "@": dirname },
         },
+        // tsconfig keeps JSX as-is for Next; unit tests that render a
+        // component to static markup need it compiled.
+        oxc: { jsx: { runtime: "automatic" } },
         test: {
           name: "unit",
           environment: "node",

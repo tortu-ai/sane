@@ -29,12 +29,21 @@ class ResendMagicLinkProvider(MagicLinkProvider):
         caller catches and logs without exposing failure to the visitor
         (FR-009).
         """
+        await self.send_message(
+            to,
+            subject="Your sign-in link",
+            text=_render_text(link),
+            html=_render_html(link),
+        )
+
+    async def send_message(self, to: str, *, subject: str, text: str, html: str) -> None:
+        """POST one transactional email. Raises :class:`httpx.HTTPError` on non-2xx."""
         payload = {
             "from": self._email_from,
             "to": [to],
-            "subject": "Your sign-in link",
-            "html": _render_html(link),
-            "text": _render_text(link),
+            "subject": subject,
+            "html": html,
+            "text": text,
         }
         async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.post(
