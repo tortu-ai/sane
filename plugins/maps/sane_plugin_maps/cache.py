@@ -3,9 +3,8 @@
 
 All fetching goes through one coroutine, :func:`refresh`. Reads
 (:func:`get_layer_data`) call it too, so data is fetched lazily on first use
-and again once it is stale. Sane has no job scheduler yet; when it gets one,
-a job can call ``refresh(layer)`` on a timer to keep feeds warm and the read
-path stays the same.
+and again once it is stale. With ``MAPS_FEED_REFRESH_CRON`` set, Sane's job
+worker also calls it on a timer (:mod:`sane_plugin_maps.jobs`).
 
 The cache lives in process memory: each worker process keeps its own copy,
 and a restart starts empty. If a fetch fails and older data is cached, the
@@ -144,7 +143,7 @@ def _resolve(layer: LayerDefinition | str) -> LayerDefinition:
 
 
 async def refresh(layer: LayerDefinition | str, *, force: bool = False) -> CacheEntry:
-    """Refresh one layer in the process-wide cache. The hook for a future scheduler."""
+    """Refresh one layer in the process-wide cache (the refresh timer calls this)."""
     return await default_cache.refresh(_resolve(layer), force=force)
 
 

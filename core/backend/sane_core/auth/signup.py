@@ -51,7 +51,7 @@ class SignupNotAllowedError(SaneError):
 
     def __init__(self) -> None:
         super().__init__(
-            "Sign-ups are closed here.",
+            key="sane.error.signup_not_allowed",
             hint="Ask someone who runs this app for an invite.",
         )
 

@@ -114,7 +114,7 @@ async def test_revoked_and_expired_keys_stop_working(db_session: AsyncSession) -
 
     expiring.key.expires_at = datetime.now(UTC) - timedelta(seconds=1)
     await db_session.flush()
-    await db_session.refresh(expiring.key)  # read back as SQLite stores it
+    await db_session.refresh(expiring.key)  # read back as Postgres stores it
     assert await authenticate_service_key(db_session, expiring.raw_key) is None
 
     with pytest.raises(NotFoundError):
@@ -148,6 +148,7 @@ async def test_issue_checks_its_input(db_session: AsyncSession) -> None:
         )
 
 
+@pytest.mark.isolation
 async def test_listing_is_per_owner(db_session: AsyncSession) -> None:
     group = await _group(db_session, "family")
     mine = ServiceKeyOwner.group(group.id)
@@ -156,6 +157,7 @@ async def test_listing_is_per_owner(db_session: AsyncSession) -> None:
     assert [k.id for k in await list_service_keys(db_session, owner=mine)] == [a.key.id]
 
 
+@pytest.mark.isolation
 async def test_permission_check(db_session: AsyncSession) -> None:
     family = await _group(db_session, "family")
     work = await _group(db_session, "work")
@@ -187,6 +189,7 @@ async def test_permission_check(db_session: AsyncSession) -> None:
         check_service_permission(group_key, permission="group.view", tenant_id=work.id)
 
 
+@pytest.mark.isolation
 async def test_a_deleted_groups_key_stops_working(db_session: AsyncSession) -> None:
     group = await _group(db_session, "family")
     issued = await issue_service_key(
@@ -229,6 +232,7 @@ async def key_client(db_engine) -> AsyncGenerator[AsyncClient, None]:
         yield client
 
 
+@pytest.mark.isolation
 async def test_dependency_authenticates_and_checks(
     key_client: AsyncClient, db_session: AsyncSession
 ) -> None:

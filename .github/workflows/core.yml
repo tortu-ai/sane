@@ -16,6 +16,7 @@ on:
       - ".github/workflows/ci-backend.yml"
       - ".github/workflows/ci-frontend.yml"
       - ".github/workflows/ci-licenses.yml"
+      - ".github/workflows/tenant-isolation.yml"
   pull_request:  # any base, so stacked pull requests are checked too
     paths:
       - "core/**"
@@ -27,6 +28,7 @@ on:
       - ".github/workflows/ci-backend.yml"
       - ".github/workflows/ci-frontend.yml"
       - ".github/workflows/ci-licenses.yml"
+      - ".github/workflows/tenant-isolation.yml"
   workflow_dispatch:
 
 concurrency:
@@ -59,6 +61,9 @@ jobs:
         sane_core/auth/* 100
         sane_core/plugins/builtin/oauth_connect/* 100
       coverage-artifact: backend-coverage
+      # Sane runs only on Postgres, tests included: the suite builds a
+      # template database once and clones one per test (tests/conftest.py).
+      postgres: true
       # Test env values — never used in production. See tests/conftest.py for
       # the same set of defaults applied during local runs.
       env: |
@@ -66,6 +71,19 @@ jobs:
         DEBUG=false
         SECRET_KEY=ci-secret-key-placeholder-not-used-in-production-0000000000
         ALLOWED_ORIGINS=http://localhost:3000
+
+  # -------------------------------------------------------------------------
+  # Tenant isolation — the isolation suite on its own (pytest -m isolation)
+  # -------------------------------------------------------------------------
+  # The backend job above runs these tests too (they count toward coverage);
+  # this job makes a cross-group leak fail a check of its own. Make
+  # "Tenant isolation / Tenant isolation" a required check on main.
+
+  isolation:
+    name: Tenant isolation
+    uses: ./.github/workflows/tenant-isolation.yml
+    with:
+      working-directory: core/backend
 
   # -------------------------------------------------------------------------
   # Frontend — TypeScript, ESLint, unit tests, build (reusable: ci-frontend.yml)
@@ -105,7 +123,7 @@ jobs:
   docker:
     name: Docker builds
     runs-on: ubuntu-latest
-    needs: [backend, frontend]
+    needs: [backend, isolation, frontend]
 
     steps:
       - name: Checkout
