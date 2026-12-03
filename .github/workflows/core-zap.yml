@@ -1,0 +1,47 @@
+name: sane-core ZAP
+
+# ZAP's baseline (passive) scan of sane-core, run as the app runs: the API
+# and the production build of the screens on a throwaway Postgres
+# (reusable: sec-zap.yml). A High-risk alert fails the check; the rest is
+# reported in the job summary and the zap-baseline artifact.
+#
+# Cost guard (the org's Actions budget is small): only on pull requests
+# into main that change sane-core's code or these two files, never on push.
+# Docs and changelog fragments alone don't start it. See
+# core/docs/adr/ADR_S0019_Dynamic_Scan_ZAP_Baseline.md.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "core/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/core-zap.yml"
+      - ".github/workflows/sec-zap.yml"
+      - "!core/docs/**"
+      - "!core/changes/**"
+      - "!core/**/*.md"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  zap:
+    name: ZAP
+    uses: ./.github/workflows/sec-zap.yml
+    with:
+      backend-directory: core/backend
+      frontend-directory: core/frontend
+      # core/ is a pnpm workspace (frontend + ui), with its lockfile there.
+      lockfile: core/pnpm-lock.yaml
+      # As in the Accessibility job (core/frontend/e2e/env.ts): the console
+      # mail provider logs sign-in links, so the login page offers the
+      # magic-link form and ZAP sees it too.
+      env: |
+        MAGIC_LINK_PROVIDER=console
+        EMAIL_FROM=Sane ZAP <zap@example.com>

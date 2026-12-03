@@ -163,7 +163,7 @@ export default function WorkspacePage() {
           <CardDescription>Markdown body, plain-text title + slug.</CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+          <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
             <div className="grid md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="slug">Slug</Label>

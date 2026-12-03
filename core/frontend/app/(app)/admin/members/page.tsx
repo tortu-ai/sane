@@ -485,7 +485,7 @@ function InvitesTable({
 
   return (
     <AdminSection title={t("members.invites")} className="print:hidden">
-      <form onSubmit={(e) => void send(e)} className="mb-3 flex flex-wrap items-end gap-3" noValidate>
+      <form method="post" onSubmit={(e) => void send(e)} className="mb-3 flex flex-wrap items-end gap-3" noValidate>
         <div className="min-w-56 flex-1">
           <label htmlFor={emailId} className="mb-1 block text-xs font-medium">
             {t("members.inviteEmail")}

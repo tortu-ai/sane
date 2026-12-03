@@ -46,6 +46,10 @@
       "types": "./dist/pwa/worker.d.ts",
       "default": "./dist/pwa/worker.js"
     },
+    "./security": {
+      "types": "./dist/security/index.d.ts",
+      "default": "./dist/security/index.js"
+    },
     "./styles.css": "./styles/sane.css",
     "./tokens.css": "./styles/tokens.css",
     "./themes.css": "./styles/themes.css",

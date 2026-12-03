@@ -6,6 +6,8 @@ import pytest
 
 from sane_core.security.html import LINK_REL, sanitize_html
 
+pytestmark = pytest.mark.asvs("V1.3.1")
+
 REL = f'rel="{LINK_REL}"'
 
 # Payloads whose output must keep no tag, attribute or URL that can run script.

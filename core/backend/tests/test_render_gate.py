@@ -51,6 +51,7 @@ async def _register(client: AsyncClient) -> None:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.asvs("V1.3.1")
 def test_safehtml_neutralizes_script_and_event_handlers() -> None:
     out = SafeHtml(_XSS)
     assert "<script" not in out
@@ -59,6 +60,7 @@ def test_safehtml_neutralizes_script_and_event_handlers() -> None:
     assert "<b>keep me</b>" in out  # allowlisted formatting survives
 
 
+@pytest.mark.asvs("V1.2.2")
 def test_safehtml_strips_javascript_scheme_href() -> None:
     out = SafeHtml('<a href="javascript:alert(1)">x</a>')
     assert "javascript:" not in out
@@ -102,6 +104,7 @@ def test_postcreate_sanitizes_on_write() -> None:
     assert "onerror" not in created.body_html
 
 
+@pytest.mark.asvs("V1.3.1")
 async def test_content_api_neutralizes_xss_end_to_end(client: AsyncClient) -> None:
     await _register(client)
     create = await client.post(
@@ -156,6 +159,7 @@ def test_themecreate_rejects_malicious_token() -> None:
         ThemeCreate(name="bad", tokens={"--x": "expression(alert(1))"})
 
 
+@pytest.mark.asvs("V1.2.1")
 async def test_themes_api_rejects_malicious_css_end_to_end(client: AsyncClient) -> None:
     await _register(client)
     response = await client.post(
@@ -170,6 +174,7 @@ async def test_themes_api_rejects_malicious_css_end_to_end(client: AsyncClient) 
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.asvs("V1.2.3")
 async def test_csp_header_present_on_response(client: AsyncClient) -> None:
     response = await client.get("/api/v1/health")
     assert response.status_code == 200
@@ -178,6 +183,7 @@ async def test_csp_header_present_on_response(client: AsyncClient) -> None:
     assert response.headers["x-frame-options"] == "DENY"
 
 
+@pytest.mark.asvs("V4.1.1")
 def test_render_html_sets_strict_csp() -> None:
     resp = render_html(SafeHtml("<p>ok</p>"))
     assert resp.headers["content-security-policy"] == STRICT_CSP

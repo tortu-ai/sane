@@ -179,7 +179,7 @@ function AuditLog({ access }: { access: AdminAccess }) {
 
   return (
     <AdminSection title={readsGroup && groupName ? t("titleFor", { group: groupName }) : t("title")}>
-      <form onSubmit={apply} aria-label={t("filters")} className="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 print:hidden">
+      <form method="post" onSubmit={apply} aria-label={t("filters")} className="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 print:hidden">
         {!groupOnly && group ? (
           <div className="sm:col-span-2 lg:col-span-4">
             <label htmlFor={ids.scope} className="mb-1 block text-xs font-medium">

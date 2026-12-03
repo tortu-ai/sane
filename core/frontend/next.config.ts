@@ -2,6 +2,7 @@ import path from "node:path";
 
 import type { NextConfig } from "next";
 import { withSanePwa } from "@tortu-ai/sane-ui/pwa";
+import { withSaneSecurityHeaders } from "@tortu-ai/sane-ui/security";
 import createNextIntlPlugin from "next-intl/plugin";
 
 // Translations: next-intl reads the locale and messages from i18n/request.ts.
@@ -39,9 +40,14 @@ const nextConfig: NextConfig = {
 };
 
 /**
- * Translations (next-intl reads the locale and messages from i18n/request.ts)
- * and the opt-in PWA shell from @tortu-ai/sane-ui (manifest + service worker
- * on Serwist), which is off unless the build runs with SANE_PWA=1; see
- * core/ui/README.md.
+ * Translations (next-intl reads the locale and messages from i18n/request.ts),
+ * the opt-in PWA shell from @tortu-ai/sane-ui (manifest + service worker
+ * on Serwist), which is off unless the build runs with SANE_PWA=1, and Sane's
+ * security headers (no X-Powered-By; X-Frame-Options, nosniff,
+ * Referrer-Policy, Permissions-Policy and the Cross-Origin-* policies on every
+ * route; the per-request Content-Security-Policy is set in middleware.ts).
+ * See core/ui/README.md.
  */
-export default withSanePwa({ enabled: process.env.SANE_PWA === "1" })(withNextIntl(nextConfig));
+export default withSaneSecurityHeaders()(
+  withSanePwa({ enabled: process.env.SANE_PWA === "1" })(withNextIntl(nextConfig)),
+);

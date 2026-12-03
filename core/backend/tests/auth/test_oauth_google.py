@@ -363,6 +363,7 @@ async def test_callback_cancelled_consent_redirects_with_notice(
         assert (await session.execute(select(Session))).first() is None
 
 
+@pytest.mark.asvs("V2.3.1")
 async def test_callback_tampered_state_redirects_with_invalid(
     oauth_app: tuple[AsyncClient, async_sessionmaker],
 ) -> None:
@@ -416,6 +417,7 @@ async def test_callback_unverified_email_redirects_with_rejected(
         assert (await session.execute(select(User))).first() is None
 
 
+@pytest.mark.asvs("V9.1.1")
 async def test_callback_bad_id_token_signature_redirects_with_invalid(
     monkeypatch: pytest.MonkeyPatch,
     oauth_app: tuple[AsyncClient, async_sessionmaker],
@@ -492,6 +494,7 @@ async def test_callback_rejects_sealed_cookie_absolute_next(
     assert SESSION_COOKIE_NAME not in resp.cookies
 
 
+@pytest.mark.asvs("V1.2.2")
 async def test_callback_rejects_sealed_cookie_scheme_relative_next(
     monkeypatch: pytest.MonkeyPatch,
     oauth_app: tuple[AsyncClient, async_sessionmaker],
@@ -554,6 +557,7 @@ async def test_callback_invalid_token_aud_redirects_with_invalid(
     assert resp.headers["location"] == "/login?notice=oauth_invalid"
 
 
+@pytest.mark.asvs("V9.2.1")
 async def test_callback_expired_id_token_redirects_with_invalid(
     monkeypatch: pytest.MonkeyPatch,
     oauth_app: tuple[AsyncClient, async_sessionmaker],
