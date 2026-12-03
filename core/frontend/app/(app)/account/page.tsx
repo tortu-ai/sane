@@ -1,10 +1,11 @@
 "use client";
 
-import { Suspense, useEffect, useId, useState } from "react";
+import { Suspense, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { ThemeToggle } from "@tortu-ai/sane-ui/theme";
 
+import { ProfilePicture } from "@/components/account/Profile_Picture";
 import { TwoStepSection } from "@/components/account/Two_Step_Section";
 import { YourDataSection } from "@/components/account/Your_Data_Section";
 import { LANGUAGES, MACHINE_TRANSLATED_LANGUAGES, languageOf } from "@/i18n/config";
@@ -17,7 +18,7 @@ import { useAuthStore } from "@/lib/stores/auth";
 /**
  * User account / settings page.
  *
- * Houses personal preferences including profile avatar, language,
+ * Houses personal preferences including the profile picture, language,
  * appearance and two-step sign-in, and the user's own data (export it, or
  * delete it with the account). Platform-level settings (modules, connections,
  * security) live on /settings.
@@ -25,19 +26,6 @@ import { useAuthStore } from "@/lib/stores/auth";
 export default function AccountPage() {
   const t = useTranslations("sane");
   const user = useAuthStore((s) => s.user);
-  const gravatarUrl = useGravatarUrl(user?.email);
-  // Track the gravatarUrl that ``avatarOk`` corresponds to. When the URL
-  // changes (because email changed), reset ok-state during render — this
-  // is the React-recommended "derived state during render" pattern and
-  // avoids the react-hooks/set-state-in-effect lint flag we'd get from
-  // doing the reset inside a useEffect.
-  const [avatarOk, setAvatarOk] = useState(true);
-  const [previousGravatarUrl, setPreviousGravatarUrl] = useState(gravatarUrl);
-  if (previousGravatarUrl !== gravatarUrl) {
-    setPreviousGravatarUrl(gravatarUrl);
-    setAvatarOk(true);
-  }
-  const initial = (user?.email ?? "?").charAt(0).toUpperCase();
   const emailId = useId();
   const emailHintId = useId();
   const colorModeId = useId();
@@ -54,34 +42,7 @@ export default function AccountPage() {
         <h2 className="text-base font-semibold">{t("account.profile.title")}</h2>
         <p className="mb-4 text-xs text-muted-foreground">{t("account.profile.subtitle")}</p>
 
-        <div className="mb-6 flex items-center gap-4">
-          <div className="flex h-20 w-20 flex-shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary text-2xl font-semibold text-primary-foreground ring-1 ring-foreground/10">
-            {gravatarUrl && avatarOk ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={gravatarUrl}
-                alt={t("account.profile.avatarAlt")}
-                className="h-full w-full object-cover"
-                onError={() => setAvatarOk(false)}
-              />
-            ) : (
-              <span>{initial}</span>
-            )}
-          </div>
-          <div className="flex-1">
-            <button
-              type="button"
-              disabled
-              title={t("account.profile.changeAvatarSoon")}
-              className="rounded-md border border-input bg-surface-2 px-3 py-1.5 text-xs font-medium text-muted-foreground opacity-60"
-            >
-              {t("account.profile.changeAvatar")}
-            </button>
-            <p className="mt-2 text-xs text-muted-foreground">
-              {t("account.profile.gravatarNote")}
-            </p>
-          </div>
-        </div>
+        <ProfilePicture user={user} />
 
         <div className="space-y-4">
           <div>
@@ -226,47 +187,4 @@ function LanguageSection() {
       ) : null}
     </section>
   );
-}
-
-/**
- * Compute a Gravatar URL from the user's email (SHA-256 of trimmed/lowercased
- * address). `d=404` makes Gravatar return HTTP 404 when no avatar is registered,
- * which lets the caller fall back to the initial-based placeholder.
- */
-function useGravatarUrl(email: string | undefined): string | null {
-  const [url, setUrl] = useState<string | null>(null);
-
-  // The setState calls below ARE legitimate inside this effect:
-  //   1. setUrl(null) is the early-return path for "no email"
-  //   2. setUrl(`https://...`) inside the async IIFE is the canonical
-  //      "I did async work, here is the result" pattern that
-  //      useSyncExternalStore can't replace (the work happens in the effect,
-  //      not in an external store with a snapshot getter).
-  // Suppressing the lint rule for the whole effect body is intentional.
-  // (react-hooks/set-state-in-effect is a Next 16 / react-hooks@6 rule not
-  // present in the pinned Next 15 / react-hooks@5 toolchain — no directive
-  // needed here.)
-  useEffect(() => {
-    if (!email) {
-      setUrl(null);
-      return;
-    }
-    let cancelled = false;
-    const normalized = email.trim().toLowerCase();
-    (async () => {
-      const bytes = new TextEncoder().encode(normalized);
-      const digest = await crypto.subtle.digest("SHA-256", bytes);
-      const hex = Array.from(new Uint8Array(digest))
-        .map((b) => b.toString(16).padStart(2, "0"))
-        .join("");
-      if (!cancelled) {
-        setUrl(`https://www.gravatar.com/avatar/${hex}?d=404&s=200`);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [email]);
-
-  return url;
 }

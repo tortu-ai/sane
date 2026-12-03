@@ -13,6 +13,8 @@ without the flag a 403 (``admin_required``). Lists are paged on the server:
 | ``GET /users`` | users, with search, status filter, sort and paging |
 | ``GET /users/{id}`` | one user and the groups they have a membership in |
 | ``DELETE /users/{id}`` | soft-delete a user (``soft_delete_user``) |
+| ``GET /users/{id}/picture`` | a user's profile picture (``?size=small``) |
+| ``DELETE /users/{id}/picture`` | remove a user's profile picture |
 | ``GET /audit`` | every audit row, filtered by group, action, actor and time |
 | ``GET /service-keys`` | the app's keys (owner kind ``app``) |
 | ``POST /service-keys`` | issue an app key; the whole key comes back once |
@@ -26,7 +28,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query, Request, Response, status
 
 from sane_core.access.checker import check_permission
 from sane_core.access.deps import SaneAdmin
@@ -55,6 +57,8 @@ from sane_core.service_keys import ServiceKey, ServiceKeyOwner, revoke_service_k
 from sane_core.service_keys.models import ServiceKeyOwnerKind
 from sane_core.tenancy.groups import get_membership
 from sane_core.tenancy.models import MembershipStatus, Tenant
+from sane_core.users.picture import Size, read_picture, remove_picture
+from sane_core.users.picture_router import picture_response
 from sane_core.users.service import soft_delete_user
 
 router = APIRouter()
@@ -177,6 +181,39 @@ async def delete_user(user_id: str, admin: SaneAdmin, db: DbSession) -> AdminUse
     if user.id == admin.id:
         raise CannotDeleteSelfError
     await soft_delete_user(db, user, actor=admin)
+    return AdminUserOut.of(user)
+
+
+@router.get(
+    "/users/{user_id}/picture",
+    response_class=Response,
+    responses={200: {"content": {"image/webp": {}}}, 404: {"description": "No picture"}},
+)
+async def get_user_picture(
+    request: Request,
+    user_id: str,
+    _admin: SaneAdmin,
+    db: DbSession,
+    size: Size = "large",
+) -> Response:
+    """A user's profile picture (deleted users included), for the admin pages; 404 without one."""
+    user = await _user_or_404(db, user_id)
+    found = await read_picture(user, size)
+    if found is None:
+        raise NotFoundError(key="sane.error.picture_not_found")
+    storage_id, data = found
+    return picture_response(request, storage_id, data, current=False)
+
+
+@router.delete("/users/{user_id}/picture", response_model=AdminUserOut)
+async def delete_user_picture(user_id: str, admin: SaneAdmin, db: DbSession) -> AdminUserOut:
+    """Remove a user's profile picture (say, one that breaks the rules).
+
+    Records ``user.picture.remove`` by the admin. Removing it twice changes
+    nothing.
+    """
+    user = await _user_or_404(db, user_id)
+    await remove_picture(db, user, actor=admin)
     return AdminUserOut.of(user)
 
 

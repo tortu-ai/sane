@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from sane_core.admin.service import AuditRow, UserGroup
 from sane_core.auth.models import User
+from sane_core.auth.schemas import picture_url_for
 from sane_core.service_keys.models import ServiceKey
 
 T = TypeVar("T")
@@ -55,9 +56,13 @@ class AdminUserOut(BaseModel):
     is_sane_admin: bool
     created_at: datetime
     deleted_at: datetime | None
+    # The user's picture as an admin fetches it, or null (show initials).
+    picture_url: str | None = None
+    picture_small_url: str | None = None
 
     @classmethod
     def of(cls, user: User) -> AdminUserOut:
+        path = f"/api/v1/admin/users/{user.id}/picture"
         return cls(
             id=user.id,
             email=user.email,
@@ -65,6 +70,8 @@ class AdminUserOut(BaseModel):
             is_sane_admin=user.is_sane_admin,
             created_at=user.created_at,
             deleted_at=user.deleted_at,
+            picture_url=picture_url_for(path, user.picture_id),
+            picture_small_url=picture_url_for(path, user.picture_small_id, small=True),
         )
 
 

@@ -235,6 +235,7 @@ match. A manifest without the key (sane-core's own) sets no requirement.
 | `is_sane_admin` | bool | Sane super admin |
 | `display_name` | `String(200)`, null | shown in the UI; null means show the email |
 | `preferred_language` | `String(35)`, null | BCP-47 tag; null means no preference |
+| `picture_id`, `picture_small_id` | `String(32)`, null | media-store ids of the profile picture (512 and 128 px WebP); null means no picture |
 | `deleted_at` | timestamp, null | soft delete |
 | `created_at`, `updated_at` | timestamp | |
 
@@ -259,6 +260,24 @@ email. After that:
 - they can't be invited to a group (`account_deleted`);
 - their row and every row pointing at it (memberships, connections, content)
   are kept, and their email stays taken.
+
+**Profile picture.** Optional; without one the screens show the user's
+initials (`Avatar` in `@tortu-ai/sane-ui`). The bytes live in the media store
+(`MEDIA_STORE_*`, `sane_core.storage.get_media_store`), never in the
+database; the row holds only the two storage ids. `POST /api/v1/auth/me/picture`
+takes a multipart upload (part `file`, at most 10 MB and 50 megapixels),
+decodes it with Pillow whatever its name or type says, applies the EXIF
+orientation, crops it square and stores two WebP files written from the
+pixels alone: no EXIF, GPS, XMP, ICC or comment survives, and the uploaded
+file is never kept. `GET` serves it (`?size=small` for 128 px) to its owner
+only, with `nosniff` and a `v` in the URL that changes with the picture;
+`DELETE` removes it. A Sane admin sees and removes anyone's under
+`/api/v1/admin/users/{id}/picture`. Old files are deleted once the change
+commits, and a new picture's files once its transaction rolls back. `/me`
+answers `picture_url` and `picture_small_url` (null without a picture).
+HEIC needs the `heic` extra (`sane-core[heic]`); see
+`docs/adr/ADR_S0020_Profile_Pictures_Pillow_And_Pillow_Heif.md`. A soft
+delete keeps the picture, like the rest of the row.
 
 The user reads and changes their own profile through `GET` and `PATCH`
 `/api/v1/auth/me` (`display_name`, `preferred_language`), downloads their
@@ -323,6 +342,7 @@ Sane's own sources:
 | Source | Rows | On "delete my data" |
 |---|---|---|
 | `sane.account` | the `users` row, without `hashed_password` | display name, language and password cleared; the row is soft-deleted and the email stays taken |
+| `sane.profile_picture` | the stored 512 px picture, base64 WebP | removed, with its files |
 | `sane.sessions` | sessions, without `token_hash` | ended by the account delete |
 | `sane.sign_in_identities` | `external_identities` | kept, so the deleted account can't be signed in to again |
 | `sane.group_memberships` | `memberships` | kept: groups keep their member history |
