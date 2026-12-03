@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -86,6 +87,7 @@ async def test_access_after_leaving_the_active_group(world: World) -> None:
 # -- /admin/users ----------------------------------------------------------------
 
 
+@pytest.mark.asvs("V8.2.1")
 async def test_users_need_a_super_admin(client: AsyncClient, world: World) -> None:
     assert (await client.get(f"{ADMIN}/users")).status_code == 401
     for who in (world.ada, world.bob, world.dee):

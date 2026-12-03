@@ -29,6 +29,8 @@ from sane_core.main import create_app
 from .conftest import APP_MODES, World, leaked, send, spoof_headers
 from .routes import GROUP_FIELDS, GroupRoute, group_scoped_routes
 
+pytestmark = pytest.mark.asvs("V8.2.2")
+
 ROUTES = [r for r in group_scoped_routes(create_app()) if r.group_in_path]
 
 #: A valid body for each route that takes one, so a refusal can't be a 422.
