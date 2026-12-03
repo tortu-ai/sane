@@ -155,6 +155,26 @@ class Settings(BaseSettings):
         ),
     )
 
+    # --- Logs and error tracking -------------------------------------------
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = Field(
+        default="INFO", description="Root log level."
+    )
+    log_format: Literal["auto", "json", "console"] = Field(
+        default="auto",
+        description="auto: JSON lines in production, readable lines elsewhere.",
+    )
+    sentry_dsn: str = Field(
+        default="",
+        description=(
+            "GlitchTip (or Sentry) DSN. Empty: error tracking is off and sentry-sdk "
+            "is never initialised."
+        ),
+    )
+    sentry_environment: str = Field(default="", description="Defaults to ENV.")
+    sentry_traces_sample_rate: float = Field(
+        default=0.0, ge=0.0, le=1.0, description="Share of requests traced (0 = errors only)."
+    )
+
     # --- Plugin host (feature 002-socket-registry-plugin-loader) -----------
     # Comma-separated plugin ids the loader must skip (opt-out flags).
     # Parsed via the ``plugins_disabled`` property.
@@ -270,6 +290,13 @@ class Settings(BaseSettings):
         ]
 
     @property
+    def log_json(self) -> bool:
+        """True when log lines are JSON (``LOG_FORMAT=json``, or auto in production)."""
+        if self.log_format == "auto":
+            return self.is_production
+        return self.log_format == "json"
+
+    @property
     def is_production(self) -> bool:
         return self.env == "production"
 
@@ -334,6 +361,12 @@ class Settings(BaseSettings):
                 )
                 raise ValueError(msg)
         return v
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _upper_log_level(cls, v: object) -> object:
+        """Accept LOG_LEVEL=info as well as INFO."""
+        return v.strip().upper() if isinstance(v, str) else v
 
     @field_validator("trusted_proxies")
     @classmethod
