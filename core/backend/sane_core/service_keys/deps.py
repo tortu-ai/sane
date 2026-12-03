@@ -18,10 +18,10 @@ from sane_core.service_keys.service import (
     authenticate_service_key,
     check_service_permission,
 )
+from sane_core.tenancy.middleware import GROUP_HEADER
 from sane_core.tenancy.models import Tenant
 
-#: Names the group an app-owned key is working in for this request.
-GROUP_HEADER = "X-Sane-Group"
+__all__ = ["GROUP_HEADER", "require_service_permission"]
 
 
 def _bearer(authorization: str | None) -> str | None:
@@ -62,7 +62,7 @@ def require_service_permission(permission: str) -> Callable[..., Awaitable[Servi
             and key.owner_kind == ServiceKeyOwnerKind.APP
             and await db.get(Tenant, group) is None
         ):
-            raise ServiceKeyForbiddenError("That group doesn't exist.")
+            raise ServiceKeyForbiddenError(key="sane.error.group_not_found")
         return check_service_permission(key, permission=permission, tenant_id=group or None)
 
     return _dependency

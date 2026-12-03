@@ -176,6 +176,21 @@ def test_run_verify_suites_with_substrate(tmp_path):
     assert [d.revision for d in delta] == ["bbb2"]
 
 
+def test_run_verify_suites_finds_migrations_in_a_checkout(tmp_path):
+    """A sane-core checkout: tests beside the package, migrations inside it."""
+    app_root = _make_app_backend(tmp_path)
+    backend = tmp_path / "checkout" / "backend"
+    (backend / "tests").mkdir(parents=True)
+    versions = backend / "sane_core" / "alembic" / "versions"
+    _write_migration(versions, "001_initial_auth_schema", "aaa1", None)
+    _write_migration(versions, "002_add_themes_table", "bbb2", "aaa1")
+
+    _suites, delta = verify.run_verify_suites(
+        app_root, _scratch(tmp_path), runner=_suite_runner(tmp_path, backend / "sane_core")
+    )
+    assert [d.revision for d in delta] == ["bbb2"]
+
+
 def test_run_verify_suites_without_substrate_suite(tmp_path):
     app_root = _make_app_backend(tmp_path)
     suites, delta = verify.run_verify_suites(

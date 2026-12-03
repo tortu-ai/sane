@@ -11,7 +11,8 @@ simply not being able to see a row.
 
 Strategy A — ``scope_to_tenant`` (CF model, the substrate default)
     Equality on ``(tenant_id, persona_id)``. Use with tables built on
-    :class:`~sane_core.tenancy.models.TenantScopedMixin`.
+    :class:`~sane_core.tenancy.models.TenantScopedMixin`. Soft-deleted rows
+    (:class:`~sane_core.database.SoftDeleteMixin`) are left out by default.
 
 Strategy B — ``scope_to_member_worlds`` / ``member_world_ids`` (mytheon model)
     Membership/ownership union subquery. Ported from mytheon
@@ -30,6 +31,8 @@ from sqlalchemy import CompoundSelect, Select, select, union
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
+from sane_core.database import exclude_deleted
+
 if TYPE_CHECKING:
     from sane_core.tenancy.scope import TenantScope
 
@@ -39,7 +42,13 @@ if TYPE_CHECKING:
 # ---------------------------------------------------------------------------
 
 
-def scope_to_tenant(stmt: Select[Any], model: type, scope: TenantScope) -> Select[Any]:
+def scope_to_tenant(
+    stmt: Select[Any],
+    model: type,
+    scope: TenantScope,
+    *,
+    include_deleted: bool = False,
+) -> Select[Any]:
     """Compose a ``(tenant_id, persona_id)`` equality filter onto ``stmt``.
 
     ``model`` is the scoped ORM class (it must expose ``tenant_id`` and
@@ -48,11 +57,19 @@ def scope_to_tenant(stmt: Select[Any], model: type, scope: TenantScope) -> Selec
     tenant/persona other than its own gets ZERO rows back — never a 403, per the
     absent-not-403 invariant. This is the one place a scoped read expresses its
     tenancy; hand-rolling ``tenant_id ==`` elsewhere defeats the choke-point.
+
+    A table that follows the soft-delete rule
+    (:class:`~sane_core.database.SoftDeleteMixin`) has its deleted rows left
+    out too, so no screen can forget to. Pass ``include_deleted=True`` for the
+    rare read that needs them (an undo screen, an export).
     """
-    return stmt.where(
+    stmt = stmt.where(
         model.tenant_id == scope.tenant_id,
         model.persona_id == scope.persona_id,
     )
+    if include_deleted:
+        return stmt
+    return exclude_deleted(stmt, model)
 
 
 # ---------------------------------------------------------------------------

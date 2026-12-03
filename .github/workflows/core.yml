@@ -6,9 +6,9 @@ name: sane-core
 on:
   push:
     branches: [main]
-    paths: ["core/**", ".github/workflows/core.yml"]
+    paths: ["core/**", ".github/workflows/core.yml", ".github/workflows/tenant-isolation.yml"]
   pull_request:  # any base, so stacked pull requests are checked too
-    paths: ["core/**", ".github/workflows/core.yml"]
+    paths: ["core/**", ".github/workflows/core.yml", ".github/workflows/tenant-isolation.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -32,9 +32,28 @@ jobs:
       run:
         working-directory: core/backend
 
+    # Sane runs only on Postgres, tests included. The suite builds a template
+    # database once and clones a fresh database from it for every test (see
+    # tests/conftest.py), so the user must be allowed to create databases.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sane_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sane_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     env:
       # Test env values — never used in production. See tests/conftest.py for
       # the same set of defaults applied during local runs.
+      TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/sane_test
       ENV: test
       DEBUG: "false"
       SECRET_KEY: ci-secret-key-placeholder-not-used-in-production-0000000000
@@ -98,6 +117,19 @@ jobs:
           retention-days: 14
 
   # -------------------------------------------------------------------------
+  # Tenant isolation — the isolation suite on its own (pytest -m isolation)
+  # -------------------------------------------------------------------------
+  # The backend job above runs these tests too (they count toward coverage);
+  # this job makes a cross-group leak fail a check of its own. Make
+  # "Tenant isolation / Tenant isolation" a required check on main.
+
+  isolation:
+    name: Tenant isolation
+    uses: ./.github/workflows/tenant-isolation.yml
+    with:
+      working-directory: core/backend
+
+  # -------------------------------------------------------------------------
   # Frontend — TypeScript, ESLint, build
   # -------------------------------------------------------------------------
 
@@ -150,7 +182,7 @@ jobs:
   docker:
     name: Docker builds
     runs-on: ubuntu-latest
-    needs: [backend, frontend]
+    needs: [backend, isolation, frontend]
 
     steps:
       - name: Checkout

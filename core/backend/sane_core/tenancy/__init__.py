@@ -44,6 +44,7 @@ from sane_core.tenancy.groups import (
 )
 from sane_core.tenancy.middleware import (
     DEFAULT_ACTIVE_PERSONA_HEADER,
+    GROUP_HEADER,
     Principal,
     PrincipalSource,
     TenancyMiddleware,
@@ -66,6 +67,7 @@ from sane_core.tenancy.scope import TenantScope, TenantScopeDep, get_tenant_scop
 
 __all__ = [
     "DEFAULT_ACTIVE_PERSONA_HEADER",
+    "GROUP_HEADER",
     "SLUG_STATUS",
     # models
     "AdminActingPersona",
