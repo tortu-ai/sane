@@ -19,6 +19,15 @@ class RegisterRequest(BaseModel):
         max_length=256,
         description="Plain-text password. Hashed immediately; never logged, never returned.",
     )
+    invite_token: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=200,
+        description=(
+            "The token from an invite sent to this email. When sign-ups are closed "
+            "(SIGNUP_MODE allowlist or invite_only), a password sign-up needs it."
+        ),
+    )
 
 
 class LoginRequest(BaseModel):
