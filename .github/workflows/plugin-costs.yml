@@ -1,0 +1,57 @@
+name: sane-plugin-costs
+
+# The costs plugin is its own workspace member (plugins/costs), so its suite
+# runs here rather than in sane-core's workflow.
+
+on:
+  push:
+    branches: [main]
+    paths: ["plugins/costs/**", "core/backend/**", "pyproject.toml", "uv.lock", ".github/workflows/plugin-costs.yml"]
+  pull_request:
+    paths: ["plugins/costs/**", "core/backend/**", "pyproject.toml", "uv.lock", ".github/workflows/plugin-costs.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Lint + tests (coverage >= 90%)
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: plugins/costs
+
+    env:
+      COVERAGE_CORE: sysmon
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a  # v4
+        with:
+          version: "0.11.7"
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Sync dependencies (lockfile must be current)
+        run: uv sync --locked --package sane-plugin-costs
+
+      - name: Ruff — lint
+        run: uv run --package sane-plugin-costs ruff check .
+
+      - name: Ruff — format check
+        run: uv run --package sane-plugin-costs ruff format --check .
+
+      - name: Pytest with coverage gate
+        run: |
+          uv run --package sane-plugin-costs pytest --cov=sane_plugin_costs --cov-report=term
+          uv run --package sane-plugin-costs coverage report --fail-under=90
