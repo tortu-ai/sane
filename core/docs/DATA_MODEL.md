@@ -275,7 +275,8 @@ only, with `nosniff` and a `v` in the URL that changes with the picture;
 `/api/v1/admin/users/{id}/picture`. Old files are deleted once the change
 commits, and a new picture's files once its transaction rolls back. `/me`
 answers `picture_url` and `picture_small_url` (null without a picture).
-HEIC needs the `heic` extra (`sane-core[heic]`); see
+HEIC needs the `heic` extra (`sane-core[heic]`), which Sane's Docker image
+has on, built from source to decode only; see
 `docs/adr/ADR_S0020_Profile_Pictures_Pillow_And_Pillow_Heif.md`. A soft
 delete keeps the picture, like the rest of the row.
 

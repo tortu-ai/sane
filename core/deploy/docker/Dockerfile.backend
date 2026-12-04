@@ -3,14 +3,103 @@
 # Sane backend — FastAPI + SQLAlchemy 2.0 async
 #
 # Multi-stage build:
-#   1. builder  — uv installs locked deps into a venv
-#   2. runtime  — slim python:3.11 with the venv + app source, non-root user
+#   1. heif     — libde265 + libheif from source, HEIC decode only (ADR_S0020)
+#   2. builder  — uv installs locked deps into a venv, pillow-heif built from
+#                 source against stage 1's libheif
+#   3. runtime  — slim python:3.11 with the venv + app source, non-root user
 #
 # Build from the REPO root (not core/): the uv workspace lockfile lives there.
 #     docker build -f core/deploy/docker/Dockerfile.backend -t sane-backend:dev .
 
 # ---------------------------------------------------------------------------
-# Stage 1 — dependency build
+# Stage 1 — HEIC decoder: libde265 + libheif from source, decode only
+# ---------------------------------------------------------------------------
+# HEIC photos (iPhone) are on in this image. pillow-heif's PyPI wheels can't
+# be used: they bundle the x265 encoder, which makes them GPL-2.0, and Sane
+# ships no GPL code. So libheif is built here with every encoder off and
+# libde265 (LGPL-3.0) built in as its only decoder, plugin loading off (no
+# plugin directory, so no GPL plugin can ever be picked up), and pillow-heif
+# (BSD-3-Clause) is compiled against it in the builder stage. Debian's own
+# libheif can't be used: bookworm has 1.15.1 and pillow-heif 1.9.0 needs
+# 1.23.7 or newer. The tags are pinned to their commits; check libheif's and
+# libde265's security advisories before bumping (ADR_S0020).
+
+FROM python:3.11-slim-bookworm AS heif
+
+ARG LIBDE265_VERSION=1.1.3
+ARG LIBDE265_COMMIT=ba62bf4cfb3242f3bf0a45617ff09e35236e4d82
+ARG LIBHEIF_VERSION=1.23.7
+ARG LIBHEIF_COMMIT=12a259a5882dd99d45ec5fc77e296a3b620d1e2e
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        cmake \
+        g++ \
+        git \
+        make \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+
+RUN git clone --quiet --depth 1 --branch "v${LIBDE265_VERSION}" \
+        https://github.com/strukturag/libde265.git \
+    && test "$(git -C libde265 rev-parse HEAD)" = "${LIBDE265_COMMIT}" \
+    && git clone --quiet --depth 1 --branch "v${LIBHEIF_VERSION}" \
+        https://github.com/strukturag/libheif.git \
+    && test "$(git -C libheif rev-parse HEAD)" = "${LIBHEIF_COMMIT}"
+
+# libde265: the library only (no dec265/enc265 tools, no SDL).
+RUN cmake -S libde265 -B libde265/build \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/opt/heif \
+        -DBUILD_SHARED_LIBS=ON \
+        -DENABLE_DECODER=OFF \
+        -DENABLE_ENCODER=OFF \
+        -DENABLE_SDL=OFF \
+        -DENABLE_SHERLOCK265=OFF \
+    && cmake --build libde265/build -j"$(nproc)" \
+    && cmake --install libde265/build --strip
+
+# libheif: libde265 built in; every other codec, the plugin loader, the
+# uncompressed codec, the tools and the tests off.
+RUN cmake -S libheif -B libheif/build \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/opt/heif \
+        -DCMAKE_PREFIX_PATH=/opt/heif \
+        -DBUILD_SHARED_LIBS=ON \
+        -DENABLE_PLUGIN_LOADING=OFF \
+        -DWITH_LIBDE265=ON -DWITH_LIBDE265_PLUGIN=OFF \
+        -DWITH_X265=OFF -DWITH_X264=OFF -DWITH_KVAZAAR=OFF -DWITH_UVG266=OFF \
+        -DWITH_VVDEC=OFF -DWITH_VVENC=OFF -DWITH_OpenH264_DECODER=OFF \
+        -DWITH_FFMPEG_DECODER=OFF -DWITH_WEBCODECS=OFF \
+        -DWITH_AOM_DECODER=OFF -DWITH_AOM_ENCODER=OFF -DWITH_DAV1D=OFF \
+        -DWITH_SvtEnc=OFF -DWITH_RAV1E=OFF \
+        -DWITH_JPEG_DECODER=OFF -DWITH_JPEG_ENCODER=OFF \
+        -DWITH_OpenJPEG_DECODER=OFF -DWITH_OpenJPEG_ENCODER=OFF \
+        -DWITH_OPENJPH_ENCODER=OFF \
+        -DWITH_UNCOMPRESSED_CODEC=OFF -DWITH_LIBSHARPYUV=OFF \
+        -DWITH_HEADER_COMPRESSION=OFF \
+        -DWITH_EXAMPLES=OFF -DWITH_EXAMPLE_HEIF_THUMB=OFF \
+        -DWITH_EXAMPLE_HEIF_VIEW=OFF -DWITH_GDK_PIXBUF=OFF \
+        -DBUILD_TESTING=OFF -DBUILD_DOCUMENTATION=OFF \
+    && cmake --build libheif/build -j"$(nproc)" \
+    && cmake --install libheif/build --strip
+
+# What the runtime needs: the two shared libraries, their licences (LGPL-3.0
+# and the GPL-3.0 text it builds on) and where their exact source is.
+RUN mkdir -p /opt/heif-runtime/lib \
+        /opt/heif-runtime/share/doc/libde265 /opt/heif-runtime/share/doc/libheif \
+    && cp -a /opt/heif/lib/libde265.so.* /opt/heif/lib/libheif.so.* /opt/heif-runtime/lib/ \
+    && cp libde265/COPYING /opt/heif-runtime/share/doc/libde265/ \
+    && cp libheif/COPYING /opt/heif-runtime/share/doc/libheif/ \
+    && echo "${LIBDE265_VERSION} ${LIBDE265_COMMIT} https://github.com/strukturag/libde265" \
+        > /opt/heif-runtime/share/doc/libde265/VERSION \
+    && echo "${LIBHEIF_VERSION} ${LIBHEIF_COMMIT} https://github.com/strukturag/libheif" \
+        > /opt/heif-runtime/share/doc/libheif/VERSION
+
+# ---------------------------------------------------------------------------
+# Stage 2 — dependency build
 # ---------------------------------------------------------------------------
 
 FROM python:3.11-slim-bookworm AS builder
@@ -24,28 +113,42 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # Install uv (static binary from ghcr image).
 COPY --from=ghcr.io/astral-sh/uv:0.11.7 /uv /uvx /usr/local/bin/
 
+# pillow-heif is built from its source (BSD-3-Clause) against stage 1's
+# libheif, never installed from its GPL wheel: a C compiler for that, and
+# LIBHEIF_ROOT so its setup finds the headers and the library.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc libc6-dev \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=heif /opt/heif /opt/heif
+RUN echo /opt/heif/lib > /etc/ld.so.conf.d/heif.conf && ldconfig
+ENV LIBHEIF_ROOT=/opt/heif
+
 WORKDIR /app
 
 # The lockfile belongs to the uv workspace at the repo root (members: cli,
 # core/backend, plugins/maps, plugins/costs). Copy the workspace manifests first so Docker caches the
 # dependency layer when source changes, and install only sane-core's
 # dependencies (--package), without the workspace members themselves.
+# `--extra heic` turns HEIC on in this image (pillow-heif, decode only; see
+# stage 1); outside the image the extra stays opt-in.
 COPY pyproject.toml uv.lock ./
 COPY cli/pyproject.toml cli/
 COPY plugins/maps/pyproject.toml plugins/maps/
 COPY plugins/costs/pyproject.toml plugins/costs/
 COPY core/backend/pyproject.toml core/backend/
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --package sane-core --no-install-workspace
+    uv sync --frozen --no-dev --package sane-core --extra heic --no-binary-package pillow-heif \
+        --no-install-workspace
 
 # Now copy the backend source and install sane-core into the venv as a
 # regular (non-editable) package, so the runtime needs no workspace layout.
 COPY core/backend/ core/backend/
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --package sane-core --no-editable
+    uv sync --frozen --no-dev --package sane-core --extra heic --no-binary-package pillow-heif \
+        --no-editable
 
 # ---------------------------------------------------------------------------
-# Stage 2 — runtime
+# Stage 3 — runtime
 # ---------------------------------------------------------------------------
 
 FROM python:3.11-slim-bookworm AS runtime
@@ -68,6 +171,11 @@ RUN apt-get update \
 # wheel are never used at runtime. Remove them: their vendored packages are
 # what Trivy flags, and the runtime needs no installer.
 RUN python -m pip uninstall -y pip setuptools wheel
+
+# The HEIC decoder from stage 1: libheif and libde265 (LGPL-3.0), their
+# licences and versions under /opt/heif/share/doc. No headers, no encoders.
+COPY --from=heif /opt/heif-runtime/ /opt/heif/
+RUN echo /opt/heif/lib > /etc/ld.so.conf.d/heif.conf && ldconfig
 
 # Non-root runtime user — never run the app as root.
 RUN groupadd --system --gid 1000 sane \

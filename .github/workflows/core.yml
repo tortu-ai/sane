@@ -71,6 +71,7 @@ jobs:
         DEBUG=false
         SECRET_KEY=ci-secret-key-placeholder-not-used-in-production-0000000000
         ALLOWED_ORIGINS=http://localhost:3000
+        SANE_REQUIRE_HEIC=1
 
   # -------------------------------------------------------------------------
   # Tenant isolation — the isolation suite on its own (pytest -m isolation)
@@ -353,6 +354,19 @@ jobs:
           tags: sane-backend:ci
           cache-from: type=gha,scope=backend
           cache-to: type=gha,scope=backend,mode=max
+
+      # HEIC is on in the backend image, decode only, built from source
+      # (ADR_S0020): a HEIC upload must come back as WebP, and no GPL library
+      # may be linked or loaded. Prints every library with its licence.
+      - name: Backend image — HEIC to WebP, no GPL libraries
+        run: core/scripts/image-test.sh
+        env:
+          IMAGE: sane-backend:ci
+
+      - name: Backend image — size by layer
+        run: |
+          docker image inspect sane-backend:ci --format 'Image size: {{.Size}} bytes'
+          docker history --format '{{.Size}}\t{{.CreatedBy}}' sane-backend:ci | cut -c1-160
 
       - name: Build frontend image
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8  # v6
