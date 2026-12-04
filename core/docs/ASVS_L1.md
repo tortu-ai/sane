@@ -39,9 +39,9 @@ operations repository, not here.
 
 | Status | Count |
 |---|---|
-| Met | 43 |
+| Met | 44 |
 | Met once #N merges | 0 |
-| Partly met | 11 |
+| Partly met | 10 |
 | Not met | 4 |
 | N/A | 12 |
 | **Total** | **70** |
@@ -51,8 +51,8 @@ The Partly met and Not met rows are collected under [Gaps](#gaps).
 ## Automated tests
 
 Every test that checks a row carries the marker `@pytest.mark.asvs("<ID>")`.
-From `core/backend`, `uv run pytest -m asvs` runs them all. 34 of the 43 Met
-rows have at least one; the other 9, and every row that isn't Met, are in
+From `core/backend`, `uv run pytest -m asvs` runs them all. 34 of the 44 Met
+rows have at least one; the other 10, and every row that isn't Met, are in
 [Checks a person makes](#checks-a-person-makes). The checks over HTTP can run
 against an app built on Sane: see [`ASVS_Tests.md`](./ASVS_Tests.md).
 
@@ -82,7 +82,7 @@ against an app built on Sane: see [`ASVS_Tests.md`](./ASVS_Tests.md).
 
 | ID | Requirement | Status | Evidence on main | Open PRs |
 |---|---|---|---|---|
-| V3.2.1 | Stop browsers rendering a response in the wrong context. | Partly met | API responses carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and a `default-src 'none'` policy from `SecurityHeadersMiddleware` (`sane_core/render/response.py`); `render_html` is the only HTML producer. Tests `tests/test_security_defaults.py::test_hardening_headers_on_every_response`, `tests/test_render_gate.py::test_csp_header_present_on_response`. The Next.js screens set none of these headers (`frontend/next.config.ts`), and in the bundled HTTPS server nginx sends only HSTS: its own `add_header` (`deploy/docker/nginx.https.conf`) stops the `add_header` lines in `deploy/docker/nginx.conf` from being inherited. | |
+| V3.2.1 | Stop browsers rendering a response in the wrong context. | Met | API responses carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, a `default-src 'none'` policy and `Cross-Origin-Resource-Policy: same-site` from `SecurityHeadersMiddleware` (`sane_core/render/response.py`); `render_html` is the only HTML producer. The screens send a CSP with a fresh nonce per request (`frontend/middleware.ts`, `frontend/lib/security/headers.ts`) and `nosniff`, `X-Frame-Options: DENY`, Referrer-Policy, Permissions-Policy and the Cross-Origin-* policies on every route, static files included (`frontend/next.config.ts`), from `@tortu-ai/sane-ui/security` (#52). The headers come from the apps, so the nginx HTTPS server's own `add_header` (`deploy/docker/nginx.https.conf`) no longer matters for them. Tests `tests/test_security_defaults.py::test_hardening_headers_on_every_response`, `tests/test_render_gate.py::test_csp_header_present_on_response`, `frontend/test/security-headers.test.ts`, `ui/test/security.test.ts`, and `frontend/e2e/headers.spec.ts` (headers on a page, a static file, the sign-in redirect and the API; every server-rendered script carries the nonce; no CSP violations on the main pages). Styles keep `'unsafe-inline'`. | |
 | V3.2.2 | Show text with safe rendering, never as HTML. | Met | The screens render text through React, which escapes it; the only `dangerouslySetInnerHTML` is in `frontend/components/security/SafeHtml.tsx`, which takes only HTML the backend sanitized, and ESLint (`frontend/eslint.config.mjs`) and Semgrep (`.semgrep/xss.yml`) fail CI on any other; `ProseBlock.tsx` renders Markdown without raw HTML. | |
 | V3.3.1 | Cookies have `Secure` and a `__Host-` or `__Secure-` name prefix. | Partly met | `sane_session` and `oauth_state` are httpOnly and SameSite=Lax, and `Secure` in production only (`sane_core/auth/router.py` `_set_session_cookie`, `sane_core/plugins/builtin/oauth_connect/flows.py` `set_state_cookie`). Neither name has a `__Host-` or `__Secure-` prefix. | |
 | V3.4.1 | Send HSTS on every response with a max-age of at least a year. | Met | The backend sends HSTS with a one-year max-age in production (`sane_core/render/response.py` `_hardening_headers`, switched on in `sane_core/main.py`); the bundled nginx HTTPS server sends a two-year max-age with `includeSubDomains` (`deploy/docker/nginx.https.conf`). Test `tests/test_security_defaults.py::test_hsts_when_asked_and_handler_headers_win`. Test `tests/test_asvs_core.py::test_production_app_sends_hsts_for_at_least_a_year`. | |
@@ -190,7 +190,7 @@ against an app built on Sane: see [`ASVS_Tests.md`](./ASVS_Tests.md).
 
 | ID | Requirement | Status | Evidence on main | Open PRs |
 |---|---|---|---|---|
-| V14.2.1 | Keep sensitive data out of URLs and query strings. | Partly met | Session tokens travel only in the cookie, service keys only in the `Authorization` header (`sane_core/service_keys/deps.py`), and Sane's own access log records the route template, not the path or query (`sane_core/observability/access.py`). But the emailed magic-link token and the invite token sit in query strings (`magic_link._build_link`, `sane_core/tenancy/router.py`); both are single use, and the verify page sends the token to the API by POST (`frontend/app/auth/verify/page.tsx`). The bundled nginx log format records the full request line (`deploy/docker/nginx.conf` `log_format`). | |
+| V14.2.1 | Keep sensitive data out of URLs and query strings. | Partly met | Session tokens travel only in the cookie, service keys only in the `Authorization` header (`sane_core/service_keys/deps.py`), and Sane's own access log records the route template, not the path or query (`sane_core/observability/access.py`). But the emailed magic-link token and the invite token sit in query strings (`magic_link._build_link`, `sane_core/tenancy/router.py`); both are single use, and the verify page sends the token to the API by POST (`frontend/app/auth/verify/page.tsx`). Every form in the screens posts, so a sign-in form submitted before its script loads can't put the email or password in the URL (#52; `frontend/test/forms-post.test.ts`, `frontend/e2e/headers.spec.ts`). The bundled nginx log format records the full request line (`deploy/docker/nginx.conf` `log_format`). | |
 | V14.3.1 | Clear authenticated data from the client when the session ends. | Met | The signed-in user is held in memory only (`frontend/lib/stores/auth.ts`) and cleared on `logout` and on any 401 (`expireSession`); browser storage holds only the theme choice (next-themes). The opt-in PWA shell never caches `/api` or credentialed requests (`ui/src/pwa/rules.ts`). No `Clear-Site-Data` header is sent. | |
 
 ## V15 Secure Coding and Architecture
@@ -214,7 +214,7 @@ check** means the answer depends on the app's own code, features or deploy.
 | V1.2.5 | N/A | Each app must check | If the app runs operating system commands, untrusted input reaches them only as separate arguments, never through a shell. |
 | V1.5.1 | N/A | Each app must check | If the app parses XML, its parser refuses external entities. |
 | V2.1.1 | Partly met | Sane covers | Gap: Sane's input rules are only in the code and the OpenAPI schema; write them down. |
-| V3.2.1 | Partly met | Sane covers | Gap: the Next.js screens and the nginx HTTPS server send no `nosniff`, framing or CSP headers (the API's own are tested by `tests/test_security_defaults.py::test_hardening_headers_on_every_response`). |
+| V3.2.1 | Met | Sane covers | The screens' headers are tested in the frontend (`frontend/test/security-headers.test.ts`, `frontend/e2e/headers.spec.ts`), not by pytest. A person re-checks them when `frontend/middleware.ts`, `frontend/next.config.ts` or `@tortu-ai/sane-ui/security` changes. An app on Sane must use `@tortu-ai/sane-ui/security` and add only the hosts it needs. |
 | V3.2.2 | Met | Each app must check | The app's own screens show text through React and HTML only through `SafeHtml`; Sane's ESLint and Semgrep rules check Sane's screens. |
 | V3.3.1 | Partly met | Sane covers | Gap: the cookies are `Secure` only in production and have no `__Host-` prefix. |
 | V3.5.2 | N/A | Sane covers | Sane checks the origin of every unsafe request instead of relying on CORS preflight (V3.5.1). |
@@ -261,9 +261,6 @@ fixed by this checklist.
 
 - **V2.1.1** Write down the validation rules (or publish the OpenAPI schema as
   the reference) in `docs/`.
-- **V3.2.1** Send `X-Content-Type-Options` and `X-Frame-Options` (and a CSP)
-  on the Next.js screens, from `next.config.ts` or by repeating the
-  `add_header` lines inside the nginx HTTPS server block.
 - **V3.3.1** Rename the cookies with the `__Host-` prefix (Secure, path `/`,
   no Domain), which also needs a Secure cookie in development over https or a
   development-only fallback name.
