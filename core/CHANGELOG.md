@@ -18,6 +18,64 @@ New entries go in `core/changes/` as fragments (see
 
 <!-- towncrier release notes start -->
 
+## [1.1.0a3] — 2026-12-04
+
+### Security
+
+- **One HTML sanitizer.** Post bodies (`sane_core.render.SafeHtml` and
+  `sane_core.render.sanitize_html`) and user HTML (`sane_core.security.html.sanitize_html`)
+  now run the same nh3 sanitizer, `sane_core.security.html.sanitize`, with named profiles
+  (`POST_BODY`, `USER_HTML`) defined in one module. Existing imports keep working, and
+  user HTML is cleaned exactly as before. Post bodies are cleaned as before except that a
+  link or image URL starting with two slashes or backslashes (`//host`, `/\host`,
+  `\\host`), which a browser follows to another site although it reads as relative, is
+  now dropped. ([#47](https://github.com/tortu-ai/sane/pull/47))
+- **ZAP baseline scan in CI.** Pull requests into main that change sane-core's
+  code now start the app and run ZAP's passive baseline scan against it. A
+  High-risk alert fails the check; the rest is listed in the job summary and the
+  `zap-baseline` artifact. Apps built on Sane can call the same workflow,
+  `.github/workflows/sec-zap.yml`. See `docs/adr/ADR_S0019_Dynamic_Scan_ZAP_Baseline.md`. ([#50](https://github.com/tortu-ai/sane/pull/50))
+- **Security headers on every screen.** The console sends a Content-Security-Policy
+  with a fresh nonce on every page (`script-src 'self' 'nonce-…' 'strict-dynamic'`,
+  `default-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`,
+  `frame-ancestors 'none'`), and `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy`, a deny-all `Permissions-Policy`, `Cross-Origin-Opener-Policy: same-origin`,
+  `Cross-Origin-Resource-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless`
+  on every route, and no longer says `X-Powered-By: Next.js`. Apps get the same from
+  `@tortu-ai/sane-ui/security` (`withSaneSecurityHeaders` in next.config, `saneSecurity` in
+  middleware.ts) and add their own hosts, such as a map tile server, with `csp.extend`. API
+  responses now also carry `Cross-Origin-Resource-Policy: same-site`. Every form in the screens
+  posts, so a sign-in form submitted before its script loads no longer puts the email in the URL. ([#52](https://github.com/tortu-ai/sane/pull/52))
+
+### Added
+
+- **Optional profile pictures**: `POST`, `GET` and `DELETE /api/v1/auth/me/picture`,
+  and `picture_url` / `picture_small_url` on `/me`. Uploads are decoded with Pillow,
+  cropped square and stored as clean 512 and 128 px WebP files in the media store,
+  with all photo metadata (EXIF and GPS, XMP, ICC) removed and the original never
+  kept. Included in the data export, removed by "delete my data", and removable by a
+  Sane admin. HEIC needs the new `heic` extra (`sane-core[heic]`, pillow-heif). The
+  console shows the picture, or the user's initials, through the new `Avatar`
+  component in `@tortu-ai/sane-ui`, and no longer asks Gravatar for one. Migration
+  `25d76222d6fc` adds two nullable columns to `sane.users`. ([#51](https://github.com/tortu-ai/sane/pull/51))
+- **ASVS tests.** Tests that check an OWASP ASVS 5.0 Level 1 requirement carry
+  `@pytest.mark.asvs("V…")`, and `pytest -m asvs` runs them. The checks over
+  HTTP are in `sane_core.testing.asvs`, a pytest plugin an app can run against
+  itself (`docs/ASVS_Tests.md`). `docs/ASVS_L1.md` names the tests for each
+  requirement and lists the checks a person makes. ([#53](https://github.com/tortu-ai/sane/pull/53))
+- **HEIC profile pictures in the Docker image**: the backend image decodes HEIC
+  uploads (iPhone photos) to WebP. pillow-heif is built there from its source
+  against libheif 1.23.7 and libde265 1.1.3, both built from source with every
+  encoder off, so the image has no x265 and no GPL code; `scripts/image-test.sh`
+  checks both in CI and lists every library the app loads with its licence.
+  Outside the image, `sane-core[heic]` stays opt-in; its floor is now
+  `pillow-heif>=1.9.0`. ([#54](https://github.com/tortu-ai/sane/pull/54))
+
+### Changed
+
+- **Admin pages are translated**: the admin home, Users, Members, Audit log and Service keys pages, their tables, dialogs and messages now use the `sane.admin` strings, in English, Spanish and French (Spanish and French are machine translations awaiting review). Their dates follow the language chosen in Sane instead of the browser's. ([#46](https://github.com/tortu-ai/sane/pull/46))
+
+
 ## [1.1.0a2] — 2026-12-03
 
 ### Security
