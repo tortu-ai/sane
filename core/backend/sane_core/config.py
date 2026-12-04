@@ -26,6 +26,24 @@ _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 _DOMAIN = re.compile(r"^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$")
 
 
+# Schemes that name Postgres but no driver. SQLAlchemy would open them with its
+# default driver (psycopg), and Sane's async engine and migrations need asyncpg.
+_DRIVERLESS_POSTGRES = frozenset({"postgres", "postgresql"})
+
+
+def asyncpg_url(url: str) -> str:
+    """Return ``url`` with a driverless Postgres scheme set to ``postgresql+asyncpg``.
+
+    ``postgresql://`` and ``postgres://`` (what most hosts and tools hand out)
+    become ``postgresql+asyncpg://``; the rest of the URL is kept exactly, and
+    any other URL, one that names a driver included, is returned unchanged.
+    """
+    scheme, sep, rest = url.strip().partition("://")
+    if sep and scheme.lower() in _DRIVERLESS_POSTGRES:
+        return f"postgresql+asyncpg://{rest}"
+    return url
+
+
 def _split_lower(raw: str) -> list[str]:
     """Split a comma-separated setting into stripped, lower-case, non-empty entries."""
     return [part.strip().lower() for part in raw.split(",") if part.strip()]
@@ -82,7 +100,8 @@ class Settings(BaseSettings):
         description=(
             "Async SQLAlchemy URL of the app's Postgres database, "
             "postgresql+asyncpg://user:password@host:5432/name. Postgres only, in "
-            "every ENV (dev, test, production); SQLite is refused at startup."
+            "every ENV (dev, test, production); SQLite is refused at startup. A "
+            "driverless postgresql:// or postgres:// URL gets the asyncpg driver."
         ),
     )
 
@@ -554,6 +573,8 @@ class Settings(BaseSettings):
 
         Sane keeps its tables in their own schema and each app and plugin in
         theirs, which SQLite can't do, so dev, tests and CI use Postgres too.
+        A driverless ``postgresql://`` or ``postgres://`` URL gets the asyncpg
+        driver, which the engine and the migrations need.
         """
         scheme = v.strip().split(":", 1)[0].lower()
         if scheme.startswith("sqlite"):
@@ -564,10 +585,10 @@ class Settings(BaseSettings):
                 "the dev compose file starts one (see docs/SETUP.md)."
             )
             raise ValueError(msg)
-        if not scheme.startswith("postgresql"):
+        if scheme not in _DRIVERLESS_POSTGRES and not scheme.startswith("postgresql+"):
             msg = "DATABASE_URL must be a Postgres URL starting with postgresql+asyncpg://"
             raise ValueError(msg)
-        return v
+        return asyncpg_url(v)
 
     @field_validator("demo_reset_cron")
     @classmethod

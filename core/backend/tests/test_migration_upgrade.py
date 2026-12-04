@@ -186,11 +186,18 @@ def test_cli_shows_alembics_progress_when_logging_is_unset(
     assert alembic_log.level == logging.INFO
 
 
+@pytest.mark.parametrize("scheme", ["postgresql+asyncpg", "postgresql", "postgres"])
 async def test_cli_upgrades_a_fresh_database_from_any_folder(
-    empty_database_url: str, tmp_path: Path
+    empty_database_url: str, tmp_path: Path, scheme: str
 ) -> None:
-    """The real command, run where no Sane checkout or ini is in sight."""
-    env = {**os.environ, "DATABASE_URL": empty_database_url, "ENV": "test", "SECRET_KEY": "a" * 64}
+    """The real command, run where no Sane checkout or ini is in sight.
+
+    A driverless postgresql:// or postgres:// URL works too: Sane sets the
+    asyncpg driver, so the migrations never open it with psycopg.
+    """
+    url = empty_database_url.replace("postgresql+asyncpg://", f"{scheme}://", 1)
+    assert url.startswith(f"{scheme}://")
+    env = {**os.environ, "DATABASE_URL": url, "ENV": "test", "SECRET_KEY": "a" * 64}
     done = await asyncio.to_thread(
         subprocess.run,
         [sys.executable, "-m", "sane_core.cli", "db", "upgrade"],

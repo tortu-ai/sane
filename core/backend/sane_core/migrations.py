@@ -55,7 +55,7 @@ from sqlalchemy import MetaData, inspect, pool, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from sane_core.config import get_settings
+from sane_core.config import asyncpg_url, get_settings
 from sane_core.database import NAMING_CONVENTION, SANE_SCHEMA
 
 __all__ = [
@@ -142,7 +142,8 @@ def _run(
     url: str | None,
     prepare: Callable[[Connection], None] | None,
 ) -> None:
-    url = url or get_settings().database_url
+    # Settings already set the driver; a URL passed in directly gets it here.
+    url = asyncpg_url(url) if url else get_settings().database_url
     options = {"target_metadata": target_metadata, **_filters(schema)}
     create_schema = f'CREATE SCHEMA IF NOT EXISTS "{schema}"'
 

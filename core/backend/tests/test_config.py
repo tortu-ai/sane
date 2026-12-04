@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from cryptography.fernet import Fernet
 
-from sane_core.config import Settings, get_settings
+from sane_core.config import Settings, asyncpg_url, get_settings
 
 
 def test_settings_loads_test_env(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -150,3 +150,30 @@ def test_postgres_database_url_accepted(monkeypatch: pytest.MonkeyPatch) -> None
     url = "postgresql+asyncpg://sane:pw@db:5432/sane"
     monkeypatch.setenv("DATABASE_URL", url)
     assert Settings().database_url == url
+
+
+@pytest.mark.parametrize("scheme", ["postgresql", "postgres", "PostgreSQL"])
+def test_driverless_postgres_url_gets_asyncpg(monkeypatch: pytest.MonkeyPatch, scheme: str) -> None:
+    """Hosts hand out postgresql:// or postgres://; the engine and migrations need asyncpg."""
+    monkeypatch.setenv("DATABASE_URL", f"{scheme}://sane:p%40ss@db:5432/sane?ssl=require")
+    assert Settings().database_url == "postgresql+asyncpg://sane:p%40ss@db:5432/sane?ssl=require"
+
+
+def test_explicit_driver_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    url = "postgresql+psycopg://sane:pw@db:5432/sane"
+    monkeypatch.setenv("DATABASE_URL", url)
+    assert Settings().database_url == url
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("postgres://u@h/d", "postgresql+asyncpg://u@h/d"),
+        ("postgresql://u@h/d", "postgresql+asyncpg://u@h/d"),
+        ("postgresql+asyncpg://u@h/d", "postgresql+asyncpg://u@h/d"),
+        ("postgresql+psycopg://u@h/d", "postgresql+psycopg://u@h/d"),
+        ("mysql://u@h/d", "mysql://u@h/d"),
+    ],
+)
+def test_asyncpg_url(url: str, expected: str) -> None:
+    assert asyncpg_url(url) == expected
