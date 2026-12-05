@@ -2,6 +2,8 @@
 
 The web-app substrate for 78 Ventures. One product, three components.
 
+**Website:** [sane.build](https://sane.build) · **Live demo:** [core.sane.build](https://core.sane.build)
+
 | folder     | package   | what it is                                                     |
 |------------|-----------|----------------------------------------------------------------|
 | `core/`    | sane-core | the runtime every Sane app installs; `core/backend/sane_core` (Python) + `core/frontend` (Next.js) |
