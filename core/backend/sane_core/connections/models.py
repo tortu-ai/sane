@@ -54,8 +54,6 @@ class ConnectionType(enum.StrEnum):
     # Outgoing email (sane_core.email)
     SMTP = "smtp"
     RESEND = "resend"
-    # Reading a mailbox (apps that read mail, when OAuth isn't available)
-    IMAP = "imap"
 
 
 class HealthStatus(enum.StrEnum):

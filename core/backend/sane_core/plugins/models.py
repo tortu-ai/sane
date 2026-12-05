@@ -1,36 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Plugin switches: which installed plugins an admin has turned off.
+"""The plugin switch table: which plugins an admin switched off in settings.
 
-One row per plugin an admin has switched on or off in settings. No row means
-the plugin is on (installed and pinned is still what makes it available; the
-switch only turns an available plugin off and back on). Switching a plugin
-off keeps its data: nothing here touches the plugin's own tables.
+One row per plugin someone has switched; a plugin with no row is on. The
+table is install-wide (not per group): a switched-off plugin is off for
+everyone. Rows are never deleted when a plugin is switched back on, so the
+last change and who made it stay visible.
 """
 
 from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, func
+from sqlalchemy import Boolean, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from sane_core.database import Base
+from sane_core.database import Base, timestamp_column
 
 
 class PluginSwitch(Base):
-    """Whether one plugin is on, and who last switched it."""
+    """Whether one plugin is switched on, and the last change to it."""
 
     __tablename__ = "plugin_switches"
 
-    # The plugin's id, as its manifest gives it (``costs``, ``maps``).
-    plugin_id: Mapped[str] = mapped_column(String(100), primary_key=True)
-    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    changed_by_id: Mapped[str | None] = mapped_column(
+    #: The plugin's id (its entry-point name), e.g. ``costs``.
+    plugin_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    is_on: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    changed_at: Mapped[datetime] = timestamp_column()
+    changed_by: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
-    )
-    changed_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
     def __repr__(self) -> str:
-        return f"<PluginSwitch {self.plugin_id} enabled={self.enabled}>"
+        return f"<PluginSwitch {self.plugin_id!r} on={self.is_on}>"

@@ -313,17 +313,6 @@ class Settings(BaseSettings):
         default=0.0, ge=0.0, le=1.0, description="Share of requests traced (0 = errors only)."
     )
 
-    # --- Restart from the admin screen (sane_core.admin.restart) ---------------
-    app_restart_enabled: bool = Field(
-        default=False,
-        description=(
-            "Let a Sane admin restart the app from the admin screen (env "
-            "APP_RESTART_ENABLED). Turn on only where a supervisor starts the app "
-            "again, such as Docker's restart: unless-stopped; without one the "
-            "button just stops the site."
-        ),
-    )
-
     # --- Plugin host (feature 002-socket-registry-plugin-loader) -----------
     # Comma-separated plugin ids the loader must skip (opt-out flags).
     # Parsed via the ``plugins_disabled`` property.
@@ -332,6 +321,27 @@ class Settings(BaseSettings):
         description=(
             "Comma-separated plugin ids to skip at load (env SANE_PLUGINS_DISABLED). "
             "Skipped plugins stay visible on GET /api/v1/plugins as skipped/disabled."
+        ),
+    )
+    # Plugin switches (sane_core.plugins.switches): how stale a process's
+    # copy of the off list may get before it reads the table again.
+    plugin_switch_refresh_seconds: float = Field(
+        default=5.0,
+        ge=0.0,
+        description=(
+            "Seconds a process keeps its copy of which plugins are switched off "
+            "(env PLUGIN_SWITCH_REFRESH_SECONDS). 0 reads the table on every check."
+        ),
+    )
+    # POST /api/v1/admin/restart ends the server process so its restart policy
+    # brings it back with plugins loaded or unloaded per their switches. Off by
+    # default: without a restart policy the app would stay down.
+    admin_restart_enabled: bool = Field(
+        default=False,
+        description=(
+            "Let super admins restart the server process from the admin pages "
+            "(env ADMIN_RESTART_ENABLED). Needs a restart policy, such as Docker's "
+            "restart: unless-stopped."
         ),
     )
     # Explicit location of the pin-bearing pyproject.toml. Unset → the

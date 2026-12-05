@@ -137,23 +137,6 @@ class ResendCredential(BaseModel):
     from_address: EmailAddress
 
 
-class ImapCredential(BaseModel):
-    """An IMAP mailbox to read mail from, for providers without OAuth.
-
-    Prefer a ``google-oauth`` connection for Gmail. For other providers use an
-    app password where the provider offers one, not the account password.
-    """
-
-    type: Literal[ConnectionType.IMAP] = ConnectionType.IMAP
-    host: str = Field(min_length=1, max_length=255)
-    port: int = Field(default=993, ge=1, le=65535)
-    username: str = Field(min_length=1, max_length=320)
-    password: str = Field(min_length=1, max_length=1000)
-    # tls: TLS from the first byte (usually port 993).
-    # starttls: plain connection upgraded with STARTTLS (usually port 143).
-    security: Literal["tls", "starttls"] = "tls"
-
-
 # Discriminated union: the ``type`` field selects the variant.
 CredentialPayload = Annotated[
     GoogleOAuthCredential
@@ -166,8 +149,7 @@ CredentialPayload = Annotated[
     | SubstackCredential
     | MediumCredential
     | SmtpCredential
-    | ResendCredential
-    | ImapCredential,
+    | ResendCredential,
     Field(discriminator="type"),
 ]
 

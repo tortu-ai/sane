@@ -425,6 +425,20 @@ secret is decrypted with the version it records. To rotate:
 Sane refuses to start with no key at all (outside `ENV=test`), and a startup
 error never prints a key.
 
+**Google access tokens.** A `google-oauth` connection keeps the refresh
+token and the client that minted it, never an access token. Code calling a
+Google API on the owner's behalf asks
+`sane_core.connections.google.google_access_token(db, connection=...)`,
+which runs the refresh grant at Google's token endpoint and keeps the access
+token in the process's memory until a minute before it expires (one refresh
+at a time per connection; reconnecting or deleting drops it). A refresh sets
+`health_status`: `ok` when it works, `failed` with
+`GoogleReconnectNeededError` (409 `connection_reconnect_needed`) when Google
+refuses the refresh token, `degraded` with `GoogleTokenUnavailableError`
+(503 `connection_unavailable`) when Google can't be reached. The access token
+never goes over Sane's API. The Connections page's Test button runs the same
+refresh for a Google connection.
+
 ## Email (`sane_core.email`, no table)
 
 An app sends email with `send_email`, through an email connection:
@@ -550,6 +564,24 @@ reset, not soft-deleted (an exception to rule 9), so their `@example.com`
 addresses are free for the next seed; their audit rows stay. The reset
 writes `demo.wipe` and the seed `demo.seed` to the audit log.
 
+## Plugin switches (`plugin_switches`)
+
+Which plugins an admin switched on or off at `/admin/plugins`
+(`sane_core.plugins.switches`; see `PLUGIN_DEV.md`, "Switching plugins on and
+off"). One row per plugin someone switched; a plugin with no row is on.
+Install-wide, not per group, and switching never deletes a plugin's data.
+
+| Column | Type | Notes |
+|---|---|---|
+| `plugin_id` | `String(64)` | primary key; the plugin's id (its entry-point name) |
+| `is_on` | `Boolean` | |
+| `changed_at` | timestamp | the last change |
+| `changed_by` | `String(36)`, null | FK `users.id`, `SET NULL` when the user goes |
+
+Rows stay when a plugin is switched back on, so the last change stays
+visible. Each change writes `plugin.switched_on` or `plugin.switched_off` to
+the audit log; a restart from the admin pages writes `sane.restart_requested`.
+
 ## Admin pages and API (no new table)
 
 Read and manage routes over the tables above (`sane_core.admin`), and the
@@ -590,7 +622,8 @@ existing routes below.
 The screens: `/admin` lists the pages the user may open, and Settings links
 to the same list under Administration. Users is for Sane admins; Members,
 Audit log and Service keys follow the permissions above in the active group
-(a Sane admin also sees every audit row and the app keys). Users, Members
+(a Sane admin also sees every audit row and the app keys). Plugins is for
+Sane admins. Users, Members
 and Audit log have a Print button and a print stylesheet that drops the
 shell and the paging controls and prints the rows on screen. The pages'
 text is plain English kept at the top of each page file for now; it moves
@@ -698,45 +731,3 @@ Deleting the row brings the file's text back.
 One row per (`language`, `key`) (`uq_translation_overrides_language`). Only a
 Sane super admin reads or changes them, through `/api/v1/i18n/overrides`; each
 worker reloads them every `I18N_OVERRIDES_REFRESH_SECONDS` (60 by default).
-
-## Plugin switches (`plugin_switches`)
-
-Which installed plugins an admin switched off in settings
-(`sane_core.plugins.switches`, docs/PLUGIN_DEV.md). A plugin with no row is on.
-
-| Column | Type | Notes |
-|---|---|---|
-| `plugin_id` | `String(100)`, primary key | the plugin's entry-point name |
-| `enabled` | boolean | false: switched off |
-| `changed_by_id` | FK `users.id`, null | the admin who last changed it |
-| `changed_at` | timestamp | |
-
-Switching off keeps the plugin's own tables and rows; nothing here points at
-them. Audited as `plugin.switched_on` / `plugin.switched_off`.
-
-## Restart requests (`restart_requests`)
-
-One row each time an admin pressed Restart (`sane_core.admin.restart`), so
-the job worker, which checks every minute, knows to restart too.
-
-| Column | Type | Notes |
-|---|---|---|
-| `id` | UUID | |
-| `requested_at` | timestamp, indexed | |
-| `requested_by_id` | FK `users.id`, null | |
-
-Audited as `app.restart_requested`.
-
-## Mailbox connections (`connections`, no new table)
-
-Two pieces for apps that read mail (Helm's mail plugin first):
-
-- `sane_core.connections.google.google_access_token(db, connection)` trades
-  a `google-oauth` connection's refresh token for a short-lived access token,
-  caches it per process, and sets the connection's `health_status` (`failed`
-  when Google refuses the refresh token). Gmail needs a Gmail scope in
-  `OAUTH_CONNECT_GOOGLE_SCOPES`, such as `gmail.modify`.
-- Connection type `imap` (host, port, username, password, `tls` or
-  `starttls`) for mailboxes without OAuth. Use an app password where the
-  provider has one.
-

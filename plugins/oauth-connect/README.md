@@ -64,7 +64,9 @@ lands there with `connected=<provider>&connection_id=<id>` or
 asked for offline access with `prompt=consent`, so a refresh token comes back
 every time; it is stored with the client that minted it, as the store's
 `google-oauth` shape expects. The flow only completes for the signed-in user
-who started it.
+who started it. Code that calls Google for the owner gets a short-lived
+access token from `sane_core.connections.google.google_access_token`, which
+refreshes and caches it (see `core/docs/DATA_MODEL.md`, Connections).
 
 ## Security
 
@@ -90,5 +92,5 @@ All keys are in [`core/.env.example`](../../core/.env.example): `APP_BASE_URL`,
 
 - Microsoft, GitHub and generic OAuth/OIDC accounts: each needs its own
   credential type in the Connections store first.
-- Refreshing access tokens for apps, and revoking at the provider on delete.
+- Revoking at the provider when a connection is deleted.
 - A "Connect Google" button on the Connections page.

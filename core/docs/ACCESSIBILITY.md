@@ -24,6 +24,7 @@ browser's color scheme, which the app follows by default).
 | Members (`/admin/members`) | members, requests to join and open invites; the revoke confirmation |
 | Audit log (`/admin/audit`) | everything; filtered to one group and an action |
 | Service keys (`/admin/keys`) | group and app keys; issuing a key, with the new key shown once |
+| Plugins (`/admin/plugins`) | the plugin list with its switches; a plugin waiting for a restart; the restart confirmation |
 
 The admin tables use plain table markup with a caption, column headers with
 `scope="col"`, and sortable headers as buttons inside the header cell with

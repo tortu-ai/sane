@@ -17,7 +17,6 @@ from sane_core.connections.schemas import (
     ConnectionCreate,
     ConnectionUpdate,
     GithubPatCredential,
-    GoogleOAuthCredential,
     LlmCredential,
 )
 
@@ -314,12 +313,8 @@ async def test_test_connection_returns_ok_for_valid_ciphertext(
         db_session,
         owner=user,
         payload=ConnectionCreate(
-            name="google",
-            credentials=GoogleOAuthCredential(
-                client_id="cid-123",
-                client_secret="csecret-abc",
-                refresh_token="rt-xyz",
-            ),
+            name="github",
+            credentials=GithubPatCredential(token="ghp_ok_1234567890"),
         ),
     )
     await db_session.commit()

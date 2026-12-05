@@ -232,9 +232,10 @@ deploy — see `.env.example` for inline docs):
   without uninstalling them
 - `SANE_PYPROJECT_PATH=<path>` — override where the host reads the
   `[tool.sane.plugins]` pin allow-list
-- `APP_RESTART_ENABLED=true` — turn on the admin Restart button, which
-  unloads plugins switched off in settings. Only behind a supervisor that
-  starts the app again (`restart: unless-stopped` in the compose files)
+- `ADMIN_RESTART_ENABLED=true` — turn on the Restart button at
+  `/admin/plugins`, which unloads plugins switched off in settings. Only
+  behind a supervisor that starts the app again (`restart: unless-stopped`
+  in the compose files)
 
 ### SSO signing key
 

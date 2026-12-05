@@ -1,193 +1,189 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Turning installed plugins off and on from settings, without a redeploy.
+"""Switching plugins on and off from settings, without a redeploy.
 
-An admin switches a plugin off on the admin screen
-(``PUT /api/v1/admin/plugins/{id}``). From then on:
+``SANE_PLUGINS_DISABLED`` turns a plugin off for good, from the deploy. A
+switch turns it off from the admin pages and is kept in
+``sane.plugin_switches``. Switching a plugin off:
 
-* **at once**, in every process: the plugin's API routes answer 404
-  ``plugin_off``, its background jobs do nothing when they come due, and
-  ``GET /api/v1/plugins`` reports it off, so the screens hide its pages;
-* **after a restart**, its code isn't imported at all: the loader skips it
-  (status ``skipped``, reason ``switched_off``), so neither the plugin nor
-  the libraries only it uses are loaded;
-* its **data is kept**: no table is touched. Deleting a plugin's data is a
-  separate step.
+* **stops it at once**: its routes answer 404 ``plugin_off``, its background
+  tasks are skipped when they come up, and ``GET /api/v1/plugins`` reports it
+  off so the screens hide its nav;
+* **keeps its code loaded until the next restart**, because Python can't
+  unload a module: after a restart the loader doesn't import it at all, so its
+  code and its optional dependencies stay out of the process;
+* **keeps its data**: nothing is deleted. Deleting a plugin's data is a
+  separate step that asks first.
 
-Switching it back on works at once for a plugin whose code is still loaded,
-and after a restart for one that was skipped at boot.
+Switching it back on works at once when its code is still loaded; when it
+wasn't loaded at boot, it needs a restart. :func:`restart_required` tells the
+screens which case they are in.
 
-"At once" means within :data:`CACHE_SECONDS`: each process keeps the list of
-switched-off plugins for that long, so a busy route doesn't read the
-database on every request. The process that saves a change forgets its copy
-straight away.
+Only plugins from outside sane-core can be switched: sane-core's built-ins
+(sign-in among them) are shared code and stay on, short of
+``SANE_PLUGINS_DISABLED``.
 
-Plugins built into sane-core (oauth-connect, which carries sign-in, and the
-Design Agent) can't be switched here: turning sign-in off from a screen could
-lock every admin out. ``SANE_PLUGINS_DISABLED`` still turns them off at boot.
+Each process keeps the off list in memory and reads it again from the
+database when it is older than ``PLUGIN_SWITCH_REFRESH_SECONDS``, so a change
+made in one web worker reaches the other workers and the job worker within
+that time. The process that makes the change sees it at once.
 """
 
 from __future__ import annotations
 
-import functools
-import inspect
+import asyncio
 import logging
 import time
-from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any
 
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from sane_core.audit.service import record_audit
+from sane_core.auth.models import User
+from sane_core.config import get_settings
+from sane_core.errors import SaneError
 from sane_core.plugins.models import PluginSwitch
 
 logger = logging.getLogger(__name__)
 
-#: How long a process trusts its copy of the switched-off list, in seconds.
-CACHE_SECONDS = 2.0
+_OFF_SQL = "SELECT plugin_id FROM sane.plugin_switches WHERE NOT is_on"
 
-_SELECT_OFF_STMT = text("SELECT plugin_id FROM sane.plugin_switches WHERE enabled IS false")
-_SELECT_OFF = _SELECT_OFF_STMT.text  # the same SQL, for the sync driver at boot
-
-# The process's copy: when it was read (monotonic seconds) and what it said.
-_CACHE: dict[str, Any] = {"at": None, "off": frozenset()}
+# The process's view of the off list: which ids, and when it was read
+# (``time.monotonic()``; 0.0 = never read).
+_CACHE: dict[str, object] = {"off": frozenset(), "read_at": 0.0}
 
 
-class PluginOffError(Exception):
-    """A switched-off plugin was asked to do something."""
+class PluginOffError(SaneError):
+    """A request reached a plugin that an admin switched off."""
+
+    slug = "plugin_off"
+    status = 404
 
 
-def forget_cache() -> None:
-    """Drop this process's copy, so the next check reads the database."""
-    _CACHE["at"] = None
+class PluginNotSwitchableError(SaneError):
+    """The plugin can't be switched from settings (a sane-core built-in, or unknown)."""
+
+    slug = "plugin_not_switchable"
+    status = 409
 
 
-def _fresh() -> bool:
-    at = _CACHE["at"]
-    return at is not None and time.monotonic() - at < CACHE_SECONDS
+# ---------------------------------------------------------------------------
+# Reading the off list
+# ---------------------------------------------------------------------------
+
+
+def read_off_ids_sync(database_url: str | None = None) -> frozenset[str]:
+    """Read the switched-off plugin ids straight from the database.
+
+    Synchronous on purpose: the loader runs while the app is being built,
+    before any event loop, and the job worker's sync tasks run in threads.
+    When the table can't be read (no database yet, the migration not run), it
+    logs and answers "none off": the route gate reads again on the first
+    request, so a plugin switched off is still stopped there.
+    """
+    import psycopg  # noqa: PLC0415 — only needed here; psycopg ships with sane-core
+
+    from sane_core.jobs.conninfo import conninfo_from_database_url  # noqa: PLC0415
+
+    url = database_url or get_settings().database_url
+    try:
+        conninfo = conninfo_from_database_url(url, schema=None)
+        with psycopg.connect(conninfo, connect_timeout=5) as conn:
+            rows = conn.execute(_OFF_SQL).fetchall()
+    except Exception as exc:
+        logger.info("plugin.switches.unreadable error=%s", type(exc).__name__)
+        return frozenset()
+    return frozenset(str(row[0]) for row in rows)
+
+
+def _refresh_seconds() -> float:
+    return float(get_settings().plugin_switch_refresh_seconds)
 
 
 def _store(off: frozenset[str]) -> frozenset[str]:
-    _CACHE["at"] = time.monotonic()
     _CACHE["off"] = off
+    _CACHE["read_at"] = time.monotonic()
     return off
 
 
-async def switched_off_ids(db: AsyncSession | None = None) -> frozenset[str]:
-    """The ids of every plugin an admin has switched off.
+def _stale() -> bool:
+    read_at = float(_CACHE["read_at"])  # type: ignore[arg-type]
+    return read_at == 0.0 or time.monotonic() - read_at >= _refresh_seconds()
 
-    Reads the database at most once every :data:`CACHE_SECONDS` per process.
-    When the database can't be read (the table isn't there yet before the
-    migration, or Postgres is down), the last answer stands and a warning is
-    logged: a read error never turns a plugin on or off by itself.
+
+def off_ids_sync() -> frozenset[str]:
+    """The off list, read again when stale (for sync code: the worker's sync tasks)."""
+    if _stale():
+        return _store(read_off_ids_sync())
+    return _CACHE["off"]  # type: ignore[return-value]
+
+
+async def off_ids() -> frozenset[str]:
+    """The off list, read again in a thread when stale."""
+    if _stale():
+        return _store(await asyncio.to_thread(read_off_ids_sync))
+    return _CACHE["off"]  # type: ignore[return-value]
+
+
+async def is_switched_off(plugin_id: str) -> bool:
+    """True when an admin has switched ``plugin_id`` off."""
+    return plugin_id in await off_ids()
+
+
+def remember_boot_read(off: frozenset[str]) -> None:
+    """Keep the loader's boot-time read, so the first request doesn't read again."""
+    _store(off)
+
+
+# ---------------------------------------------------------------------------
+# Changing a switch
+# ---------------------------------------------------------------------------
+
+
+async def switch_states(db: AsyncSession) -> dict[str, PluginSwitch]:
+    """Every switch row, by plugin id (a plugin with no row is on)."""
+    rows = (await db.execute(select(PluginSwitch))).scalars().all()
+    return {row.plugin_id: row for row in rows}
+
+
+async def set_switch(db: AsyncSession, plugin_id: str, *, on: bool, actor: User) -> PluginSwitch:
+    """Switch ``plugin_id`` on or off, write an audit row, and update this process.
+
+    The caller checks the plugin may be switched (:func:`is_switchable`).
+    Switching to the state it is already in changes nothing and writes no
+    audit row.
     """
-    if _fresh():
-        return _CACHE["off"]
-    try:
-        if db is not None:
-            rows = (await db.execute(_SELECT_OFF_STMT)).scalars().all()
-        else:
-            from sane_core.database import get_engine  # noqa: PLC0415 — engine is built lazily
-
-            async with get_engine().connect() as conn:
-                rows = (await conn.execute(_SELECT_OFF_STMT)).scalars().all()
-    except Exception as exc:  # a read error keeps the last answer
-        logger.warning("plugin.switches_unreadable reason=%s", type(exc).__name__)
-        return _CACHE["off"]
-    return _store(frozenset(rows))
-
-
-def switched_off_ids_sync(database_url: str) -> frozenset[str]:
-    """:func:`switched_off_ids` for code that can't await (boot, sync jobs).
-
-    Opens one short psycopg connection (the driver the job queue uses).
-    Answers the empty set, with a warning, when the database can't be read.
-    """
-    if _fresh():
-        return _CACHE["off"]
-    try:
-        import psycopg  # noqa: PLC0415 — only needed here
-
-        from sane_core.jobs.conninfo import conninfo_from_database_url  # noqa: PLC0415
-
-        conninfo = conninfo_from_database_url(database_url)
-        with psycopg.connect(conninfo, connect_timeout=5) as conn:
-            rows = [row[0] for row in conn.execute(_SELECT_OFF).fetchall()]
-    except Exception as exc:  # a read error keeps the last answer
-        logger.warning("plugin.switches_unreadable reason=%s", type(exc).__name__)
-        return _CACHE["off"]
-    return _store(frozenset(rows))
-
-
-async def is_on(plugin_id: str) -> bool:
-    """Whether ``plugin_id`` is on (not switched off in settings)."""
-    return plugin_id not in await switched_off_ids()
-
-
-async def set_switch(
-    db: AsyncSession, *, plugin_id: str, enabled: bool, changed_by_id: str | None
-) -> PluginSwitch:
-    """Save one plugin's switch and forget this process's copy.
-
-    The caller commits (the request's session does) and records the audit
-    event; the admin route does both.
-    """
-    row = (
-        await db.execute(select(PluginSwitch).where(PluginSwitch.plugin_id == plugin_id))
-    ).scalar_one_or_none()
+    row = await db.get(PluginSwitch, plugin_id)
+    was_on = True if row is None else row.is_on
     if row is None:
-        row = PluginSwitch(plugin_id=plugin_id, enabled=enabled, changed_by_id=changed_by_id)
+        row = PluginSwitch(plugin_id=plugin_id, is_on=on, changed_by=actor.id)
         db.add(row)
+    elif row.is_on == on:
+        return row
     else:
-        row.enabled = enabled
-        row.changed_by_id = changed_by_id
+        row.is_on = on
         row.changed_at = datetime.now(UTC)
+        row.changed_by = actor.id
     await db.flush()
-    forget_cache()
+    if was_on != on:
+        await record_audit(
+            db,
+            action="plugin.switched_on" if on else "plugin.switched_off",
+            actor=actor,
+            target_kind="plugin",
+            target_id=plugin_id,
+        )
+    off = set(_CACHE["off"])  # type: ignore[arg-type]
+    if on:
+        off.discard(plugin_id)
+    else:
+        off.add(plugin_id)
+    _store(frozenset(off))
+    logger.info("plugin.switched id=%s on=%s", plugin_id, on)
     return row
 
 
-def guard_task(plugin_id: str, func: Callable[..., Any]) -> Callable[..., Any]:
-    """Wrap a plugin's job function so it does nothing while the plugin is off.
-
-    The job still comes due (procrastinate keeps its schedule) and finishes
-    at once with ``None``, logged as ``plugin.job_skipped``; nothing is lost
-    and nothing piles up. Async functions stay async, so the worker runs
-    them the same way.
-    """
-    if getattr(func, "__sane_plugin_guard__", None) == plugin_id:
-        return func
-
-    if inspect.iscoroutinefunction(func):
-
-        @functools.wraps(func)
-        async def guarded_async(*args: Any, **kwargs: Any) -> Any:
-            if not await is_on(plugin_id):
-                logger.info("plugin.job_skipped id=%s reason=switched_off", plugin_id)
-                return None
-            return await func(*args, **kwargs)
-
-        guarded_async.__sane_plugin_guard__ = plugin_id  # type: ignore[attr-defined]
-        return guarded_async
-
-    @functools.wraps(func)
-    def guarded_sync(*args: Any, **kwargs: Any) -> Any:
-        from sane_core.config import get_settings  # noqa: PLC0415
-
-        if plugin_id in switched_off_ids_sync(get_settings().database_url):
-            logger.info("plugin.job_skipped id=%s reason=switched_off", plugin_id)
-            return None
-        return func(*args, **kwargs)
-
-    guarded_sync.__sane_plugin_guard__ = plugin_id  # type: ignore[attr-defined]
-    return guarded_sync
-
-
-def reset_for_testing(off: frozenset[str] | None = None) -> None:
-    """Forget the cache, or (with ``off``) pin it to a fixed answer for a test."""
-    if off is None:
-        forget_cache()
-        _CACHE["off"] = frozenset()
-    else:
-        _store(off)
-        _CACHE["at"] = float("inf")
+def reset_for_testing() -> None:
+    """Forget the cached off list."""
+    _CACHE["off"] = frozenset()
+    _CACHE["read_at"] = 0.0

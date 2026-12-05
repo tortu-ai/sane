@@ -5,9 +5,7 @@
  * skipped, and incompatible (feature 002). Anything rendering nav/sidebar
  * entries MUST filter on `status.state === "loaded"`; use
  * `listLoadedPlugins()` (or `loadedPlugins()` on an already-fetched list)
- * rather than iterating the raw response. A plugin switched off in settings
- * (`switch.on === false`) is left out too: its routes already answer 404
- * `plugin_off`, even while its code stays loaded until a restart.
+ * rather than iterating the raw response.
  */
 
 import { api } from "./client";
@@ -52,17 +50,6 @@ export interface PluginStatusPublic {
   error: string | null;
 }
 
-/**
- * A plugin's on/off switch (admin settings). `restart_needed`: the switch
- * changed but the code loads or unloads only at the next restart.
- */
-export interface PluginSwitchPublic {
-  on: boolean;
-  /** False for plugins built into sane-core. */
-  switchable: boolean;
-  restart_needed: boolean;
-}
-
 export interface PluginManifestPublic {
   id: string;
   name: string;
@@ -75,13 +62,6 @@ export interface PluginManifestPublic {
   fulfills: SocketBindingPublic[];
   targets: TargetDescriptorPublic[];
   status: PluginStatusPublic;
-  /** Absent from servers before the switch existed: treat as on. */
-  switch?: PluginSwitchPublic;
-}
-
-/** Whether a plugin is loaded and not switched off in settings. */
-export function isRenderable(plugin: PluginManifestPublic): boolean {
-  return plugin.status.state === "loaded" && plugin.switch?.on !== false;
 }
 
 /** Every discovered plugin, including failed/skipped/incompatible rows. */
@@ -93,7 +73,7 @@ export function listPlugins(): Promise<PluginManifestPublic[]> {
 export function loadedPlugins(
   plugins: PluginManifestPublic[],
 ): PluginManifestPublic[] {
-  return plugins.filter(isRenderable);
+  return plugins.filter((plugin) => plugin.status.state === "loaded");
 }
 
 /** Only plugins safe to render in nav/sidebar: `status.state === "loaded"`. */

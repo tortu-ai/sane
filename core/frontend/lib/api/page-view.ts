@@ -8,7 +8,7 @@
  */
 
 import { api } from "./client";
-import { isRenderable, type PluginManifestPublic } from "./plugins";
+import type { PluginManifestPublic } from "./plugins";
 
 export interface HeadingBlock {
   type: "heading";
@@ -114,7 +114,7 @@ export function resolvePluginForPath(
 ): PluginManifestPublic | null {
   let best: { plugin: PluginManifestPublic; prefix: string } | null = null;
   for (const plugin of plugins) {
-    if (!isRenderable(plugin)) continue;
+    if (plugin.status.state !== "loaded") continue;
     for (const binding of plugin.fulfills) {
       if (
         binding.socket !== "core/page-view" ||

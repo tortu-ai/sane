@@ -126,45 +126,6 @@ uv add sane-plugin-publish==0.1.0      # install the distribution
 Installed-but-unpinned → visibly `skipped`. Pinned-but-uninstalled → hard
 `plugin.missing` startup failure.
 
-## Switching a plugin on and off (admin settings)
-
-The pin table decides what *may* load. An admin can also switch an installed
-plugin off in the app's settings, without a deploy:
-
-| Route (Sane super admin) | Does |
-|---|---|
-| `GET /api/v1/admin/plugins` | every discovered plugin with its `switch` |
-| `PUT /api/v1/admin/plugins/{id}` | `{"on": false}` or `{"on": true}`; audited as `plugin.switched_off` / `plugin.switched_on` |
-| `GET` / `POST /api/v1/admin/restart` | whether the Restart button works here; restart the app |
-
-What switching off does:
-
-- **At once:** the plugin's routes answer 404 `plugin_off`, its jobs do
-  nothing when they come up, and it drops out of `GET /api/v1/plugins`
-  for the screens (`switch.on` is false). Each process rereads the switches
-  at most every 2 seconds.
-- **At the next restart:** the code isn't imported at all (`skipped`,
-  reason `switched_off`). `switch.restart_needed` tells the screens to say
-  "the code stays loaded until a restart".
-- **Never:** the plugin's tables and rows are kept. Deleting a plugin's data
-  is a separate step.
-- **Not for built-ins:** plugins inside sane-core (such as `oauth-connect`)
-  can't be switched in settings (409 `built_in`); use `SANE_PLUGINS_DISABLED`.
-
-Switching on again works the same way the other round: routes and jobs come
-back at once if the code is still loaded, otherwise after a restart.
-
-The Restart button (`POST /api/v1/admin/restart`) is off unless
-`APP_RESTART_ENABLED` is true, because it only works where a supervisor
-starts the app again (Sane's compose files use `restart: unless-stopped`).
-The web process stops itself a moment after answering 202; the job worker
-checks once a minute and stops itself too. Keep uvicorn at one worker per
-container (Sane's default).
-
-What a plugin author needs to do: nothing. Keep request handling inside the
-plugin's own routes and jobs, and the switch covers it. Code another plugin
-imports directly (shared code) isn't stopped by the switch.
-
 ## Dev loop against a substrate checkout
 
 The sane-plugins monorepo is a uv workspace whose root `[tool.uv.sources]`
@@ -209,6 +170,43 @@ sane-core's `[tool.pytest.ini_options]`), the conformance matrix, and
 manifest-shape tests (instantiate the plugin class directly — no running app).
 Loader integration is tested once, in sane-core's suite, via the real
 installed packages; plugin suites do not re-test the host.
+
+## Switching plugins on and off
+
+An app turns a plugin on by pinning it. After that, a super admin can switch
+it off and on again at `/admin/plugins` (`GET /api/v1/admin/plugins`,
+`PUT /api/v1/admin/plugins/{id}` with `{"on": false}`), with no redeploy.
+The switches live in `sane.plugin_switches` (`sane_core.plugins.switches`).
+
+| | Switched off | Switched back on |
+|---|---|---|
+| Routes | 404 `plugin_off` at once, before any plugin code runs | answer again at once, if the code is loaded |
+| Background tasks | skipped when they come up | run again |
+| Screens | `GET /api/v1/plugins` reports `status.switched_off` and an empty `nav` | nav back |
+| Code and its dependencies | stay loaded until the next restart; after it, not imported | loaded at the next restart if they weren't |
+| Data | kept; deleting it is a separate step that asks first | as it was |
+
+`restart_required` on each row of `GET /api/v1/admin/plugins` says when the
+switch and the loaded code disagree. With `ADMIN_RESTART_ENABLED=true`,
+`POST /api/v1/admin/restart` ends the server process gracefully so its
+restart policy (Docker's `restart: unless-stopped`) brings it back; without a
+restart policy the app would stay down, so it is off by default. It restarts
+the web process; the job worker keeps skipping the plugin's tasks until the
+next deploy restarts it.
+
+What a plugin needs to do: nothing. Keep optional dependencies in the
+plugin's own distribution (or an extra) so they are only imported with it, and
+keep shared code in a package the app imports itself, so switching a plugin
+off never takes shared code with it.
+
+Only plugins from outside sane-core can be switched. sane-core's built-ins
+(sign-in among them) are shared code and stay on; `SANE_PLUGINS_DISABLED`
+still turns them off from the deploy. A plugin the deploy turned off or didn't
+pin can't be switched on from settings.
+
+Each process keeps its copy of the switches for `PLUGIN_SWITCH_REFRESH_SECONDS`
+(default 5), so a change reaches every web worker and the job worker within
+that time.
 
 ## Credentials
 
