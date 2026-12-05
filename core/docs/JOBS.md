@@ -69,7 +69,9 @@ queue.
 
 A plugin returns a fresh blueprint from `job_blueprint()`; its tasks are
 added under the plugin's id, but only while the plugin is loaded (pinned and
-not in `SANE_PLUGINS_DISABLED`). Build the blueprint inside the method: a
+not in `SANE_PLUGINS_DISABLED`). While an admin has the plugin switched off
+at `/admin/plugins`, its tasks are skipped when they come up (the job ends
+without running them). Build the blueprint inside the method: a
 blueprint can join one job app only, and the method is the place to read
 the plugin's settings.
 

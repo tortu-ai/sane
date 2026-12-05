@@ -53,13 +53,16 @@ class TargetDescriptorPublic(BaseModel):
 class PluginStatusPublic(BaseModel):
     """Per-plugin boot outcome (ADR_S0013 §5).
 
-    ``reason`` only for ``skipped``: ``not_pinned`` | ``disabled``.
-    ``error`` is a secret-free summary; full tracebacks stay in server logs.
+    ``reason`` only for ``skipped``: ``not_pinned`` | ``disabled`` |
+    ``switched_off``. ``error`` is a secret-free summary; full tracebacks stay
+    in server logs. ``state`` is what happened at boot; ``switched_off`` is
+    whether an admin has the plugin off now (its nav is then empty).
     """
 
     state: Literal["loaded", "failed", "skipped", "incompatible"]
     reason: str | None = None
     error: str | None = None
+    switched_off: bool = False
 
 
 class PluginManifestPublic(BaseModel):

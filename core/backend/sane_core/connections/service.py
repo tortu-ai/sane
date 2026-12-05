@@ -293,6 +293,9 @@ async def delete_connection(
     )
     await db.delete(connection)
     await db.flush()
+    from sane_core.connections.google import forget_access_token  # noqa: PLC0415 — cycle
+
+    forget_access_token(connection.id)
 
 
 # ---------------------------------------------------------------------------

@@ -425,6 +425,20 @@ secret is decrypted with the version it records. To rotate:
 Sane refuses to start with no key at all (outside `ENV=test`), and a startup
 error never prints a key.
 
+**Google access tokens.** A `google-oauth` connection keeps the refresh
+token and the client that minted it, never an access token. Code calling a
+Google API on the owner's behalf asks
+`sane_core.connections.google.google_access_token(db, connection=...)`,
+which runs the refresh grant at Google's token endpoint and keeps the access
+token in the process's memory until a minute before it expires (one refresh
+at a time per connection; reconnecting or deleting drops it). A refresh sets
+`health_status`: `ok` when it works, `failed` with
+`GoogleReconnectNeededError` (409 `connection_reconnect_needed`) when Google
+refuses the refresh token, `degraded` with `GoogleTokenUnavailableError`
+(503 `connection_unavailable`) when Google can't be reached. The access token
+never goes over Sane's API. The Connections page's Test button runs the same
+refresh for a Google connection.
+
 ## Email (`sane_core.email`, no table)
 
 An app sends email with `send_email`, through an email connection:
@@ -550,6 +564,24 @@ reset, not soft-deleted (an exception to rule 9), so their `@example.com`
 addresses are free for the next seed; their audit rows stay. The reset
 writes `demo.wipe` and the seed `demo.seed` to the audit log.
 
+## Plugin switches (`plugin_switches`)
+
+Which plugins an admin switched on or off at `/admin/plugins`
+(`sane_core.plugins.switches`; see `PLUGIN_DEV.md`, "Switching plugins on and
+off"). One row per plugin someone switched; a plugin with no row is on.
+Install-wide, not per group, and switching never deletes a plugin's data.
+
+| Column | Type | Notes |
+|---|---|---|
+| `plugin_id` | `String(64)` | primary key; the plugin's id (its entry-point name) |
+| `is_on` | `Boolean` | |
+| `changed_at` | timestamp | the last change |
+| `changed_by` | `String(36)`, null | FK `users.id`, `SET NULL` when the user goes |
+
+Rows stay when a plugin is switched back on, so the last change stays
+visible. Each change writes `plugin.switched_on` or `plugin.switched_off` to
+the audit log; a restart from the admin pages writes `sane.restart_requested`.
+
 ## Admin pages and API (no new table)
 
 Read and manage routes over the tables above (`sane_core.admin`), and the
@@ -590,7 +622,8 @@ existing routes below.
 The screens: `/admin` lists the pages the user may open, and Settings links
 to the same list under Administration. Users is for Sane admins; Members,
 Audit log and Service keys follow the permissions above in the active group
-(a Sane admin also sees every audit row and the app keys). Users, Members
+(a Sane admin also sees every audit row and the app keys). Plugins is for
+Sane admins. Users, Members
 and Audit log have a Print button and a print stylesheet that drops the
 shell and the paging controls and prints the rows on screen. The pages'
 text is plain English kept at the top of each page file for now; it moves

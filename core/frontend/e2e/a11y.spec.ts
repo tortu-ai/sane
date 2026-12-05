@@ -306,5 +306,13 @@ for (const theme of THEMES) {
       await expect(shown.getByLabel("Service key")).toHaveValue(/^sane_/);
       await expectNoViolations(page, testInfo, "admin-keys-issued");
     });
+
+    test("admin, plugins", async ({ page }, testInfo) => {
+      await page.goto("/admin/plugins");
+      await expect(page.getByRole("heading", { name: "Plugins", level: 1 })).toBeVisible();
+      await expect(page.getByText("Switching a plugin off keeps its data.")).toBeVisible();
+      await expectTheme(page, theme);
+      await expectNoViolations(page, testInfo, "admin-plugins");
+    });
   });
 }
