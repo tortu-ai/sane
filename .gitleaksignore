@@ -27,7 +27,3 @@ a3b40c53a7c967ff73eae5dcdf245eb9b152e384:core/backend/tests/test_observability.p
 b0f596c32df17d27409aa4eda4021820ab3152e5:core/backend/tests/test_security_ratelimit.py:generic-api-key:47
 b0f596c32df17d27409aa4eda4021820ab3152e5:core/backend/tests/test_security_ratelimit.py:generic-api-key:49
 b0f596c32df17d27409aa4eda4021820ab3152e5:core/backend/tests/test_security_ratelimit.py:generic-api-key:82
-# Not a secret: a licence name ("LGPL-2.1-or-later") under the dict key
-# "libkeyutils" in the image licence check; the code no longer has it as a
-# literal, but the commit stays in PR #54's history.
-eef863ede0f8f91f74ea2b6a68610fe8bba61e67:core/deploy/docker/image_check.py:generic-api-key:113
