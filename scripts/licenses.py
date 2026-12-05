@@ -36,6 +36,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FRONTENDS = ["core/frontend"]
 NOTICES_FILE = ROOT / "THIRD_PARTY_NOTICES"
+# Third-party data shipped inside Sane's own packages: (the file, its licence
+# file, the licence). Each licence file starts with where the data came from.
+BUNDLED_DATA = [
+    (
+        "core/backend/sane_core/auth/data/common_passwords.txt",
+        "core/backend/sane_core/auth/data/common_passwords.LICENSE",
+        "MIT",
+    ),
+]
 PIP_LICENSES = ["uv", "run", "--frozen", "--package", "sane-core", "pip-licenses"]
 
 # --- licence rule (keep in step with .github/workflows/ci-licenses.yml) -----
@@ -293,7 +302,7 @@ def cmd_notices(args: argparse.Namespace) -> int:
         "licence. This file lists the runtime dependencies of the Python",
         "workspace (cli, core/backend, plugins/maps) and the production",
         "dependencies of core/frontend, with the licence and notice files each",
-        "package ships.",
+        "package ships, and the third-party data files Sane bundles.",
         "",
         "Written by `python3 scripts/licenses.py notices`. Do not edit by hand.",
         "",
@@ -318,6 +327,11 @@ def cmd_notices(args: argparse.Namespace) -> int:
         ]
         out.append("")
         out += [_block(r, texts(r), seen) for r in rows]
+    out += ["=" * 78, f"Bundled data ({len(BUNDLED_DATA)})", "=" * 78, ""]
+    out += [f"  {data}  {licence}" for data, _notice, licence in BUNDLED_DATA]
+    out.append("")
+    for data, notice, _licence in BUNDLED_DATA:
+        out += ["-" * 78, data, "", (ROOT / notice).read_text().rstrip("\n"), ""]
     text = "\n".join(out).rstrip("\n") + "\n"
 
     target = Path(args.output) if args.output else NOTICES_FILE

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { ThemeToggle } from "@tortu-ai/sane-ui/theme";
 
+import { PasswordSection } from "@/components/account/Password_Section";
 import { ProfilePicture } from "@/components/account/Profile_Picture";
 import { TwoStepSection } from "@/components/account/Two_Step_Section";
 import { YourDataSection } from "@/components/account/Your_Data_Section";
@@ -19,7 +20,7 @@ import { useAuthStore } from "@/lib/stores/auth";
  * User account / settings page.
  *
  * Houses personal preferences including the profile picture, language,
- * appearance and two-step sign-in, and the user's own data (export it, or
+ * password, appearance and two-step sign-in, and the user's own data (export it, or
  * delete it with the account). Platform-level settings (modules, connections,
  * security) live on /settings.
  */
@@ -65,6 +66,8 @@ export default function AccountPage() {
       </section>
 
       <LanguageSection />
+
+      <PasswordSection />
 
       {/* Two-step sign-in (useSearchParams needs a Suspense boundary) */}
       <Suspense fallback={null}>

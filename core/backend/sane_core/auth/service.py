@@ -27,7 +27,9 @@ from pwdlib.hashers.bcrypt import BcryptHasher
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from sane_core.audit.service import record_audit
 from sane_core.auth.models import ExternalIdentity, Session, TotpAuthenticator, User
+from sane_core.auth.passwords import check_new_password
 from sane_core.auth.signup import check_signup_allowed
 from sane_core.config import get_settings
 from sane_core.errors import SaneError
@@ -88,6 +90,95 @@ def verify_password(plain_password: str, hashed_password: str | None) -> bool:
     """Return True if the plain password matches the stored hash."""
     ok, _ = verify_and_upgrade_password(plain_password, hashed_password)
     return ok
+
+
+# ---------------------------------------------------------------------------
+# Changing a password
+# ---------------------------------------------------------------------------
+
+
+class NoPasswordError(SaneError):
+    """The account signs in without a password (Google, Microsoft or an email link)."""
+
+    slug = "no_password"
+    status = 409
+
+    def __init__(self) -> None:
+        super().__init__(key="sane.error.no_password")
+
+
+class WrongPasswordError(SaneError):
+    """The current password given with a password change isn't the account's.
+
+    403, not 401: the caller is signed in, and a 401 would sign them out of
+    the screens.
+    """
+
+    slug = "wrong_password"
+    status = 403
+
+    def __init__(self) -> None:
+        super().__init__(key="sane.error.wrong_password")
+
+
+async def change_password(
+    db: AsyncSession,
+    user: User,
+    *,
+    current_password: str,
+    new_password: str,
+    keep_session: Session,
+) -> int:
+    """Change *user*'s password; return how many of their other sessions ended.
+
+    Checks *current_password* against the stored hash the way sign-in does
+    (Argon2id, or a legacy bcrypt hash), then the new password's rules
+    (:func:`sane_core.auth.passwords.check_new_password`), stores an
+    Argon2id hash of *new_password*, and ends every session of the user
+    except *keep_session* (the one making the change), pending two-step
+    sessions included. Records ``user.password.change``.
+
+    Raises :class:`NoPasswordError` for an account with no password,
+    :class:`WrongPasswordError` when *current_password* is wrong (nothing
+    changes; the caller records ``user.password.change_fail`` with
+    :func:`record_failed_password_change`), and
+    :class:`~sane_core.auth.passwords.CommonPasswordError` for a common new
+    password.
+    """
+    if not user.hashed_password:
+        raise NoPasswordError
+    ok, _ = verify_and_upgrade_password(current_password, user.hashed_password)
+    if not ok:
+        raise WrongPasswordError
+    check_new_password(new_password)
+    user.hashed_password = hash_password(new_password)
+    ended = await db.execute(
+        delete(Session).where(Session.user_id == user.id, Session.id != keep_session.id)
+    )
+    await db.flush()
+    await record_audit(
+        db,
+        action="user.password.change",
+        actor=user,
+        target_kind="user",
+        target_id=user.id,
+        details={"other_sessions_ended": ended.rowcount},
+    )
+    # The bulk delete bypasses the ORM; reload the user's sessions so the
+    # identity map matches the database.
+    await db.refresh(user, attribute_names=["sessions"])
+    return ended.rowcount
+
+
+async def record_failed_password_change(db: AsyncSession, user: User) -> None:
+    """Record a password change refused for a wrong current password."""
+    await record_audit(
+        db,
+        action="user.password.change_fail",
+        actor=user,
+        target_kind="user",
+        target_id=user.id,
+    )
 
 
 # ---------------------------------------------------------------------------

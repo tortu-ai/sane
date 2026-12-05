@@ -5,7 +5,7 @@ It depends on the third-party packages below, each under its own
 licence. This file lists the runtime dependencies of the Python
 workspace (cli, core/backend, plugins/maps) and the production
 dependencies of core/frontend, with the licence and notice files each
-package ships.
+package ships, and the third-party data files Sane bundles.
 
 Written by `python3 scripts/licenses.py notices`. Do not edit by hand.
 
@@ -18312,3 +18312,50 @@ License: MIT
 URL: https://github.com/wooorm/zwitch#readme
 
 [license] Same text as comma-separated-tokens 2.0.3 above.
+
+==============================================================================
+Bundled data (1)
+==============================================================================
+
+  core/backend/sane_core/auth/data/common_passwords.txt  MIT
+
+------------------------------------------------------------------------------
+core/backend/sane_core/auth/data/common_passwords.txt
+
+common_passwords.txt
+
+Source:   SecLists, Passwords/Common-Credentials/xato-net-10-million-passwords-100000.txt
+          https://github.com/danielmiessler/SecLists
+          (the 100,000 most common passwords of Mark Burnett's 10 million
+          passwords data set, most common first)
+Fetched:  2026-12-05, from the master branch
+          SHA-256 of the file as fetched:
+          1472aafa2561df5e3293aee252aee3ca660c12b399a283cf808bb01b39be388b
+Changed:  kept only the lines of 8 or more characters (Sane's minimum
+          password length), in their original order: 39,329 lines.
+          awk 'length($0) >= 8' xato-net-10-million-passwords-100000.txt
+          SHA-256 of common_passwords.txt:
+          e3c586dbac096520390029100887041c1568692cfe97bb17b0e444e429e00110
+Licence:  MIT (SecLists' licence, below)
+
+MIT License
+
+Copyright (c) 2018 Daniel Miessler
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

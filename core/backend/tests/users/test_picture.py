@@ -282,6 +282,7 @@ def test_garbage_is_refused(data: bytes) -> None:
         process_picture(data)
 
 
+@pytest.mark.asvs("V5.2.2")
 def test_a_format_outside_the_list_is_refused() -> None:
     out = io.BytesIO()
     Image.new("RGB", (20, 20)).save(out, "BMP")
@@ -317,6 +318,7 @@ async def test_a_new_user_has_no_picture(client: AsyncClient) -> None:
     assert response.json()["error"] == "not_found"
 
 
+@pytest.mark.asvs("V5.3.1")
 async def test_upload_then_fetch_both_sizes(
     client: AsyncClient, db_session: AsyncSession, media_dir: Path
 ) -> None:
@@ -384,6 +386,7 @@ async def test_png_upload_with_a_lying_name_and_type(client: AsyncClient) -> Non
     assert response.status_code == 200, response.text
 
 
+@pytest.mark.asvs("V5.2.2")
 async def test_garbage_upload_is_refused_in_the_envelope(
     client: AsyncClient, media_dir: Path
 ) -> None:
@@ -405,6 +408,7 @@ async def test_upload_without_a_file_part(client: AsyncClient) -> None:
     assert response.json()["error"] == "picture_missing"
 
 
+@pytest.mark.asvs("V5.2.1")
 async def test_oversized_upload_is_refused(client: AsyncClient, media_dir: Path) -> None:
     await _register(client)
     response = await _upload(client, b"\x00" * (MAX_UPLOAD_BYTES + 1))
@@ -424,6 +428,7 @@ async def test_oversized_upload_is_refused(client: AsyncClient, media_dir: Path)
     assert _stored_files(media_dir) == set()
 
 
+@pytest.mark.asvs("V5.2.1")
 async def test_too_many_pixels_upload(client: AsyncClient) -> None:
     await _register(client)
     out = io.BytesIO()

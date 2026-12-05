@@ -128,6 +128,21 @@
         "machineTranslated": "Este idioma lo tradujo una máquina y aún se está revisando.",
         "example": "Ejemplo: {date} · {number}"
       },
+      "password": {
+        "title": "Contraseña",
+        "subtitle": "Cambia la contraseña con la que inicias sesión.",
+        "current": "Contraseña actual",
+        "new": "Contraseña nueva",
+        "newHelp": "Al menos {min} caracteres. Sirve cualquier carácter; se rechazan las contraseñas muy comunes.",
+        "confirm": "Repite la contraseña nueva",
+        "mismatch": "Las dos contraseñas nuevas no coinciden.",
+        "submit": "Cambiar contraseña",
+        "saving": "Cambiando…",
+        "changed": "Se cambió tu contraseña.",
+        "changedSignedOut": "Se cambió tu contraseña y se cerró tu sesión en tus otros dispositivos.",
+        "tooMany": "Demasiados intentos. Espera un minuto e inténtalo de nuevo.",
+        "failed": "No se pudo cambiar tu contraseña. Inténtalo de nuevo."
+      },
       "appearance": {
         "title": "Apariencia",
         "subtitle": "Elige cómo se ve Sane para ti.",
