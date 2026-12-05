@@ -522,7 +522,9 @@ update or delete a row. `record_audit` drops any `details` key whose name
 looks like a secret and refuses details over 2000 characters.
 
 Sane records these today: `user.profile.update`, `user.delete`,
-`user.data.export`, `user.data.delete`,
+`user.data.export`, `user.data.delete`, `user.password.change` (with how
+many other sessions it ended), `user.password.change_fail` (a wrong current
+password),
 `connection.create`, `connection.update`, `connection.delete`,
 `connections.rotate_keys`, `service_key.issue`, `service_key.revoke`,
 `membership.request`, `membership.approve`, `membership.decline`,
