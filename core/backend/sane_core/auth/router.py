@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Authentication routes — /providers, /register, /login, /logout, /me.
 
-``PATCH /me`` changes the caller's own profile (display name, language).
+``PATCH /me`` changes the caller's own profile (display name, language), and
+``POST /me/password`` their password (the current one is needed too).
 Two-step sign-in lives under ``/two-step`` (:mod:`sane_core.auth.two_step_router`).
 
 Cookie flow:
@@ -28,12 +29,15 @@ from typing import Annotated
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response, status
 from sqlalchemy.exc import IntegrityError
 
-from sane_core.auth.deps import SESSION_COOKIE_NAME, CurrentUser
+from sane_core.auth.deps import SESSION_COOKIE_NAME, CurrentSession, CurrentUser
 from sane_core.auth.deps import set_session_cookie as _set_session_cookie
 from sane_core.auth.methods import available_sign_in_methods
 from sane_core.auth.models import Session, User
+from sane_core.auth.passwords import check_new_password
 from sane_core.auth.schemas import (
     LoginRequest,
+    PasswordChanged,
+    PasswordChangeRequest,
     ProfileUpdate,
     ProvidersResponse,
     RegisterRequest,
@@ -42,18 +46,22 @@ from sane_core.auth.schemas import (
     UserPublic,
 )
 from sane_core.auth.service import (
+    WrongPasswordError,
+    change_password,
     create_session,
     create_user,
     delete_session_by_token,
     get_user_by_email,
+    record_failed_password_change,
     verify_and_upgrade_password,
 )
 from sane_core.auth.signup import check_signup_allowed
 from sane_core.auth.two_step_router import router as two_step_router
 from sane_core.config import get_settings
+from sane_core.database import commit_before_raise
 from sane_core.demo.banner import demo_info
 from sane_core.deps import DbSession
-from sane_core.security.ratelimit import client_ip, rate_limit
+from sane_core.security.ratelimit import client_ip, hit_rate_limit, rate_limit
 from sane_core.users.service import update_profile
 
 router = APIRouter()
@@ -140,8 +148,9 @@ async def register(
 ) -> UserPublic:
     """Create a new user, open a session, return the user shape.
 
-    Sets the session cookie as a side effect. Duplicate emails return 409.
-    When sign-ups are closed, a password sign-up proves nothing about its
+    Sets the session cookie as a side effect. Duplicate emails return 409; a
+    common password (:mod:`sane_core.auth.passwords`) is a 422
+    ``password_too_common``. When sign-ups are closed, a password sign-up proves nothing about its
     email, so it needs the token of an open invite to that email
     (``invite_token``); anything else is ``signup_not_allowed`` (403). The
     gate runs before the duplicate check, so a closed app doesn't reveal
@@ -151,6 +160,7 @@ async def register(
     await check_signup_allowed(
         db, email=payload.email, email_verified=False, invite_token=payload.invite_token
     )
+    check_new_password(payload.password)
     existing = await get_user_by_email(db, payload.email)
     if existing is not None:
         raise HTTPException(
@@ -266,3 +276,41 @@ async def update_me(payload: ProfileUpdate, user: CurrentUser, db: DbSession) ->
     changes = payload.model_dump(include=payload.model_fields_set)
     await update_profile(db, user, **changes)
     return UserPublic.model_validate(user)
+
+
+@router.post(
+    "/me/password",
+    response_model=PasswordChanged,
+    summary="Change your password",
+    dependencies=[Depends(rate_limit("password_change"))],
+)
+async def change_my_password(
+    payload: PasswordChangeRequest, user: CurrentUser, session: CurrentSession, db: DbSession
+) -> PasswordChanged:
+    """Change the caller's password; the current one must come with the new one.
+
+    The new password follows the sign-up rules: 8 to 256 characters and not
+    a common password (422 ``password_too_common``). A wrong current
+    password is a 403 ``wrong_password`` (not 401, which would sign the
+    screens out) and is recorded as ``user.password.change_fail``. An
+    account with no password (it signs in with Google, Microsoft or an email
+    link) gets a 409 ``no_password``. On success every other session of the
+    user ends; this one stays signed in.
+
+    Limited like login, per client IP and per user (``RATE_LIMIT_PASSWORD_CHANGE``).
+    404 when password sign-in is off.
+    """
+    _require_password_method()
+    hit_rate_limit("password_change", f"user:{user.id}")
+    try:
+        ended = await change_password(
+            db,
+            user,
+            current_password=payload.current_password,
+            new_password=payload.new_password,
+            keep_session=session,
+        )
+    except WrongPasswordError as exc:
+        await record_failed_password_change(db, user)
+        await commit_before_raise(db, exc)
+    return PasswordChanged(other_sessions_ended=ended)

@@ -260,3 +260,12 @@ msgstr "Choisissez une image à envoyer."
 
 msgid "sane.error.picture_not_found"
 msgstr "Il n'y a pas de photo de profil."
+
+msgid "sane.error.password_too_common"
+msgstr "Ce mot de passe fait partie des plus courants, il est donc facile à deviner. Choisissez-en un autre."
+
+msgid "sane.error.wrong_password"
+msgstr "Votre mot de passe actuel n'est pas correct."
+
+msgid "sane.error.no_password"
+msgstr "Votre compte se connecte sans mot de passe, il n'y en a donc aucun à changer."

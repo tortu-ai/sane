@@ -124,6 +124,21 @@
         "machineTranslated": "This language was translated by a machine and is still being checked.",
         "example": "Example: {date} · {number}"
       },
+      "password": {
+        "title": "Password",
+        "subtitle": "Change the password you sign in with.",
+        "current": "Current password",
+        "new": "New password",
+        "newHelp": "At least {min} characters. Any characters work; very common passwords are refused.",
+        "confirm": "New password again",
+        "mismatch": "The two new passwords don't match.",
+        "submit": "Change password",
+        "saving": "Changing…",
+        "changed": "Your password was changed.",
+        "changedSignedOut": "Your password was changed, and you were signed out on your other devices.",
+        "tooMany": "Too many tries. Wait a minute and try again.",
+        "failed": "Couldn't change your password. Try again."
+      },
       "appearance": {
         "title": "Appearance",
         "subtitle": "Choose how Sane looks for you.",

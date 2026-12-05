@@ -128,6 +128,21 @@
         "machineTranslated": "Cette langue a été traduite par une machine et est encore en cours de relecture.",
         "example": "Exemple : {date} · {number}"
       },
+      "password": {
+        "title": "Mot de passe",
+        "subtitle": "Changez le mot de passe avec lequel vous vous connectez.",
+        "current": "Mot de passe actuel",
+        "new": "Nouveau mot de passe",
+        "newHelp": "Au moins {min} caractères. Tous les caractères sont acceptés ; les mots de passe très courants sont refusés.",
+        "confirm": "Nouveau mot de passe, à nouveau",
+        "mismatch": "Les deux nouveaux mots de passe ne correspondent pas.",
+        "submit": "Changer le mot de passe",
+        "saving": "Changement…",
+        "changed": "Votre mot de passe a été changé.",
+        "changedSignedOut": "Votre mot de passe a été changé, et vos sessions sur vos autres appareils ont été fermées.",
+        "tooMany": "Trop de tentatives. Attendez une minute et réessayez.",
+        "failed": "Impossible de changer votre mot de passe. Réessayez."
+      },
       "appearance": {
         "title": "Apparence",
         "subtitle": "Choisissez l'apparence de Sane.",

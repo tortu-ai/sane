@@ -16,6 +16,8 @@ from pydantic import (
     model_validator,
 )
 
+from sane_core.auth.passwords import MAX_LENGTH as PASSWORD_MAX
+from sane_core.auth.passwords import MIN_LENGTH as PASSWORD_MIN
 from sane_core.demo.banner import DemoInfo
 from sane_core.users.languages import SUPPORTED_LANGUAGES, normalize_language_tag
 
@@ -25,9 +27,12 @@ class RegisterRequest(BaseModel):
 
     email: EmailStr
     password: str = Field(
-        min_length=8,
-        max_length=256,
-        description="Plain-text password. Hashed immediately; never logged, never returned.",
+        min_length=PASSWORD_MIN,
+        max_length=PASSWORD_MAX,
+        description=(
+            "Plain-text password, 8 to 256 characters and not a common password. "
+            "Hashed immediately; never logged, never returned."
+        ),
     )
     invite_token: str | None = Field(
         default=None,
@@ -44,7 +49,32 @@ class LoginRequest(BaseModel):
     """POST /api/v1/auth/login body."""
 
     email: EmailStr
-    password: str = Field(min_length=1, max_length=256)
+    password: str = Field(min_length=1, max_length=PASSWORD_MAX)
+
+
+class PasswordChangeRequest(BaseModel):
+    """POST /api/v1/auth/me/password body."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(
+        min_length=1,
+        max_length=PASSWORD_MAX,
+        description="The password the account has now.",
+    )
+    new_password: str = Field(
+        min_length=PASSWORD_MIN,
+        max_length=PASSWORD_MAX,
+        description="The new password: 8 to 256 characters and not a common password.",
+    )
+
+
+class PasswordChanged(BaseModel):
+    """What POST /api/v1/auth/me/password did."""
+
+    other_sessions_ended: int = Field(
+        description="How many other sign-ins were ended. The one that made the change stays."
+    )
 
 
 #: Where the signed-in user's own picture is served (``sane_core.users.picture_router``).
