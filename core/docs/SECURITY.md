@@ -11,6 +11,8 @@ How Sane's code measures up against OWASP ASVS 5.0 Level 1, requirement by requi
 | Control | Implementation | Phase |
 |---|---|---|
 | Password storage | Argon2id via `pwdlib` (`sane_core/auth/service.py`), never plaintext. Hashes from before the passlib to pwdlib swap (bcrypt, cost 12) still verify and are rehashed to Argon2id at the next successful sign-in (`verify_and_upgrade_password`) | 1 |
+| Password rules | One module, `sane_core/auth/passwords.py`, used wherever a password is set (sign-up and the password change; Sane has no password reset). 8 to 256 characters, any characters, no composition rules; longer is refused, never cut. Refused when it is on the bundled common-password list (`sane_core/auth/data/common_passwords.txt`: the 39,329 entries of 8 or more characters among the top 100,000 of SecLists' `xato-net-10-million-passwords-100000.txt`, MIT; source, cut and licence in `common_passwords.LICENSE` and `THIRD_PARTY_NOTICES`), ignoring case and outer spaces: 422 `password_too_common`. The list is read once (`lru_cache`) | 1 |
+| Password change | `POST /api/v1/auth/me/password` with `current_password` and `new_password`, signed in. The current password is checked like sign-in (Argon2id, or a legacy bcrypt hash); wrong is a 403 `wrong_password` (not 401, so the screens stay signed in) and the audit row `user.password.change_fail`. The new one follows the password rules. On success it is rehashed with Argon2id, every other session of the user ends (this one stays), and `user.password.change` is recorded with the count. An account with no password (Google, Microsoft or magic link) gets a 409 `no_password`; it can't set one. Limited per client IP and per user (`RATE_LIMIT_PASSWORD_CHANGE`, `10/minute;100/hour`, like login); 404 with password sign-in off. The account page has the form (`frontend/components/account/Password_Section.tsx`) | 1 |
 | Session tokens | `secrets.token_hex(32)`, httpOnly cookie, SameSite=Lax, Secure (prod) | 1 |
 | Session rotation | New token on login; invalidate on logout; expiry from `SESSION_EXPIRE_HOURS` | 1 |
 | OAuth login (Google, Microsoft) | Authorization-code + PKCE (S256) + `state`; Authlib JWKS rotation; ID-token `iss`/`aud`/`exp` enforced; Google requires `email_verified=true`; Microsoft authority chosen by `AUTH_MICROSOFT_ACCOUNT_TYPES` + app-side `tid` claim defense-in-depth (FR-005); email claim required on Microsoft tokens; client secrets from env | 2 |
@@ -24,7 +26,7 @@ How Sane's code measures up against OWASP ASVS 5.0 Level 1, requirement by requi
 | Delegated tokens | Time-limited (1hr default), scoped to specific connection + requesting app | 2 |
 | SSO JWTs | RS256 signed with private key from `keys/sane_sso.pem`, 15-min expiry, satellites validate via public key endpoint | 2 |
 | CORS | Allowlist from `ALLOWED_ORIGINS` env. Production refuses wildcards and any http origin other than localhost (startup error) | 1 |
-| Rate limits | One slowapi limiter (`sane_core.security.ratelimit`), keyed by client IP. Login `10/minute;100/hour`, register `5/minute;30/hour`, magic-link request `30/minute` (flood guard; the FR-013 windows above do the real limiting), magic-link verify `10/minute;60/hour`, OAuth sign-in start and callback `20/minute;200/hour` (`RATE_LIMIT_OAUTH`), connecting an outside account's start and callback `20/minute;200/hour` (`RATE_LIMIT_OAUTH_CONNECT`), sending a group invite `10/minute;100/hour`, two-step codes `5/minute;30/hour` (`RATE_LIMIT_TWO_STEP`, also counted per user), each overridable (`RATE_LIMIT_*`). Over the limit: 429 in the error envelope (`rate_limited`) with `Retry-After`. Memory storage per worker by default; `RATE_LIMIT_STORAGE_URI=redis://...` shares counts. Routes opt in with `Depends(rate_limit(...))` | 1 |
+| Rate limits | One slowapi limiter (`sane_core.security.ratelimit`), keyed by client IP. Login `10/minute;100/hour`, register `5/minute;30/hour`, password change `10/minute;100/hour` (`RATE_LIMIT_PASSWORD_CHANGE`, also counted per user), magic-link request `30/minute` (flood guard; the FR-013 windows above do the real limiting), magic-link verify `10/minute;60/hour`, OAuth sign-in start and callback `20/minute;200/hour` (`RATE_LIMIT_OAUTH`), connecting an outside account's start and callback `20/minute;200/hour` (`RATE_LIMIT_OAUTH_CONNECT`), sending a group invite `10/minute;100/hour`, two-step codes `5/minute;30/hour` (`RATE_LIMIT_TWO_STEP`, also counted per user), each overridable (`RATE_LIMIT_*`). Over the limit: 429 in the error envelope (`rate_limited`) with `Retry-After`. Memory storage per worker by default; `RATE_LIMIT_STORAGE_URI=redis://...` shares counts. Routes opt in with `Depends(rate_limit(...))` | 1 |
 | Client IP behind a proxy | `TRUSTED_PROXIES` (IPs/CIDRs). Empty by default: X-Forwarded-For is ignored and the TCP peer is the client. When the peer is trusted, the right-most X-Forwarded-For hop that isn't a trusted proxy is the client. The bundled stack instead has uvicorn (`--proxy-headers`) read the header, which is safe only because nginx sets X-Forwarded-For to `$remote_addr` rather than appending to the client's | 1 |
 | CSRF | Origin check (`sane_core.security.csrf`): a POST/PUT/PATCH/DELETE whose `Origin` (or, without one, `Referer`) is not in `ALLOWED_ORIGINS` or the backend's own origin is refused with 403 `csrf_failed`. Requests with neither header (non-browser clients) pass. One explicit exemption list, `SIGN_IN_CALLBACK_PATHS`: a POST to the OAuth sign-in callback (`/api/v1/auth/oauth/{provider}/callback`) passes, because a provider answering with `response_mode=form_post` (Apple) posts it from its own page; that route checks the sealed state cookie and the PKCE verifier instead. Nothing else is exempt, not even the account-connect callback. On top of the SameSite=Lax session cookie; covers sibling subdomains and login CSRF. Chosen over tokens because it needs no frontend or plugin changes | 1 |
 | Security headers (API) | Built with `secure` in `SecurityHeadersMiddleware`: strict CSP (relaxed only on dev docs), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-site` (the screens may call the API on another port or subdomain of the same site), a deny-all `Permissions-Policy` for camera/mic/geolocation/payment/usb, `X-Permitted-Cross-Domain-Policies: none`, and HSTS (1 year) in production. A header a handler set itself wins | 1 |
@@ -34,7 +36,7 @@ How Sane's code measures up against OWASP ASVS 5.0 Level 1, requirement by requi
 | XSS | React escapes by default. User HTML is sanitized on write with `sane_core.security.html.sanitize_html` (nh3 allowlist) and rendered only through the `SafeHtml` component. Post bodies use the same sanitizer with a wider profile (`sane_core.render.SafeHtml`); every allowlist is defined in `sane_core/security/html.py`. ESLint (`core/frontend/eslint.config.mjs`) fails on `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML` assignment, `insertAdjacentHTML`, `document.write` and `javascript:` URLs; Semgrep rules in `.semgrep/xss.yml` cover the same plus Python HTML sinks. See User HTML below | 1 |
 | SQL injection | SQLAlchemy ORM and Core expressions. The few `text()` statements are fixed strings with bound parameters (demo, migrations), apart from one `CREATE SCHEMA` whose name is checked against `[a-z][a-z0-9_]*` first; `tests/test_asvs_core.py::test_sql_text_is_never_built_from_input` checks it | All |
 | Error responses | `HTTPException` with `{"detail": "..."}` — never expose stack traces | 1 |
-| Dependency audit | `pip-audit` (Python) + `pnpm audit` (Node, high or critical) on every PR and push to main + weekly scheduled run (`sec-continuous.yml`) | 1 |
+| Dependency audit | `pip-audit` (Python) + `pnpm audit` (Node, high or critical) on every PR and push to main + weekly scheduled run (`sec-continuous.yml`). Time frames for fixing what they find: [Fixing vulnerable dependencies](#fixing-vulnerable-dependencies) | 1 |
 | Secrets in git | gitleaks on every PR (its commits) and push (the pushed commits); the whole history on the weekly run and before a release. Made-up values in test code are allowed by `.gitleaks.toml` (test folders and the exact fake values), so a full-history scan stays green; other reviewed false positives are listed in `.gitleaksignore` | 1 |
 | Static analysis | Semgrep with the community rules (github.com/semgrep/semgrep-rules at a pinned commit, no account) plus the repo's own `.semgrep/` rules, on every PR and push; ERROR-severity security rules that are not audit rules, and every ERROR-severity rule of the repo's own, fail the build, the rest are listed in the job summary | 1 |
 | Image scan | Trivy on the backend and frontend images before a release (`sec-release.yml`, called by `core-release.yml`), failing on HIGH or CRITICAL vulnerabilities that have a fix | 1 |
@@ -170,6 +172,41 @@ Process-level isolation (subprocess/WASM) was considered and deferred (ADR_S0013
 
 ---
 
+## Fixing vulnerable dependencies
+
+> **Proposed, for Doug to confirm.** The time frames below are a proposal
+> written to close ASVS V15.1.1; they take effect once Doug confirms them.
+
+How fast a known vulnerability in a third-party component (a Python or Node
+package, a base image, a bundled tool) is fixed depends on its severity.
+The clock starts when the finding is known: an audit job reports it
+(`pip-audit` and `pnpm audit` in `sec-continuous.yml`, on every pull request
+and push and weekly; Trivy on the images in `sec-release.yml`, before a
+release), an advisory is published, or someone reports it. Severity is the advisory's (CVSS or GitHub's rating); raise it when Sane
+uses the vulnerable code in a way that makes it worse, and write down why.
+
+| Severity | Fixed within | Release |
+|---|---|---|
+| Critical | 7 days | Blocks a release |
+| High | 30 days | Blocks a release |
+| Medium | 90 days | Doesn't block |
+| Low | At the next routine update | Doesn't block |
+
+- **Blocks a release** is the existing gate: HIGH and CRITICAL audit
+  findings fail the build, and Trivy fails the release on HIGH or CRITICAL
+  image findings that have a fix (`sec-release.yml`).
+- **Fixed** means upgraded to a version without the vulnerability, or the
+  vulnerable code removed. When no fix exists yet, record the finding, any
+  mitigation, and the date to look again (at most the time frame above);
+  an ignore in an audit tool's config carries that date and the reason.
+- **Routine updates:** outside of fixes, dependencies are reviewed and
+  updated at least once a month (proposed with the table above), so no
+  package falls far behind and a fix never needs a large jump.
+- Apps built on Sane follow the same time frames for their own
+  dependencies, unless their own security document says otherwise.
+
+---
+
 ## Pre-Commit Checklist
 
 Before every commit (see `CLAUDE.md` for the full checklist):
@@ -219,7 +256,7 @@ If a security issue is discovered:
 
 - `pip-audit` runs on every push to `main` + weekly cron
 - `pnpm audit` runs on every push to `main` + weekly cron
-- Any HIGH/CRITICAL finding fails the build
+- Any HIGH/CRITICAL finding fails the build; time frames for fixing findings: [Fixing vulnerable dependencies](#fixing-vulnerable-dependencies)
 - Dependabot is disabled — manual review on upgrades
 - **Tenant isolation** (`core.yml` job "Tenant isolation", from the reusable
   `.github/workflows/tenant-isolation.yml`) runs only the tests marked

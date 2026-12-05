@@ -6,7 +6,10 @@
 > (github.com/OWASP/ASVS, `5.0/docs_en/OWASP_Application_Security_Verification_Standard_5.0.0_en.csv`,
 > rows with level 1), plus `5.0/en/0x92-Appendix-C_Cryptography.md` for the
 > approved, legacy and disallowed algorithms. Read on 3 December 2026.
-> **Checked against:** `main` at `4dcacae` (3 December 2026).
+> **Checked against:** `main` at `4dcacae` (3 December 2026). Rows V5.2.1
+> to V5.3.1, V6.2.1 to V6.3.1 and V15.1.1 to V15.2.1 re-checked on
+> 5 December 2026 with the password change and common-password check
+> (branch `claude/asvs-password-rules`).
 
 This is a code checklist: it says what Sane's source does for each ASVS Level 1
 requirement and where to see it. It does not audit any running server. Checks
@@ -39,20 +42,20 @@ operations repository, not here.
 
 | Status | Count |
 |---|---|
-| Met | 44 |
+| Met | 50 |
 | Met once #N merges | 0 |
-| Partly met | 10 |
-| Not met | 4 |
-| N/A | 12 |
+| Partly met | 11 |
+| Not met | 0 |
+| N/A | 9 |
 | **Total** | **70** |
 
-The Partly met and Not met rows are collected under [Gaps](#gaps).
+The Partly met rows are collected under [Gaps](#gaps).
 
 ## Automated tests
 
 Every test that checks a row carries the marker `@pytest.mark.asvs("<ID>")`.
-From `core/backend`, `uv run pytest -m asvs` runs them all. 34 of the 44 Met
-rows have at least one; the other 10, and every row that isn't Met, are in
+From `core/backend`, `uv run pytest -m asvs` runs them all. 39 of the 50 Met
+rows have at least one; the other 11, and every row that isn't Met, are in
 [Checks a person makes](#checks-a-person-makes). The checks over HTTP can run
 against an app built on Sane: see [`ASVS_Tests.md`](./ASVS_Tests.md).
 
@@ -102,9 +105,9 @@ against an app built on Sane: see [`ASVS_Tests.md`](./ASVS_Tests.md).
 
 | ID | Requirement | Status | Evidence on main | Open PRs |
 |---|---|---|---|---|
-| V5.2.1 | Accept only file sizes the app can process. | N/A | sane-core has no file upload endpoint; the media store (`sane_core/storage/media_store.py`) isn't wired to any route. The bundled nginx caps request bodies at 2 MB (`deploy/docker/nginx.https.conf`). | |
-| V5.2.2 | Check an accepted file's extension and contents. | N/A | No file upload endpoint (V5.2.1). | |
-| V5.3.1 | Never execute uploaded files kept in a public folder. | N/A | No uploads, and `LocalDiskMediaStore` writes outside any folder a server serves. | |
+| V5.2.1 | Accept only file sizes the app can process. | Met | The one upload route is the profile picture, `POST /api/v1/auth/me/picture` (`sane_core/users/picture_router.py`). `read_upload` refuses a declared `Content-Length` over 10 MB plus 64 KB of multipart framing before reading, counts the body as it arrives and stops past that cap, takes one file part and no other fields, and refuses a file over `MAX_UPLOAD_BYTES` (10 MB) with a 413 `picture_too_large`. `process_picture` (`sane_core/users/picture.py`) reads the dimensions from the header and refuses more than `MAX_PIXELS` (50 megapixels) before decoding any pixel (the decompression-bomb guard), with Pillow's own guard behind it. Uploads are rate limited (`RATE_LIMIT_ACCOUNT_PICTURE`). The bundled nginx caps request bodies at 2 MB (`deploy/docker/nginx.https.conf`), below the route's 10 MB. Tests `tests/users/test_picture.py::test_oversized_upload_is_refused` (also the declared length), `::test_too_many_pixels_upload`, `::test_too_many_bytes_is_refused_before_decoding`, `::test_too_many_pixels_is_refused_from_the_header`. | |
+| V5.2.2 | Check an accepted file's extension and contents. | Partly met | The contents are checked: Pillow may try only JPEG, PNG, WebP, GIF, AVIF and HEIC (`ACCEPTED_FORMATS`), whatever the name or content type says; anything else is a 422 `picture_unreadable`; and the picture is re-written (decoded, cropped and re-encoded as WebP from fresh pixels, with no metadata), so the upload's own bytes are never stored. The extension is not checked: the file name is ignored by design (`test_png_upload_with_a_lying_name_and_type` accepts a PNG named `me.gif` sent as `text/plain`), and only the re-written WebP is stored and served. Tests `tests/users/test_picture.py::test_garbage_upload_is_refused_in_the_envelope` (SVG markup named `x.jpg`), `::test_a_format_outside_the_list_is_refused` (BMP), `::test_garbage_is_refused`. | |
+| V5.3.1 | Never execute uploaded files kept in a public folder. | Met | Pictures go to the media store (`sane_core/storage`), under `MEDIA_STORE_DIR` (default `./data/media`), named by generated ids (V5.3.2); no web server serves that folder (nginx serves only the ACME challenge folder from disk, `deploy/docker/nginx.conf`). They are served only by `GET /api/v1/auth/me/picture` (`picture_response`): always the re-written WebP, `Content-Type: image/webp`, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline; filename="picture.webp"`, under the API's `default-src 'none'` policy. Test `tests/users/test_picture.py::test_upload_then_fetch_both_sizes`. | |
 | V5.3.2 | Build file paths from generated ids, not user-supplied names. | Met | Stored files are named by generated ids that are checked before any file access (`sane_core/storage/media_store.py` `_new_storage_id`, `_is_valid_storage_id`). URLs a user gives are checked before Sane fetches them (`sane_core/net/url_guard.py` `check_outbound_url`). Tests `tests/storage/test_media_store.py::test_bad_storage_ids_never_touch_the_filesystem`, `tests/test_registry_ssrf.py`. | |
 
 ## V6 Authentication
@@ -112,15 +115,15 @@ against an app built on Sane: see [`ASVS_Tests.md`](./ASVS_Tests.md).
 | ID | Requirement | Status | Evidence on main | Open PRs |
 |---|---|---|---|---|
 | V6.1.1 | Document how rate limits and anti-automation stop brute force, and how they avoid malicious lockout. | Partly met | `docs/SECURITY.md` ("Rate limits", "Magic link rate limiting", "Deploy-Time Decisions") gives the limits and their `RATE_LIMIT_*` settings, two-step codes included. It doesn't say how malicious account lockout is avoided (the limits are keyed by IP, so there is no per-account lockout) or how credential stuffing from many addresses is handled. | |
-| V6.2.1 | Passwords are at least 8 characters (15 recommended). | Met | `RegisterRequest.password` has `min_length=8` (`sane_core/auth/schemas.py`). Test `tests/test_auth_router.py::test_register_rejects_short_password`. The 15-character recommendation is not enforced. Also `checks::test_passwords_need_8_characters`. | |
-| V6.2.2 | Users can change their password. | Not met | There is no password change route or screen; `sane_core/auth/router.py` has register, login, logout and profile only. | |
-| V6.2.3 | Changing a password needs the current and the new password. | Not met | No password change exists (V6.2.2). | |
-| V6.2.4 | Check new passwords against at least the top 3000 common passwords. | Not met | Registration checks length only (`RegisterRequest`); there is no common-password list. | |
-| V6.2.5 | Allow passwords of any composition, with no character-class rules. | Met | Only length is checked, in `RegisterRequest` and in the login form's Zod schema (`frontend/app/login/page.tsx`). Test `checks::test_passwords_of_any_composition_are_accepted`. | |
-| V6.2.6 | Password fields use `type=password`. | Met | The password input in `frontend/app/login/page.tsx` has `type="password"`. | |
-| V6.2.7 | Allow paste, browser password helpers and password managers. | Met | The login form sets `autoComplete` to `current-password` or `new-password` and blocks no paste (`frontend/app/login/page.tsx`). | |
+| V6.2.1 | Passwords are at least 8 characters (15 recommended). | Met | `MIN_LENGTH = 8` in `sane_core/auth/passwords.py`, used by `RegisterRequest.password` and `PasswordChangeRequest.new_password` (`sane_core/auth/schemas.py`). Tests `tests/test_auth_router.py::test_register_rejects_short_password`, `tests/auth/test_password_change.py::test_weak_new_passwords_are_refused`. The 15-character recommendation is not enforced. Also `checks::test_passwords_need_8_characters`. | |
+| V6.2.2 | Users can change their password. | Met | `POST /api/v1/auth/me/password` (`sane_core/auth/router.py` `change_my_password`, `sane_core/auth/service.py` `change_password`) for a signed-in user; on success every other session of the user ends and this one stays, and `user.password.change` is recorded. An account with no password (Google, Microsoft or magic link) gets a 409 `no_password`. The account page has the form (`frontend/components/account/Password_Section.tsx`, shown when password sign-in is on). Tests `tests/auth/test_password_change.py::test_change_password_then_sign_in_with_the_new_one`, `::test_other_sessions_end_and_this_one_stays`, `::test_signed_out_callers_get_401`, `::test_an_account_without_a_password_gets_a_clear_error`, `frontend/test/password-change.test.ts`. Also `checks::test_password_change_needs_the_current_password`. | |
+| V6.2.3 | Changing a password needs the current and the new password. | Met | `PasswordChangeRequest` requires `current_password` and `new_password` (`extra="forbid"`); the current one is checked the way sign-in checks it (`verify_and_upgrade_password`). A wrong one is a 403 `wrong_password` (not 401, which would sign the screens out), changes nothing, is recorded as `user.password.change_fail` and counts against `RATE_LIMIT_PASSWORD_CHANGE` per IP and per user. Tests `tests/auth/test_password_change.py::test_wrong_current_password_changes_nothing`, `::test_current_password_is_required`, `::test_wrong_guesses_are_rate_limited`. Also `checks::test_password_change_needs_the_current_password`. | |
+| V6.2.4 | Check new passwords against at least the top 3000 common passwords. | Met | `check_new_password` (`sane_core/auth/passwords.py`) runs wherever a password is set: sign-up (`register`) and the password change; Sane has no password reset. It refuses, with a 422 `password_too_common`, a password on the bundled list `sane_core/auth/data/common_passwords.txt`: the 39,329 entries of 8 or more characters (the ones that meet the length rule) among the top 100,000 of SecLists' `xato-net-10-million-passwords-100000.txt` (MIT; source, cut and licence in `common_passwords.LICENSE` and `THIRD_PARTY_NOTICES`). The comparison ignores case and outer spaces; the list is read once and ships in the wheel. Tests `tests/auth/test_common_passwords.py` (the list's size and length, case, sign-up), `tests/auth/test_password_change.py::test_weak_new_passwords_are_refused`. Also `checks::test_common_passwords_are_refused`, `checks::test_password_change_needs_the_current_password`. | |
+| V6.2.5 | Allow passwords of any composition, with no character-class rules. | Met | Only length and the common-password list are checked (`sane_core/auth/passwords.py`), no character classes; the login form's Zod schema checks presence only (`frontend/app/login/page.tsx`). Test `checks::test_passwords_of_any_composition_are_accepted`. | |
+| V6.2.6 | Password fields use `type=password`. | Met | The password inputs in `frontend/app/login/page.tsx` and the account page's password change (`frontend/components/account/Password_Section.tsx`) have `type="password"`. | |
+| V6.2.7 | Allow paste, browser password helpers and password managers. | Met | The login form and the password change set `autoComplete` to `current-password` or `new-password` and block no paste (`frontend/app/login/page.tsx`, `frontend/components/account/Password_Section.tsx`). | |
 | V6.2.8 | Verify the password exactly as typed, with no truncation or case change. | Met | `sane_core/auth/service.py` `hash_password` and `verify_and_upgrade_password` pass the password unchanged to Argon2id (pwdlib); more than 256 characters is refused with a 422, never cut. An account still on a legacy bcrypt hash is subject to bcrypt's 72-byte input limit until its next sign-in rehashes it. Test `tests/test_auth_router.py::test_login_upgrades_a_legacy_bcrypt_hash`. Also `checks::test_password_is_checked_exactly_as_typed`. | |
-| V6.3.1 | Implement the documented controls against credential stuffing and brute force. | Met | `rate_limit("login")` and `rate_limit("register")` on the password routes (`sane_core/auth/router.py`, `sane_core/security/ratelimit.py`), limits on magic-link verify, per-email and per-IP windows on magic-link requests (`magic_link._check_rate_limits`), and per-IP and per-user limits on two-step codes (`RATE_LIMIT_TWO_STEP`). Tests `tests/test_security_ratelimit.py::test_login_is_rate_limited`, `::test_register_is_rate_limited`, `::test_magic_link_verify_is_rate_limited`. Counts are per worker unless `RATE_LIMIT_STORAGE_URI` is set. Also `checks::test_repeated_failed_sign_ins_are_rate_limited`. | |
+| V6.3.1 | Implement the documented controls against credential stuffing and brute force. | Met | `rate_limit("login")` and `rate_limit("register")` on the password routes (`sane_core/auth/router.py`, `sane_core/security/ratelimit.py`), per-IP and per-user limits on the password change's current-password check (`RATE_LIMIT_PASSWORD_CHANGE`), limits on magic-link verify, per-email and per-IP windows on magic-link requests (`magic_link._check_rate_limits`), and per-IP and per-user limits on two-step codes (`RATE_LIMIT_TWO_STEP`). Tests `tests/test_security_ratelimit.py::test_login_is_rate_limited`, `::test_register_is_rate_limited`, `::test_magic_link_verify_is_rate_limited`, `tests/auth/test_password_change.py::test_wrong_guesses_are_rate_limited`. Counts are per worker unless `RATE_LIMIT_STORAGE_URI` is set. Also `checks::test_repeated_failed_sign_ins_are_rate_limited`. | |
 | V6.3.2 | No default accounts such as root or admin. | Met | Migrations seed roles and a config row but no user (`alembic/versions/`); admin rights are granted to a named user with `python -m sane_core.cli admin grant` (`sane_core/cli/admin.py`). With `DEMO` on, the demo seed adds shared demo accounts and a one-click demo sign-in (`sane_core/auth/demo.py`); with it off that route doesn't exist. Tests `tests/test_asvs_core.py::test_migrations_create_no_accounts`, `checks::test_no_default_accounts_sign_in`. | |
 | V6.4.1 | System-made sign-in codes are random, expire soon or after first use, and never become the long-term password. | Met | Sane makes no initial passwords. Magic-link tokens: `secrets.token_hex(32)`, 15 minutes, single use, SHA-256 at rest (`magic_link.issue_token`, `claim_token`). Two-step recovery codes: 80 bits, single use, SHA-256 at rest (`sane_core/auth/two_step.py`). Invite tokens: `secrets.token_urlsafe(32)`, 7 days, single use (`sane_core/tenancy/groups.py`). Tests `tests/auth/test_magic_link.py::test_verify_second_use_returns_neutral_401`, `::test_verify_expired_token_returns_neutral_401`, `tests/tenancy/test_groups.py::test_unusable_invites_look_the_same`. | |
 | V6.4.2 | No password hints or secret questions. | Met | Sane has no hint or security-question feature. | |
@@ -197,8 +200,8 @@ against an app built on Sane: see [`ASVS_Tests.md`](./ASVS_Tests.md).
 
 | ID | Requirement | Status | Evidence on main | Open PRs |
 |---|---|---|---|---|
-| V15.1.1 | Document risk-based time frames for fixing vulnerable components and for routine updates. | Not met | `docs/SECURITY.md` says HIGH and CRITICAL audit findings fail the build, but sets no time frame for fixing them or for routine updates. | |
-| V15.2.1 | Keep components within the documented update and fix time frames. | Partly met | `pip-audit` and `pnpm audit` run on every pull request, push and weekly, with gitleaks, Semgrep and Trivy (`.github/workflows/sec-continuous.yml`, `sec-release.yml`). With no documented time frames (V15.1.1) there is nothing to hold them to. | |
+| V15.1.1 | Document risk-based time frames for fixing vulnerable components and for routine updates. | Met | `docs/SECURITY.md` "Fixing vulnerable dependencies": critical within 7 days, high 30 days, medium 90 days, low at the next routine update; high and critical block a release (the existing CI and Trivy gates); routine updates at least monthly; what to do when no fix exists. The numbers are marked as proposed until Doug confirms them. | |
+| V15.2.1 | Keep components within the documented update and fix time frames. | Partly met | `pip-audit` and `pnpm audit` run on every pull request, push and weekly, with gitleaks, Semgrep and Trivy (`.github/workflows/sec-continuous.yml`, `sec-release.yml`), and high and critical findings block the build. The time frames now exist (V15.1.1), but nothing tracks an open finding's age against them. | |
 | V15.3.1 | Return only the fields a consumer needs. | Met | Routes declare Pydantic response models: `UserPublic` has no password hash, `ConnectionPublic` no credentials (`sane_core/auth/schemas.py`, `sane_core/connections/schemas.py`). Tests `tests/test_connections_router.py::test_create_github_connection_returns_public_shape`, `tests/test_auth_router.py::test_register_success_returns_user_and_sets_cookie`. Also `tests/users/test_account_routes.py::test_export_downloads_my_data_without_secrets`, `checks::test_user_responses_carry_no_secrets`. | |
 
 ## Checks a person makes
@@ -219,14 +222,10 @@ check** means the answer depends on the app's own code, features or deploy.
 | V3.3.1 | Partly met | Sane covers | Gap: the cookies are `Secure` only in production and have no `__Host-` prefix. |
 | V3.5.2 | N/A | Sane covers | Sane checks the origin of every unsafe request instead of relying on CORS preflight (V3.5.1). |
 | V4.4.1 | N/A | Each app must check | If the app adds WebSockets, they run only over WSS. |
-| V5.2.1 | N/A | Each app must check | If the app accepts uploads, it caps their size (the bundled nginx caps bodies at 2 MB). |
-| V5.2.2 | N/A | Each app must check | If the app accepts uploads, it checks each file's extension and contents. |
-| V5.3.1 | N/A | Each app must check | Uploaded files are never kept where a server would run or serve them. |
+| V5.2.2 | Partly met | Sane covers | Gap: the picture upload checks and re-writes the contents but ignores the file's extension. |
+| V5.3.1 | Met | Each app must check | `MEDIA_STORE_DIR` is outside every folder a web server serves, and the app's own uploads are never kept where a server would run or serve them. |
 | V6.1.1 | Partly met | Sane covers | Gap: `docs/SECURITY.md` doesn't say the limits are per IP with no account lockout, or how credential stuffing from many addresses is handled. |
-| V6.2.2 | Not met | Sane covers | Gap: there is no way to change a password. |
-| V6.2.3 | Not met | Sane covers | Gap: once a password change exists, it must ask for the current password too. |
-| V6.2.4 | Not met | Sane covers | Gap: new passwords aren't checked against a list of common ones. |
-| V6.2.6 | Met | Sane covers | The password fields on the sign-in and sign-up screens are `type="password"`. |
+| V6.2.6 | Met | Sane covers | The password fields on the sign-in and sign-up screens and the account page's password change are `type="password"`. |
 | V6.2.7 | Met | Sane covers | The password fields allow paste and set `autocomplete`, so password managers work. |
 | V6.4.2 | Met | Sane covers | Sign-in has no password hints or secret questions, and an app adds none. |
 | V7.2.4 | Partly met | Sane covers | Gap: signing in again doesn't end the session the browser already held (two-step completion does replace its token). |
@@ -241,22 +240,23 @@ check** means the answer depends on the app's own code, features or deploy.
 | V13.4.1 | Met | Each app must check | The deployed images and anything the web server serves hold no `.git` or other source control folder. |
 | V14.2.1 | Partly met | Sane covers | Gap: magic-link and invite tokens travel in query strings, and the nginx log records full request lines. |
 | V14.3.1 | Met | Sane covers | The screens keep the signed-in user in memory only and clear it on logout and on a 401; the PWA shell caches no API responses. |
-| V15.1.1 | Not met | Sane covers | Gap: there are no documented time frames for fixing vulnerable components or for routine updates. |
-| V15.2.1 | Partly met | Each app must check | The app's own dependencies are audited and updated within its time frames (Sane audits its own in CI, but has no time frames yet). |
+| V15.1.1 | Met | Sane covers | `docs/SECURITY.md` "Fixing vulnerable dependencies" still gives the time frames Sane works to (proposed until Doug confirms them); an app that keeps other time frames writes them in its own security document. |
+| V15.2.1 | Partly met | Each app must check | The app's own dependencies are audited and updated within its time frames (Sane audits its own in CI, but doesn't track a finding's age against the time frames yet). |
 
-That is 36 rows (V10.4.1 to V10.4.5 count as five): 19 Sane covers and 17
+That is 32 rows (V10.4.1 to V10.4.5 count as five): 17 Sane covers and 15
 each app must check.
 
 The tests cover Sane's own routes and code. An app's own routes need the
 app's own tests for the rows that depend on them: output encoding and queries
 (V1.2.1 to V1.2.4), input validation (V2.2.1, V2.2.2), business flows
-(V2.3.1), access checks (V8.2.1, V8.2.2) and response fields (V15.3.1).
+(V2.3.1), access checks (V8.2.1, V8.2.2), response fields (V15.3.1) and
+file uploads (V5.2.1, V5.2.2, V5.3.1).
 
 No row marked Met turned out not to be met when the tests were written.
 
 ## Gaps
 
-Each Partly met or Not met row, with what would close it. Nothing here is
+Each Partly met row, with what would close it. Nothing here is
 fixed by this checklist.
 
 - **V2.1.1** Write down the validation rules (or publish the OpenAPI schema as
@@ -264,13 +264,11 @@ fixed by this checklist.
 - **V3.3.1** Rename the cookies with the `__Host-` prefix (Secure, path `/`,
   no Domain), which also needs a Secure cookie in development over https or a
   development-only fallback name.
+- **V5.2.2** Check the picture's file extension against the format Pillow
+  decoded (refusing a mismatch), or record that ignoring the name is
+  accepted because only the re-written WebP is ever stored or served.
 - **V6.1.1** Say in `docs/SECURITY.md` that limits are per IP with no account
   lockout, and how distributed credential stuffing is handled.
-- **V6.2.2** Add a password change route and screen.
-- **V6.2.3** Make that route require the current password as well as the new
-  one.
-- **V6.2.4** Check new passwords against a bundled list of at least 3000
-  common passwords at registration and change.
 - **V7.2.4** End the session in the presented cookie when any sign-in method
   opens a new one.
 - **V8.1.1** Add one authorization document: each role's permissions and the
@@ -284,10 +282,8 @@ fixed by this checklist.
   rotation.
 - **V14.2.1** Move the magic-link and invite tokens to the URL fragment (or
   exchange them at once), and keep query strings out of the nginx access log.
-- **V15.1.1** Add remediation time frames by severity, and a routine update
-  cadence, to `docs/SECURITY.md`.
-- **V15.2.1** Once V15.1.1 exists, track open audit findings against those
-  time frames.
+- **V15.2.1** Track open audit findings against the V15.1.1 time frames
+  (for example, a dated issue per finding that the weekly audit run checks).
 
 ## Keeping it current
 
