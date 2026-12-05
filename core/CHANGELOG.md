@@ -18,6 +18,38 @@ New entries go in `core/changes/` as fragments (see
 
 <!-- towncrier release notes start -->
 
+## [1.1.0a4] — 2026-12-05
+
+### Added
+
+- A Sane admin can switch a plugin off and on again at `/admin/plugins`, with
+  no redeploy. Off stops the plugin's routes (404 `plugin_off`), background
+  tasks and nav at once and keeps its data. Its code stays loaded until the
+  server restarts; after a restart the loader doesn't import it at all. The
+  switches live in the new `sane.plugin_switches` table (run `db upgrade`), a
+  change reaches every process within `PLUGIN_SWITCH_REFRESH_SECONDS`, and
+  `ADMIN_RESTART_ENABLED=true` adds a Restart button for installs whose process
+  manager restarts the server (Docker's `restart: unless-stopped`). sane-core's
+  built-ins, sign-in among them, can't be switched.
+
+  Code can now get an access token for a connected Google account:
+  `sane_core.connections.google.google_access_token(db, connection=...)` runs
+  the refresh grant with the stored refresh token, caches the access token in
+  memory until a minute before it expires, and keeps the connection's health
+  up to date (`ok`, `failed` when Google refuses the refresh token and the
+  account must be connected again, `degraded` when Google can't be reached).
+  The Connections page's Test button now checks a Google connection the same
+  way instead of only decrypting it. ([#62](https://github.com/tortu-ai/sane/pull/62))
+
+### Fixed
+
+- A driverless `postgresql://` or `postgres://` `DATABASE_URL` now gets the asyncpg
+  driver (`postgresql+asyncpg://`). Before, Sane accepted `postgresql://` but
+  `db upgrade` then opened it with psycopg and failed with
+  `invalid connection option "server_settings"`, and refused `postgres://`.
+  A URL that names its driver is kept as it is. ([#57](https://github.com/tortu-ai/sane/pull/57))
+
+
 ## [1.1.0a3] — 2026-12-04
 
 ### Security
