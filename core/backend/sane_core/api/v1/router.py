@@ -8,6 +8,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from sane_core.admin import admin_router, group_admin_router
+from sane_core.admin.restart import router as restart_router
 from sane_core.api.v1.health import router as health_router
 from sane_core.auth.router import router as auth_router
 from sane_core.connections.router import router as connections_router
@@ -17,6 +18,7 @@ from sane_core.content.router import tags_router as content_tags_router
 from sane_core.dev.router import router as dev_router
 from sane_core.i18n.router import router as i18n_router
 from sane_core.plugins.router import router as plugins_router
+from sane_core.plugins.switch_router import router as plugin_switch_router
 from sane_core.registry.router import router as registry_router
 from sane_core.tenancy.router import router as groups_router
 from sane_core.themes.router import router as themes_router
@@ -49,6 +51,9 @@ api_v1_router.include_router(groups_router, prefix="/groups", tags=["groups"])
 # Admin pages: install-wide (/admin, Sane super admins) and a group's own audit
 # log and service keys (/groups/{id}/audit, /groups/{id}/service-keys).
 api_v1_router.include_router(admin_router, prefix="/admin", tags=["admin"])
+# Plugin switches and the Restart button (Sane super admins).
+api_v1_router.include_router(plugin_switch_router, prefix="/admin/plugins", tags=["admin"])
+api_v1_router.include_router(restart_router, prefix="/admin/restart", tags=["admin"])
 api_v1_router.include_router(group_admin_router, prefix="/groups", tags=["groups"])
 
 # Sane App Contract — /api/v1/sane/content, /api/v1/sane/content/tags, /api/v1/sane/content/media.

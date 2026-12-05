@@ -10,7 +10,9 @@ under a namespace (task names become ``<namespace>:<task>``):
   imports the modules listed in ``JOBS_MODULES`` first, so an app's tasks are
   known there too.
 * **plugins** return a blueprint from :meth:`BasePlugin.job_blueprint`; every
-  loaded plugin's blueprint is added under the plugin's id.
+  loaded plugin's blueprint is added under the plugin's id. Each of a
+  plugin's tasks does nothing while an admin has the plugin switched off
+  (:func:`sane_core.plugins.switches.guard_task`).
 
 Periodic tasks are tasks with ``@blueprint.periodic(cron=...)`` on top; the
 worker defers them on schedule.
@@ -28,6 +30,7 @@ from sane_core.config import Settings, get_settings
 from sane_core.jobs.conninfo import JobsConfigError, conninfo_from_database_url
 from sane_core.plugins import loader as plugin_loader
 from sane_core.plugins import registry as plugin_registry
+from sane_core.plugins import switches as plugin_switches
 
 logger = logging.getLogger(__name__)
 
@@ -81,8 +84,13 @@ def plugin_blueprints() -> dict[str, Blueprint]:
         if plugin_cls is None:
             continue
         blueprint = plugin_cls.job_blueprint()
-        if blueprint is not None:
-            found[plugin_cls.id] = blueprint
+        if blueprint is None:
+            continue
+        if status.distribution != plugin_loader.CORE_DISTRIBUTION:
+            # Off in settings: the job still comes due and returns at once.
+            for task in blueprint.tasks.values():
+                task.func = plugin_switches.guard_task(plugin_cls.id, task.func)
+        found[plugin_cls.id] = blueprint
     return found
 
 
@@ -90,11 +98,16 @@ def core_blueprints(settings: Settings | None = None) -> dict[str, Blueprint]:
     """Core's own tasks, under the ``sane`` namespace, built fresh from ``settings``.
 
     Today that is the demo reset (``sane:demo_reset``), present only with
-    ``DEMO`` on; with nothing to run, the result is empty.
+    ``DEMO`` on, and the restart check (``sane:restart_check``), present only
+    with ``APP_RESTART_ENABLED`` on; with nothing to run, the result is empty.
     """
+    from sane_core.admin.restart import add_restart_task  # noqa: PLC0415 — imports access
     from sane_core.demo.jobs import build_demo_blueprint  # noqa: PLC0415 — demo imports jobs
 
-    blueprint = build_demo_blueprint(settings or get_settings())
+    settings = settings or get_settings()
+    blueprint = build_demo_blueprint(settings)
+    if settings.app_restart_enabled:
+        blueprint = add_restart_task(blueprint or Blueprint())
     return {} if blueprint is None else {CORE_NAMESPACE: blueprint}
 
 

@@ -313,6 +313,17 @@ class Settings(BaseSettings):
         default=0.0, ge=0.0, le=1.0, description="Share of requests traced (0 = errors only)."
     )
 
+    # --- Restart from the admin screen (sane_core.admin.restart) ---------------
+    app_restart_enabled: bool = Field(
+        default=False,
+        description=(
+            "Let a Sane admin restart the app from the admin screen (env "
+            "APP_RESTART_ENABLED). Turn on only where a supervisor starts the app "
+            "again, such as Docker's restart: unless-stopped; without one the "
+            "button just stops the site."
+        ),
+    )
+
     # --- Plugin host (feature 002-socket-registry-plugin-loader) -----------
     # Comma-separated plugin ids the loader must skip (opt-out flags).
     # Parsed via the ``plugins_disabled`` property.

@@ -123,6 +123,9 @@ services:
       - SANE_PLUGINS_DISABLED
       - SANE_PYPROJECT_PATH
       - JOBS_MODULES
+      # The admin Restart button (sane_core.admin.restart); safe here because
+      # restart: unless-stopped starts the containers again.
+      - APP_RESTART_ENABLED
       # Demo sites only (docs/DEMO.md).
       - DEMO
       - DEMO_RESET_CRON

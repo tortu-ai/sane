@@ -1,0 +1,1 @@
+**Mailbox connections**: `google_access_token()` turns a `google-oauth` connection into a short-lived access token (and marks the connection failed when Google refuses it), and a new `imap` connection type stores an IMAP mailbox.

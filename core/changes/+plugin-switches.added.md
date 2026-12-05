@@ -1,0 +1,1 @@
+**Plugin switches**: a Sane super admin can switch an installed plugin off and on in settings (`/api/v1/admin/plugins`). Its routes and jobs stop at once, its code unloads at the next restart, and its data is kept. Built-in plugins aren't switchable.

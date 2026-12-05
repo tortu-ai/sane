@@ -698,3 +698,45 @@ Deleting the row brings the file's text back.
 One row per (`language`, `key`) (`uq_translation_overrides_language`). Only a
 Sane super admin reads or changes them, through `/api/v1/i18n/overrides`; each
 worker reloads them every `I18N_OVERRIDES_REFRESH_SECONDS` (60 by default).
+
+## Plugin switches (`plugin_switches`)
+
+Which installed plugins an admin switched off in settings
+(`sane_core.plugins.switches`, docs/PLUGIN_DEV.md). A plugin with no row is on.
+
+| Column | Type | Notes |
+|---|---|---|
+| `plugin_id` | `String(100)`, primary key | the plugin's entry-point name |
+| `enabled` | boolean | false: switched off |
+| `changed_by_id` | FK `users.id`, null | the admin who last changed it |
+| `changed_at` | timestamp | |
+
+Switching off keeps the plugin's own tables and rows; nothing here points at
+them. Audited as `plugin.switched_on` / `plugin.switched_off`.
+
+## Restart requests (`restart_requests`)
+
+One row each time an admin pressed Restart (`sane_core.admin.restart`), so
+the job worker, which checks every minute, knows to restart too.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | UUID | |
+| `requested_at` | timestamp, indexed | |
+| `requested_by_id` | FK `users.id`, null | |
+
+Audited as `app.restart_requested`.
+
+## Mailbox connections (`connections`, no new table)
+
+Two pieces for apps that read mail (Helm's mail plugin first):
+
+- `sane_core.connections.google.google_access_token(db, connection)` trades
+  a `google-oauth` connection's refresh token for a short-lived access token,
+  caches it per process, and sets the connection's `health_status` (`failed`
+  when Google refuses the refresh token). Gmail needs a Gmail scope in
+  `OAUTH_CONNECT_GOOGLE_SCOPES`, such as `gmail.modify`.
+- Connection type `imap` (host, port, username, password, `tls` or
+  `starttls`) for mailboxes without OAuth. Use an app password where the
+  provider has one.
+

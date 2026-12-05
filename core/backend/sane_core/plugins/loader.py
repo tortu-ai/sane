@@ -11,8 +11,12 @@ The host mechanics ADR_S0013 locked:
 - per-plugin load boundary: a raising plugin is recorded ``failed`` with a
   secret-free summary and never aborts the boot (research R3);
 - opt-out flags via ``SANE_PLUGINS_DISABLED`` (research R4);
+- switches an admin set in settings (:mod:`sane_core.plugins.switches`): a
+  switched-off plugin is skipped at boot (never imported) and its routes
+  answer 404 ``plugin_off`` at once while it is off;
 - plugin routers mounted inside a route error boundary (research R7);
-- statuses terminal for the process lifetime (no runtime lifecycle in v1).
+- statuses terminal for the process lifetime: a switch changes what a
+  loaded plugin answers, not its status (that changes at the next boot).
 
 Runs inside ``create_sane_app()`` BEFORE the API router is included
 (research R5) — FastAPI routes must exist at app construction.
@@ -37,7 +41,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from sane_core.config import get_settings
 from sane_core.errors import SaneError
-from sane_core.plugins import registry
+from sane_core.plugins import registry, switches
 from sane_core.plugins.base import BasePlugin, PluginManifest
 from sane_core.plugins.sockets import host
 from sane_core.plugins.sockets.base import Cardinality, format_error_summary
@@ -243,11 +247,24 @@ async def route_error_boundary(plugin_id: str) -> AsyncIterator[None]:
         ) from exc
 
 
-def _route_boundary(plugin_id: str) -> Callable[[], AsyncIterator[None]]:
+#: The ``detail`` a switched-off plugin's routes answer with (404).
+PLUGIN_OFF_DETAIL = "plugin_off: this plugin is switched off in settings"
+
+
+def _route_boundary(
+    plugin_id: str, *, switchable: bool = False
+) -> Callable[[], AsyncIterator[None]]:
     """Yield-dependency wrapping :func:`route_error_boundary` for FastAPI's
-    ``Depends`` on each plugin-mounted router."""
+    ``Depends`` on each plugin-mounted router.
+
+    A ``switchable`` plugin (any but sane-core's built-ins) that an admin has
+    switched off answers 404 ``plugin_off`` here, before its handler runs
+    (:mod:`sane_core.plugins.switches`).
+    """
 
     async def boundary() -> AsyncIterator[None]:
+        if switchable and not await switches.is_on(plugin_id):
+            raise HTTPException(status_code=404, detail=PLUGIN_OFF_DETAIL)
         async with route_error_boundary(plugin_id):
             yield
 
@@ -264,6 +281,7 @@ def _load_one(
     pins: dict[str, str],
     disabled_ids: set[str],
     api_router: APIRouter | None,
+    switched_off: frozenset[str] = frozenset(),
 ) -> PluginStatus:
     dist = getattr(ep, "dist", None)
     dist_name = getattr(dist, "name", None) or "unknown"
@@ -277,6 +295,18 @@ def _load_one(
             distribution=dist_name,
             state=PluginState.SKIPPED,
             reason="disabled",
+            distribution_version=dist_version,
+        )
+
+    # 1b. Switched off in settings (sane_core.plugins.switches). Built-ins
+    # can't be switched there, so a stray row never skips sign-in.
+    if ep.name in switched_off and dist_name != CORE_DISTRIBUTION:
+        logger.info("plugin.skipped reason=switched_off id=%s", ep.name)
+        return PluginStatus(
+            plugin_id=ep.name,
+            distribution=dist_name,
+            state=PluginState.SKIPPED,
+            reason="switched_off",
             distribution_version=dist_version,
         )
 
@@ -343,7 +373,9 @@ def _load_one(
             plugin_cls.api_router,
             prefix=prefix,
             tags=[plugin_cls.id],
-            dependencies=[Depends(_route_boundary(plugin_cls.id))],
+            dependencies=[
+                Depends(_route_boundary(plugin_cls.id, switchable=dist_name != CORE_DISTRIBUTION))
+            ],
         )
 
     if bad_bindings:
@@ -375,6 +407,7 @@ def load_plugins(
     pyproject_path: Path | None = None,
     disabled: Iterable[str] | None = None,
     dist_version_lookup: Callable[[str], str | None] | None = None,
+    switched_off: Iterable[str] | None = None,
 ) -> list[PluginStatus]:
     """Discover, gate, load, bind, and mount every ``sane.plugins`` entry point.
 
@@ -423,7 +456,15 @@ def load_plugins(
     for unknown in sorted(disabled_ids - discovered_names):
         logger.warning("plugin.disabled_unknown id=%s — no discovered plugin matches", unknown)
 
-    statuses = [_load_one(ep, pins, disabled_ids, api_router) for ep in eps]
+    # Plugins an admin switched off in settings: read once, here, so their
+    # code is never imported in this process.
+    off_ids = (
+        frozenset(switched_off)
+        if switched_off is not None
+        else switches.switched_off_ids_sync(settings.database_url)
+    )
+
+    statuses = [_load_one(ep, pins, disabled_ids, api_router, off_ids) for ep in eps]
 
     _STATUSES[:] = statuses
     _STATE["loaded"] = True

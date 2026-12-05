@@ -53,13 +53,30 @@ class TargetDescriptorPublic(BaseModel):
 class PluginStatusPublic(BaseModel):
     """Per-plugin boot outcome (ADR_S0013 §5).
 
-    ``reason`` only for ``skipped``: ``not_pinned`` | ``disabled``.
+    ``reason`` only for ``skipped``: ``not_pinned`` | ``disabled`` |
+    ``switched_off`` (an admin switched it off in settings before this boot).
     ``error`` is a secret-free summary; full tracebacks stay in server logs.
     """
 
     state: Literal["loaded", "failed", "skipped", "incompatible"]
     reason: str | None = None
     error: str | None = None
+
+
+class PluginSwitchPublic(BaseModel):
+    """Whether a plugin is on, from the switch an admin sets in settings.
+
+    ``on`` is what the plugin does now: off means its routes answer 404
+    ``plugin_off``, its jobs do nothing and screens hide its pages.
+    ``restart_needed`` says the running code doesn't match the switch yet:
+    switched off while its code is still loaded (the code is unloaded at the
+    next restart), or switched on after it was skipped at boot (it loads at
+    the next restart). ``switchable`` is false for sane-core's built-ins.
+    """
+
+    on: bool = True
+    switchable: bool = True
+    restart_needed: bool = False
 
 
 class PluginManifestPublic(BaseModel):
@@ -79,6 +96,9 @@ class PluginManifestPublic(BaseModel):
     fulfills: list[SocketBindingPublic] = []
     targets: list[TargetDescriptorPublic] = []
     status: PluginStatusPublic = PluginStatusPublic(state="loaded")
+    # Additive (sane-core MINOR): screens show a plugin's pages only when
+    # ``status.state == "loaded"`` and ``switch.on``.
+    switch: PluginSwitchPublic = PluginSwitchPublic()
 
 
 # ---------------------------------------------------------------------------

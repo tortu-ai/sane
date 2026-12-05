@@ -126,6 +126,45 @@ uv add sane-plugin-publish==0.1.0      # install the distribution
 Installed-but-unpinned → visibly `skipped`. Pinned-but-uninstalled → hard
 `plugin.missing` startup failure.
 
+## Switching a plugin on and off (admin settings)
+
+The pin table decides what *may* load. An admin can also switch an installed
+plugin off in the app's settings, without a deploy:
+
+| Route (Sane super admin) | Does |
+|---|---|
+| `GET /api/v1/admin/plugins` | every discovered plugin with its `switch` |
+| `PUT /api/v1/admin/plugins/{id}` | `{"on": false}` or `{"on": true}`; audited as `plugin.switched_off` / `plugin.switched_on` |
+| `GET` / `POST /api/v1/admin/restart` | whether the Restart button works here; restart the app |
+
+What switching off does:
+
+- **At once:** the plugin's routes answer 404 `plugin_off`, its jobs do
+  nothing when they come up, and it drops out of `GET /api/v1/plugins`
+  for the screens (`switch.on` is false). Each process rereads the switches
+  at most every 2 seconds.
+- **At the next restart:** the code isn't imported at all (`skipped`,
+  reason `switched_off`). `switch.restart_needed` tells the screens to say
+  "the code stays loaded until a restart".
+- **Never:** the plugin's tables and rows are kept. Deleting a plugin's data
+  is a separate step.
+- **Not for built-ins:** plugins inside sane-core (such as `oauth-connect`)
+  can't be switched in settings (409 `built_in`); use `SANE_PLUGINS_DISABLED`.
+
+Switching on again works the same way the other round: routes and jobs come
+back at once if the code is still loaded, otherwise after a restart.
+
+The Restart button (`POST /api/v1/admin/restart`) is off unless
+`APP_RESTART_ENABLED` is true, because it only works where a supervisor
+starts the app again (Sane's compose files use `restart: unless-stopped`).
+The web process stops itself a moment after answering 202; the job worker
+checks once a minute and stops itself too. Keep uvicorn at one worker per
+container (Sane's default).
+
+What a plugin author needs to do: nothing. Keep request handling inside the
+plugin's own routes and jobs, and the switch covers it. Code another plugin
+imports directly (shared code) isn't stopped by the switch.
+
 ## Dev loop against a substrate checkout
 
 The sane-plugins monorepo is a uv workspace whose root `[tool.uv.sources]`
