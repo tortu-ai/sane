@@ -40,3 +40,10 @@ regexes = [
   '''a11y-password-not-a-secret''',
   '''a11y-secret-key-placeholder-not-used-in-production-0+''',
 ]
+
+[[allowlists]]
+description = "Licence names in the image licence check, not keys (rule, not fingerprint, so a history rewrite can't stale it)"
+condition = "AND"
+paths = ['''^core/deploy/docker/image_check\.py$''']
+regexTarget = "line"
+regexes = ['''^\s*"lib[A-Za-z0-9_+.-]+":\s*"[A-Za-z0-9.+ ()-]+",''']
