@@ -13,7 +13,7 @@ roles, plugins, demo mode, encrypted connections, background jobs,
 translations and an audit log, so the app only writes what makes it
 different.
 
-**Website:** [sane.build](https://sane.build) · **Live demo:** [core.sane.build](https://core.sane.build) · **Repo overview:** [../README.md](../README.md)
+**Website:** [sane.build](https://sane.build) · **Live demo:** [demo.sane.build](https://demo.sane.build) · **Repo overview:** [../README.md](../README.md)
 
 sane-core 1.1 is in alpha (`1.1.0a3`). Releases are tagged `core/v*` and
 attach a wheel and an sdist; see
