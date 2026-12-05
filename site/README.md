@@ -34,5 +34,5 @@ DNS (Cloudflare, DNS only, grey cloud): an `A` record for `sane.build`
 pointing at the droplet's reserved IP. Traefik needs it in place before
 the first start, or it can't get the certificate.
 
-The demo link points at `core.sane.build`. Change it in `public/index.html`
+The demo link points at `demo.sane.build`. Change it in `public/index.html`
 (two places) if the demo moves.
