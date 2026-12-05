@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sane: a sound base for small web apps</title>
+  <meta name="description" content="Sane is an open-source base for web apps. Sign-in, groups, roles, plugins, demo mode and security checks come built in, so each app only writes what makes it different.">
+  <meta name="color-scheme" content="light dark">
+  <meta property="og:title" content="Sane: a sound base for small web apps">
+  <meta property="og:description" content="Sign-in, groups, roles, plugins, demo mode and security checks, built in. Python backend, Next.js screens, Apache-2.0.">
+  <meta property="og:url" content="https://sane.build/">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://sane.build/img/sane-light.png">
+  <link rel="canonical" href="https://sane.build/">
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="/" aria-label="Sane home">
+        <picture>
+          <source srcset="/img/sane-dark.png" media="(prefers-color-scheme: dark)">
+          <img src="/img/sane-light.png" alt="" width="36" height="36">
+        </picture>
+        <span>Sane</span>
+      </a>
+      <nav aria-label="Main">
+        <ul>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#built-on-sane">Built on Sane</a></li>
+          <li><a href="#start">Get started</a></li>
+          <li><a href="https://github.com/tortu-ai/sane">GitHub</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero-grid">
+        <div>
+          <p class="eyebrow">Open source &middot; Apache-2.0</p>
+          <h1 id="hero-title">A sound base for small web apps.</h1>
+          <p class="lead">
+            Sane gives every app the same tested plumbing: sign-in, groups and roles,
+            plugins, a public demo mode and security checks. Each app writes only
+            what makes it different.
+          </p>
+          <div class="actions">
+            <a class="button primary" href="https://github.com/tortu-ai/sane">View the code on GitHub</a>
+            <a class="button" href="https://core.sane.build/">Try the live demo</a>
+          </div>
+          <p class="status">
+            Early release: sane-core 1.1 is in alpha. The pieces below work today,
+            and two apps already run on it.
+          </p>
+        </div>
+        <picture class="hero-logo">
+          <source srcset="/img/sane-dark.png" media="(prefers-color-scheme: dark)">
+          <img src="/img/sane-light.png" alt="The Sane logo: a seed with a sprouting leaf" width="256" height="256">
+        </picture>
+      </div>
+    </section>
+
+    <section id="name" class="band" aria-labelledby="name-title">
+      <div class="wrap narrow">
+        <h2 id="name-title">Why "Sane"</h2>
+        <p>
+          <i lang="ja">Sane</i> (核) is Japanese for the pit or kernel of a fruit, the seed
+          that new growth comes from. Read it as the English word, sound and considered,
+          and that works too. Both are the promise: a steady base, not a framework of
+          the month.
+        </p>
+      </div>
+    </section>
+
+    <section id="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <h2 id="features-title">What every Sane app gets</h2>
+        <ul class="cards" role="list">
+          <li>
+            <h3>Sign-in</h3>
+            <p>Email and password, Google, Microsoft and magic links. Server-side sessions, and two-step sign-in for admins.</p>
+          </li>
+          <li>
+            <h3>Groups and roles</h3>
+            <p>Every record belongs to a group, and every read goes through one scoped query. Admin, member and viewer roles, plus your own.</p>
+          </li>
+          <li>
+            <h3>Plugins</h3>
+            <p>Optional features, each switched on per app. Turn one off and its routes, jobs and screens stop; its data stays.</p>
+          </li>
+          <li>
+            <h3>Demo mode</h3>
+            <p>One setting turns a copy of your app into a public demo, with a "Try the demo" button and fake data that resets every six hours.</p>
+          </li>
+          <li>
+            <h3>Security checks</h3>
+            <p>Secret scanning, Semgrep, dependency audits, container scans and tenant-isolation tests run in CI. High findings block a release.</p>
+          </li>
+          <li>
+            <h3>Accessible screens</h3>
+            <p>Shared screens and design tokens checked against WCAG 2.1 AA, with light and dark themes.</p>
+          </li>
+          <li>
+            <h3>Connections</h3>
+            <p>Keys and tokens for outside services are stored encrypted, one place for every app to use them.</p>
+          </li>
+          <li>
+            <h3>Translations</h3>
+            <p>English, Spanish and French ship in the box. An admin can reword any string without a release.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="how" class="band" aria-labelledby="how-title">
+      <div class="wrap narrow">
+        <h2 id="how-title">How it fits together</h2>
+        <ul class="points" role="list">
+          <li><strong>Python owns the logic.</strong> A FastAPI and SQLAlchemy backend on Postgres serves the API.</li>
+          <li><strong>Next.js draws the screens.</strong> The frontend holds no business logic and no database access.</li>
+          <li><strong>Apps pin Sane like any dependency.</strong> An app never copies Sane's code; it lists sane-core at a fixed version.</li>
+          <li><strong>Upgrades are deliberate.</strong> Flag, verify, fix, adopt. The <code>sane upgrade</code> command checks a new version before you move to it.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="built-on-sane" aria-labelledby="built-title">
+      <div class="wrap">
+        <h2 id="built-title">Built on Sane</h2>
+        <ul class="cards two" role="list">
+          <li>
+            <h3><a href="https://bugout.report/">Bugout</a></h3>
+            <p>A wildfire and evacuation-zone map for the Spokane area. Drop your places and see which zone each one sits in. A planning aid, not an official alert tool.</p>
+            <p class="meta"><a href="https://github.com/dougdaulton/bugout">Source on GitHub</a></p>
+          </li>
+          <li>
+            <h3>Stax</h3>
+            <p>A household work app: assign jobs with a dollar value to family and hired crew, run chores and allowance, and see what each person has earned. Coming soon.</p>
+            <p class="meta"><a href="https://github.com/dougdaulton/stax">Source on GitHub</a></p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="start" class="band" aria-labelledby="start-title">
+      <div class="wrap narrow">
+        <h2 id="start-title">Get started</h2>
+        <p>Install the <code>sane</code> command with <a href="https://docs.astral.sh/uv/">uv</a>, then make an app:</p>
+<pre><code>uv tool install "git+https://github.com/tortu-ai/sane#subdirectory=cli"
+sane init my-app</code></pre>
+        <p>
+          <code>sane init</code> lays down the backend, the screens, the deploy files and the CI,
+          then <code>sane doctor</code> checks the result. Read
+          <a href="https://github.com/tortu-ai/sane/blob/main/core/docs/BUILDING_ON_SANE.md">Building on Sane</a>
+          for the full walk-through.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-row">
+      <p>Sane is open source under the Apache-2.0 licence. Made by <a href="https://tortu.ai/">Tortu</a>.</p>
+      <p><a href="https://github.com/tortu-ai/sane">GitHub</a> &middot; <a href="https://core.sane.build/">Live demo</a></p>
+    </div>
+  </footer>
+</body>
+</html>
