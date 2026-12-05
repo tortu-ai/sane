@@ -19,6 +19,8 @@ without the flag a 403 (``admin_required``). Lists are paged on the server:
 | ``GET /service-keys`` | the app's keys (owner kind ``app``) |
 | ``POST /service-keys`` | issue an app key; the whole key comes back once |
 | ``POST /service-keys/{id}/revoke`` | revoke an app key |
+| ``GET /plugins``, ``PUT /plugins/{id}`` | plugin switches (:mod:`sane_core.admin.plugins`) |
+| ``POST /restart`` | restart the server process (:mod:`sane_core.admin.plugins`) |
 
 A group's own audit log and keys are in :mod:`sane_core.admin.group_router`.
 """
@@ -35,6 +37,7 @@ from sane_core.access.deps import SaneAdmin
 from sane_core.access.registry import get_access_registry
 from sane_core.admin import service as svc
 from sane_core.admin.keys import issue_key_over_http
+from sane_core.admin.plugins import router as plugins_router
 from sane_core.admin.schemas import (
     ActiveGroupOut,
     AdminAccessOut,
@@ -296,3 +299,7 @@ async def revoke_app_key(key_id: str, admin: SaneAdmin, db: DbSession) -> Servic
         db, owner=ServiceKeyOwner.app(key.owner_id), key_id=key.id, revoked_by=admin
     )
     return ServiceKeyOut.of(revoked)
+
+
+# Plugin switches and restarting live in their own module.
+router.include_router(plugins_router)

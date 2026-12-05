@@ -171,6 +171,43 @@ manifest-shape tests (instantiate the plugin class directly — no running app).
 Loader integration is tested once, in sane-core's suite, via the real
 installed packages; plugin suites do not re-test the host.
 
+## Switching plugins on and off
+
+An app turns a plugin on by pinning it. After that, a super admin can switch
+it off and on again at `/admin/plugins` (`GET /api/v1/admin/plugins`,
+`PUT /api/v1/admin/plugins/{id}` with `{"on": false}`), with no redeploy.
+The switches live in `sane.plugin_switches` (`sane_core.plugins.switches`).
+
+| | Switched off | Switched back on |
+|---|---|---|
+| Routes | 404 `plugin_off` at once, before any plugin code runs | answer again at once, if the code is loaded |
+| Background tasks | skipped when they come up | run again |
+| Screens | `GET /api/v1/plugins` reports `status.switched_off` and an empty `nav` | nav back |
+| Code and its dependencies | stay loaded until the next restart; after it, not imported | loaded at the next restart if they weren't |
+| Data | kept; deleting it is a separate step that asks first | as it was |
+
+`restart_required` on each row of `GET /api/v1/admin/plugins` says when the
+switch and the loaded code disagree. With `ADMIN_RESTART_ENABLED=true`,
+`POST /api/v1/admin/restart` ends the server process gracefully so its
+restart policy (Docker's `restart: unless-stopped`) brings it back; without a
+restart policy the app would stay down, so it is off by default. It restarts
+the web process; the job worker keeps skipping the plugin's tasks until the
+next deploy restarts it.
+
+What a plugin needs to do: nothing. Keep optional dependencies in the
+plugin's own distribution (or an extra) so they are only imported with it, and
+keep shared code in a package the app imports itself, so switching a plugin
+off never takes shared code with it.
+
+Only plugins from outside sane-core can be switched. sane-core's built-ins
+(sign-in among them) are shared code and stay on; `SANE_PLUGINS_DISABLED`
+still turns them off from the deploy. A plugin the deploy turned off or didn't
+pin can't be switched on from settings.
+
+Each process keeps its copy of the switches for `PLUGIN_SWITCH_REFRESH_SECONDS`
+(default 5), so a change reaches every web worker and the job worker within
+that time.
+
 ## Credentials
 
 Plugins never store credentials. The substrate decrypts the Connection

@@ -198,3 +198,50 @@ export function revokeServiceKey(scope: KeyScope, keyId: string): Promise<Servic
     method: "POST",
   });
 }
+
+// -- plugin switches ---------------------------------------------------------------
+
+/** One plugin on the admin plugins page (`GET /api/v1/admin/plugins`). */
+export interface AdminPlugin {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  distribution: string;
+  /** What happened at boot: loaded, failed, skipped or incompatible. */
+  state: string;
+  reason: string | null;
+  /** False for sane-core's built-ins and for plugins the deploy turned off or didn't pin. */
+  switchable: boolean;
+  /** The switch: whether the plugin should run. */
+  on: boolean;
+  /** Whether the server imported the plugin's code when it started. */
+  code_loaded: boolean;
+  /** The switch and the loaded code disagree until the server restarts. */
+  restart_required: boolean;
+  changed_at: string | null;
+  changed_by: string | null;
+}
+
+export interface AdminPlugins {
+  items: AdminPlugin[];
+  /** Whether this install lets an admin restart the server from here. */
+  restart_enabled: boolean;
+}
+
+export function listPluginSwitches(): Promise<AdminPlugins> {
+  return api<AdminPlugins>("/api/v1/admin/plugins");
+}
+
+/** Switch a plugin on or off. Its data is kept either way. */
+export function setPluginSwitch(pluginId: string, on: boolean): Promise<AdminPlugin> {
+  return api<AdminPlugin>(`/api/v1/admin/plugins/${encodeURIComponent(pluginId)}`, {
+    method: "PUT",
+    body: { on },
+  });
+}
+
+/** Restart the server so switched plugins load or unload (202, then it restarts). */
+export function restartServer(): Promise<{ restarting: boolean }> {
+  return api<{ restarting: boolean }>("/api/v1/admin/restart", { method: "POST" });
+}
