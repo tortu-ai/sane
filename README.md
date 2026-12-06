@@ -4,7 +4,7 @@
 plumbing: sign-in, groups and roles, plugins, a public demo mode and
 security checks. Each app writes only what makes it different.
 
-**Website:** [sane.build](https://sane.build) · **Live demo:** [core.sane.build](https://core.sane.build)
+**Website:** [sane.build](https://sane.build) · **Live demo:** [demo.sane.build](https://demo.sane.build)
 
 Sane is early: sane-core 1.1 is in alpha. Two apps already run on it,
 [Bugout](https://github.com/dougdaulton/bugout) and

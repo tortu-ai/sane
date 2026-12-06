@@ -124,6 +124,11 @@ services:
       - SANE_PLUGINS_DISABLED
       - SANE_PYPROJECT_PATH
       - JOBS_MODULES
+      # Plugin switches (sane_core.plugins.switches) and the admin Restart
+      # button; restart is safe here because restart: unless-stopped starts
+      # the containers again.
+      - PLUGIN_SWITCH_REFRESH_SECONDS
+      - ADMIN_RESTART_ENABLED
       # Demo sites only (docs/DEMO.md).
       - DEMO
       - DEMO_RESET_CRON

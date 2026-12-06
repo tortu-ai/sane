@@ -330,6 +330,10 @@
         "keys": {
           "label": "Clés de service",
           "description": "Clés d'API pour les applications, les appareils et Helm."
+        },
+        "plugins": {
+          "label": "Plugins",
+          "description": "Activer et désactiver les plugins. Administrateurs Sane uniquement."
         }
       },
       "frame": {
@@ -502,6 +506,37 @@
         "pickPermission": "Choisissez au moins une autorisation.",
         "loadFailed": "Impossible de charger les clés.",
         "issueFailed": "Impossible d'émettre la clé."
+      },
+      "plugins": {
+        "title": "Plugins",
+        "description": "Désactivez un plugin pour l’arrêter sans redéployer. La connexion et les autres parties de Sane restent actives.",
+        "listTitle": "Plugins de cette installation",
+        "dataKept": "Désactiver un plugin conserve ses données. Rien n’est supprimé.",
+        "loading": "Chargement des plugins…",
+        "empty": "Aucun plugin sur cette installation.",
+        "loadFailed": "Impossible de charger les plugins.",
+        "switchFailed": "Impossible de changer ce plugin. Réessayez.",
+        "switchedOn": "{name} activé.",
+        "switchedOff": "{name} désactivé. Ses pages, liens et tâches de fond sont arrêtés.",
+        "builtIn": "Fait partie de Sane",
+        "offByDeploy": "Désactivé dans ce déploiement",
+        "states": {
+          "failed": "N’a pas démarré",
+          "incompatible": "Nécessite un Sane plus récent"
+        },
+        "notices": {
+          "offLoaded": "Désactivé. Son code reste chargé jusqu’au redémarrage du serveur.",
+          "onNotLoaded": "Activé. Il démarre au redémarrage du serveur."
+        },
+        "restartTitle": "Redémarrer pour terminer",
+        "restartBody": "{count, plural, one {# plugin change} other {# plugins changent}} au redémarrage du serveur.",
+        "restart": "Redémarrer le serveur",
+        "restartByDeploy": "Le redémarrage depuis cette page est désactivé sur cette installation. Le prochain déploiement redémarre le serveur.",
+        "confirmRestart": "Redémarrer le serveur ?",
+        "confirmRestartBody": "L’application s’arrête quelques secondes puis revient seule. Les personnes qui l’utilisent devront peut-être recharger.",
+        "restarting": "Redémarrage… Cette page se met à jour quand le serveur revient.",
+        "restarted": "Le serveur a redémarré.",
+        "restartSlow": "Le serveur n’est pas encore revenu. Rechargez cette page dans une minute."
       }
     }
   }

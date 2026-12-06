@@ -5,7 +5,8 @@
 #   docker compose -p sanesite up -d
 #   curl -fsS https://sane.build/health
 # Needs an A record for sane.build pointing at the droplet (DNS only), or
-# Traefik can't get the certificate.
+# Traefik can't get the certificate. www.sane.build must be DNS only too:
+# a proxied www breaks the HTTP-01 challenge. It redirects to the apex.
 
 name: sanesite
 
@@ -32,6 +33,16 @@ services:
       traefik.http.routers.sanesite.tls.certresolver: myresolver
       traefik.http.routers.sanesite.middlewares: sanesite-headers
       traefik.http.services.sanesite.loadbalancer.server.port: "8080"
+      # www.sane.build answers only with a permanent redirect to the apex,
+      # path kept. Its own router, so Traefik gets it its own certificate.
+      traefik.http.routers.sanesite-www.entrypoints: websecure
+      traefik.http.routers.sanesite-www.rule: Host(`www.${SITE_ADDRESS:-sane.build}`)
+      traefik.http.routers.sanesite-www.tls.certresolver: myresolver
+      traefik.http.routers.sanesite-www.middlewares: sanesite-www-redirect,sanesite-headers
+      traefik.http.routers.sanesite-www.service: sanesite
+      traefik.http.middlewares.sanesite-www-redirect.redirectregex.regex: "^https?://www\\.([^/]+)(.*)"
+      traefik.http.middlewares.sanesite-www-redirect.redirectregex.replacement: "https://$${1}$${2}"
+      traefik.http.middlewares.sanesite-www-redirect.redirectregex.permanent: "true"
       traefik.http.middlewares.sanesite-headers.headers.stsseconds: "31536000"
       traefik.http.middlewares.sanesite-headers.headers.contenttypenosniff: "true"
       traefik.http.middlewares.sanesite-headers.headers.framedeny: "true"

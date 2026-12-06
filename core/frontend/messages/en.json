@@ -326,6 +326,10 @@
         "keys": {
           "label": "Service keys",
           "description": "API keys for apps, devices and Helm."
+        },
+        "plugins": {
+          "label": "Plugins",
+          "description": "Switch plugins on and off. Sane admins only."
         }
       },
       "frame": {
@@ -498,6 +502,37 @@
         "pickPermission": "Choose at least one permission.",
         "loadFailed": "Couldn't load keys.",
         "issueFailed": "Couldn't issue the key."
+      },
+      "plugins": {
+        "title": "Plugins",
+        "description": "Switch a plugin off to stop it without a redeploy. Sign-in and the other parts of Sane itself stay on.",
+        "listTitle": "Plugins on this install",
+        "dataKept": "Switching a plugin off keeps its data. Nothing is deleted.",
+        "loading": "Loading plugins…",
+        "empty": "No plugins on this install.",
+        "loadFailed": "Couldn't load plugins.",
+        "switchFailed": "Couldn't switch that plugin. Try again.",
+        "switchedOn": "Switched {name} on.",
+        "switchedOff": "Switched {name} off. Its pages, links and background tasks stopped.",
+        "builtIn": "Part of Sane",
+        "offByDeploy": "Off in this deploy",
+        "states": {
+          "failed": "Failed to start",
+          "incompatible": "Needs a newer Sane"
+        },
+        "notices": {
+          "offLoaded": "Off. Its code stays loaded until the server restarts.",
+          "onNotLoaded": "On. It starts after the server restarts."
+        },
+        "restartTitle": "Restart to finish",
+        "restartBody": "{count, plural, one {# plugin changes} other {# plugins change}} when the server restarts.",
+        "restart": "Restart server",
+        "restartByDeploy": "Restarting from here is off for this install. The next deploy restarts the server.",
+        "confirmRestart": "Restart the server?",
+        "confirmRestartBody": "The app stops for a few seconds and comes back on its own. Anyone using it then may need to reload.",
+        "restarting": "Restarting… This page updates when the server is back.",
+        "restarted": "The server restarted.",
+        "restartSlow": "The server hasn't come back yet. Reload this page in a minute."
       }
     }
   }

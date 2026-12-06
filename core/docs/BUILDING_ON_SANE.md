@@ -268,6 +268,9 @@ The full guide, with every entry point and the caching table, is
   `GET /api/v1/plugins`.
 
   `SANE_PLUGINS_DISABLED=<id,...>` skips a plugin without uninstalling it.
+  An admin can also switch a pinned plugin on and off at `/admin/plugins`,
+  without a redeploy (see "Switching plugins on and off" in
+  [`PLUGIN_DEV.md`](./PLUGIN_DEV.md)).
   See [`PLUGIN_DEV.md`](./PLUGIN_DEV.md) for authoring.
 - **Absorb new sane-core releases deliberately.** `sane upgrade --check`
   (flag: changelog delta, mutates nothing) → `sane upgrade` (verify:

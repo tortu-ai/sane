@@ -342,7 +342,12 @@ async def test_plugin_manifest_shape(client: AsyncClient) -> None:
     # Additive fields.
     assert design_agent["fulfills"] == []
     assert design_agent["targets"] == []
-    assert design_agent["status"] == {"state": "loaded", "reason": None, "error": None}
+    assert design_agent["status"] == {
+        "state": "loaded",
+        "reason": None,
+        "error": None,
+        "switched_off": False,
+    }
 
 
 async def test_publish_and_aggregate_rows_expose_bound_bindings_and_targets(
@@ -416,4 +421,9 @@ async def test_failed_and_skipped_rows_are_schema_complete(
 
     unpinned = rows["sane-plugin-unpinned"]
     assert unpinned["version"] == "0.2.0"
-    assert unpinned["status"] == {"state": "skipped", "reason": "not_pinned", "error": None}
+    assert unpinned["status"] == {
+        "state": "skipped",
+        "reason": "not_pinned",
+        "error": None,
+        "switched_off": False,
+    }

@@ -11,8 +11,12 @@ The host mechanics ADR_S0013 locked:
 - per-plugin load boundary: a raising plugin is recorded ``failed`` with a
   secret-free summary and never aborts the boot (research R3);
 - opt-out flags via ``SANE_PLUGINS_DISABLED`` (research R4);
+- plugins an admin switched off in settings (``sane.plugin_switches``,
+  :mod:`sane_core.plugins.switches`) are not imported at boot, and a plugin
+  switched off while the process runs answers 404 ``plugin_off`` on its routes;
 - plugin routers mounted inside a route error boundary (research R7);
-- statuses terminal for the process lifetime (no runtime lifecycle in v1).
+- boot statuses terminal for the process lifetime: a switch changes what a
+  plugin does, never what was imported (that takes a restart).
 
 Runs inside ``create_sane_app()`` BEFORE the API router is included
 (research R5) — FastAPI routes must exist at app construction.
@@ -37,7 +41,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from sane_core.config import get_settings
 from sane_core.errors import SaneError
-from sane_core.plugins import registry
+from sane_core.plugins import registry, switches
 from sane_core.plugins.base import BasePlugin, PluginManifest
 from sane_core.plugins.sockets import host
 from sane_core.plugins.sockets.base import Cardinality, format_error_summary
@@ -52,6 +56,10 @@ CORE_DISTRIBUTION = "sane-core"
 
 # Exact version pins: "0.3.1"-style (optionally with pre-release/build tail).
 _VERSION_PIN_RE = re.compile(r"\d+(\.\d+){0,2}([.+-][0-9A-Za-z.+-]*)?")
+
+
+#: ``PluginStatus.reason`` for a plugin not imported because it was switched off.
+SWITCHED_OFF = "switched_off"
 
 
 class PluginLoadError(RuntimeError):
@@ -243,11 +251,19 @@ async def route_error_boundary(plugin_id: str) -> AsyncIterator[None]:
         ) from exc
 
 
-def _route_boundary(plugin_id: str) -> Callable[[], AsyncIterator[None]]:
+def _route_boundary(
+    plugin_id: str, *, switchable: bool = True
+) -> Callable[[], AsyncIterator[None]]:
     """Yield-dependency wrapping :func:`route_error_boundary` for FastAPI's
-    ``Depends`` on each plugin-mounted router."""
+    ``Depends`` on each plugin-mounted router.
+
+    A plugin an admin switched off answers 404 ``plugin_off`` before any of its
+    code runs. sane-core's built-ins (``switchable=False``) are never gated.
+    """
 
     async def boundary() -> AsyncIterator[None]:
+        if switchable and await switches.is_switched_off(plugin_id):
+            raise switches.PluginOffError(f"The plugin '{plugin_id}' is switched off.")
         async with route_error_boundary(plugin_id):
             yield
 
@@ -264,6 +280,7 @@ def _load_one(
     pins: dict[str, str],
     disabled_ids: set[str],
     api_router: APIRouter | None,
+    switched_off: frozenset[str] = frozenset(),
 ) -> PluginStatus:
     dist = getattr(ep, "dist", None)
     dist_name = getattr(dist, "name", None) or "unknown"
@@ -277,6 +294,19 @@ def _load_one(
             distribution=dist_name,
             state=PluginState.SKIPPED,
             reason="disabled",
+            distribution_version=dist_version,
+        )
+
+    # 1b. Switched off in settings: not imported, so its code and its
+    # optional dependencies stay out of the process. Built-ins can't be
+    # switched (shared code stays on).
+    if ep.name in switched_off and dist_name != CORE_DISTRIBUTION:
+        logger.info("plugin.skipped reason=switched_off id=%s", ep.name)
+        return PluginStatus(
+            plugin_id=ep.name,
+            distribution=dist_name,
+            state=PluginState.SKIPPED,
+            reason=SWITCHED_OFF,
             distribution_version=dist_version,
         )
 
@@ -343,7 +373,9 @@ def _load_one(
             plugin_cls.api_router,
             prefix=prefix,
             tags=[plugin_cls.id],
-            dependencies=[Depends(_route_boundary(plugin_cls.id))],
+            dependencies=[
+                Depends(_route_boundary(plugin_cls.id, switchable=dist_name != CORE_DISTRIBUTION))
+            ],
         )
 
     if bad_bindings:
@@ -375,6 +407,7 @@ def load_plugins(
     pyproject_path: Path | None = None,
     disabled: Iterable[str] | None = None,
     dist_version_lookup: Callable[[str], str | None] | None = None,
+    switched_off: Iterable[str] | None = None,
 ) -> list[PluginStatus]:
     """Discover, gate, load, bind, and mount every ``sane.plugins`` entry point.
 
@@ -423,7 +456,19 @@ def load_plugins(
     for unknown in sorted(disabled_ids - discovered_names):
         logger.warning("plugin.disabled_unknown id=%s — no discovered plugin matches", unknown)
 
-    statuses = [_load_one(ep, pins, disabled_ids, api_router) for ep in eps]
+    # Plugins an admin switched off in settings. Read only when something
+    # from outside sane-core is installed: built-ins can't be switched.
+    if switched_off is not None:
+        off = frozenset(switched_off)
+    elif any(
+        (getattr(getattr(ep, "dist", None), "name", None) or "") != CORE_DISTRIBUTION for ep in eps
+    ):
+        off = switches.read_off_ids_sync(settings.database_url)
+        switches.remember_boot_read(off)
+    else:
+        off = frozenset()
+
+    statuses = [_load_one(ep, pins, disabled_ids, api_router, off) for ep in eps]
 
     _STATUSES[:] = statuses
     _STATE["loaded"] = True
@@ -440,6 +485,37 @@ def ensure_loaded(api_router: APIRouter | None = None) -> None:
 def all_statuses() -> list[PluginStatus]:
     """Every discovered plugin's status, in deterministic load order."""
     return list(_STATUSES)
+
+
+def code_loaded(status: PluginStatus) -> bool:
+    """True when this process imported the plugin's code at boot."""
+    return status.state in (PluginState.LOADED, PluginState.INCOMPATIBLE)
+
+
+def switchable(status: PluginStatus) -> bool:
+    """True when an admin may switch this plugin in settings.
+
+    sane-core's built-ins are shared code and stay on. A plugin the deploy
+    turned off (``SANE_PLUGINS_DISABLED``) or didn't pin can't be switched on
+    from settings: that needs a change to the deploy.
+    """
+    if status.distribution == CORE_DISTRIBUTION:
+        return False
+    return not (status.state is PluginState.SKIPPED and status.reason in ("disabled", "not_pinned"))
+
+
+def restart_required(status: PluginStatus, *, off: bool) -> bool:
+    """True when the switch and what this process imported disagree.
+
+    Switched off with its code still loaded: the code goes at the next
+    restart. Switched on but not imported at boot: it loads at the next
+    restart.
+    """
+    if not switchable(status):
+        return False
+    if off:
+        return code_loaded(status)
+    return status.state is PluginState.SKIPPED and status.reason == SWITCHED_OFF
 
 
 def get_status(plugin_id: str) -> PluginStatus | None:
@@ -479,3 +555,4 @@ def reset_for_testing() -> None:
     _STATE["loaded"] = False
     registry._REGISTRY.clear()
     host.reset_for_testing()
+    switches.reset_for_testing()

@@ -326,6 +326,27 @@ class Settings(BaseSettings):
             "Skipped plugins stay visible on GET /api/v1/plugins as skipped/disabled."
         ),
     )
+    # Plugin switches (sane_core.plugins.switches): how stale a process's
+    # copy of the off list may get before it reads the table again.
+    plugin_switch_refresh_seconds: float = Field(
+        default=5.0,
+        ge=0.0,
+        description=(
+            "Seconds a process keeps its copy of which plugins are switched off "
+            "(env PLUGIN_SWITCH_REFRESH_SECONDS). 0 reads the table on every check."
+        ),
+    )
+    # POST /api/v1/admin/restart ends the server process so its restart policy
+    # brings it back with plugins loaded or unloaded per their switches. Off by
+    # default: without a restart policy the app would stay down.
+    admin_restart_enabled: bool = Field(
+        default=False,
+        description=(
+            "Let super admins restart the server process from the admin pages "
+            "(env ADMIN_RESTART_ENABLED). Needs a restart policy, such as Docker's "
+            "restart: unless-stopped."
+        ),
+    )
     # Explicit location of the pin-bearing pyproject.toml. Unset → the
     # loader walks up from CWD to the nearest pyproject with [tool.sane].
     sane_pyproject_path: Path | None = Field(

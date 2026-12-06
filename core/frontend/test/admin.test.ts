@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DataTable } from "@/components/admin/Data_Table";
 import { adminLinks, activeGroupLabel, can, canOpen, type AdminPageId } from "@/lib/admin/access";
+import { pluginNotice, waitingForRestart } from "@/lib/admin/plugins";
 import { dayAfter, dayStart, expiryFromDay, formatDateTime, formatDetails } from "@/lib/admin/format";
 import {
   adminTableFeatures,
@@ -22,8 +23,11 @@ import {
   listAudit,
   listGroupAudit,
   listServiceKeys,
+  listPluginSwitches,
   listUsers,
+  restartServer,
   revokeServiceKey,
+  setPluginSwitch,
   toQuery,
   type AdminAccess,
 } from "@/lib/api/admin";
@@ -92,9 +96,15 @@ describe("who sees which admin pages", () => {
   });
 
   it("shows a super admin Users, audit and keys; members needs a group", () => {
-    expect(adminLinks(ROOT).map((l) => l.id)).toEqual(["users", "audit", "keys"]);
+    expect(adminLinks(ROOT).map((l) => l.id)).toEqual(["users", "audit", "keys", "plugins"]);
     const withGroup = { ...ROOT, active_group: GROUP, group_permissions: GROUP_ADMIN.group_permissions };
-    expect(adminLinks(withGroup).map((l) => l.id)).toEqual(["users", "members", "audit", "keys"]);
+    expect(adminLinks(withGroup).map((l) => l.id)).toEqual(["users", "members", "audit", "keys", "plugins"]);
+  });
+
+  it("shows the plugins page to super admins only", () => {
+    expect(canOpen(ROOT, "plugins")).toBe(true);
+    expect(canOpen(GROUP_ADMIN, "plugins")).toBe(false);
+    expect(canOpen(NOBODY, "plugins")).toBe(false);
   });
 
   it("names the active group", () => {
@@ -214,6 +224,33 @@ describe("admin API", () => {
     });
     expect(revoke[0]).toMatch(/\/api\/v1\/groups\/g-1\/service-keys\/k-1\/revoke$/);
     expect(revoke[1].method).toBe("POST");
+  });
+});
+
+describe("plugin switches", () => {
+  it("lists plugins, switches one and restarts", async () => {
+    const calls = stubFetch({});
+    await listPluginSwitches();
+    await setPluginSwitch("mail/x", false);
+    await restartServer();
+    const [list, put, restart] = calls();
+    expect(list[0]).toMatch(/\/api\/v1\/admin\/plugins$/);
+    expect(put[0]).toMatch(/\/api\/v1\/admin\/plugins\/mail%2Fx$/);
+    expect(put[1].method).toBe("PUT");
+    expect(JSON.parse(String(put[1].body))).toEqual({ on: false });
+    expect(restart[0]).toMatch(/\/api\/v1\/admin\/restart$/);
+    expect(restart[1].method).toBe("POST");
+  });
+
+  it("says when a switch waits for a restart", () => {
+    expect(pluginNotice({ on: true, restart_required: false })).toBeNull();
+    expect(pluginNotice({ on: false, restart_required: true })).toBe("offLoaded");
+    expect(pluginNotice({ on: true, restart_required: true })).toBe("onNotLoaded");
+    const items = [
+      { id: "a", restart_required: true },
+      { id: "b", restart_required: false },
+    ];
+    expect(waitingForRestart(items).map((p) => p.id)).toEqual(["a"]);
   });
 });
 

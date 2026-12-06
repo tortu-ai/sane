@@ -31,8 +31,11 @@ which Doug merges and Blackbird runs. That PR copies this folder to
 `curl -fsS https://sane.build/health`.
 
 DNS (Cloudflare, DNS only, grey cloud): an `A` record for `sane.build`
-pointing at the droplet's reserved IP. Traefik needs it in place before
-the first start, or it can't get the certificate.
+pointing at the droplet's reserved IP, and `www.sane.build` pointing at
+the same place (a CNAME to `sane.build` is fine). Traefik needs both in
+place before the first start, or it can't get the certificates; a proxied
+(orange cloud) `www` breaks the HTTP-01 challenge. `www.sane.build`
+answers with a permanent redirect to `https://sane.build`, path kept.
 
-The demo link points at `core.sane.build`. Change it in `public/index.html`
+The demo link points at `demo.sane.build`. Change it in `public/index.html`
 (two places) if the demo moves.

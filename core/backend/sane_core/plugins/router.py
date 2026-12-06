@@ -12,7 +12,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Query
 
 from sane_core.auth.deps import CurrentUser
-from sane_core.plugins import loader, registry
+from sane_core.plugins import loader, registry, switches
 from sane_core.plugins.base import PluginManifest
 from sane_core.plugins.loader import PluginStatus
 from sane_core.plugins.schemas import (
@@ -71,14 +71,19 @@ def _manifest_row(
     )
 
 
-def _status_row(status: PluginStatus) -> PluginManifestPublic:
+def _status_row(status: PluginStatus, off: frozenset[str]) -> PluginManifestPublic:
+    switched_off = status.plugin_id in off and loader.switchable(status)
     status_public = PluginStatusPublic(
         state=status.state.value,  # type: ignore[arg-type]
         reason=status.reason,
         error=status.error,
+        switched_off=switched_off,
     )
     if status.manifest is not None:
-        return _manifest_row(status.manifest, status_public)
+        row = _manifest_row(status.manifest, status_public)
+        if switched_off:
+            row.nav = []
+        return row
     # Backfilled identity for plugins that never produced a manifest —
     # id = entry-point name, version = distribution version or "0.0.0".
     return PluginManifestPublic(
@@ -105,13 +110,15 @@ async def list_plugins(_user: CurrentUser) -> list[PluginManifestPublic]:
 
     Consumers that render nav entries MUST filter on
     ``status.state == "loaded"`` — failed/skipped/incompatible rows are
-    present by design (visible degradation). The `_user` dependency
+    present by design (visible degradation). A plugin an admin switched off
+    has ``status.switched_off`` true and no nav. The `_user` dependency
     enforces authentication; plugin visibility is not yet per-user scoped.
     """
     rows: list[PluginManifestPublic] = []
     seen: set[str] = set()
+    off = await switches.off_ids()
     for status in loader.all_statuses():
-        rows.append(_status_row(status))
+        rows.append(_status_row(status, off))
         seen.add(status.plugin_id)
     # Plugins registered directly through registry.register() without the
     # loader (embedders, tests) still appear, reported as loaded.
@@ -144,6 +151,10 @@ async def get_plugin_page(
     entry = host.resolve_page_view(path)
     if entry is None or entry.plugin_id != plugin_id:
         raise HTTPException(status_code=404, detail="No page registered for this path")
+    status = loader.get_status(plugin_id)
+    gated = status is None or loader.switchable(status)
+    if gated and await switches.is_switched_off(plugin_id):
+        raise switches.PluginOffError(f"The plugin '{plugin_id}' is switched off.")
 
     ctx = PageContext(plugin_id=plugin_id, path=path, principal=_user)
     # ROUTED impls take no credentials by default (unlike FANOUT publish

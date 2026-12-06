@@ -33,11 +33,19 @@ async def _stub_ok(credentials: dict) -> ConnectionTestResult:
     )
 
 
+async def _test_google(credentials: dict) -> ConnectionTestResult:
+    """A Google account: ask Google for an access token with the stored refresh token."""
+    from sane_core.connections.google import check_google_credentials  # noqa: PLC0415 — cycle
+
+    ok, detail = await check_google_credentials(credentials)
+    return ConnectionTestResult(ok=ok, detail=detail, checked_at=datetime.now(UTC))
+
+
 # Dispatch table — extend when a provider gains a real test implementation.
 TestFn = Callable[[dict], "ConnectionTestResult"]
 
 PROVIDER_TESTS: dict[ConnectionType, TestFn] = {
-    ConnectionType.GOOGLE_OAUTH: _stub_ok,
+    ConnectionType.GOOGLE_OAUTH: _test_google,
     ConnectionType.GITHUB_PAT: _stub_ok,
     ConnectionType.WORDPRESS_API: _stub_ok,
     ConnectionType.LLM_ANTHROPIC: _stub_ok,

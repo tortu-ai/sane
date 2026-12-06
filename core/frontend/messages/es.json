@@ -330,6 +330,10 @@
         "keys": {
           "label": "Claves de servicio",
           "description": "Claves de API para aplicaciones, dispositivos y Helm."
+        },
+        "plugins": {
+          "label": "Plugins",
+          "description": "Activa y desactiva plugins. Solo administradores de Sane."
         }
       },
       "frame": {
@@ -502,6 +506,37 @@
         "pickPermission": "Elige al menos un permiso.",
         "loadFailed": "No se pudieron cargar las claves.",
         "issueFailed": "No se pudo emitir la clave."
+      },
+      "plugins": {
+        "title": "Plugins",
+        "description": "Desactiva un plugin para pararlo sin volver a desplegar. El inicio de sesión y las demás partes de Sane siguen activos.",
+        "listTitle": "Plugins de esta instalación",
+        "dataKept": "Al desactivar un plugin se conservan sus datos. No se borra nada.",
+        "loading": "Cargando plugins…",
+        "empty": "No hay plugins en esta instalación.",
+        "loadFailed": "No se pudieron cargar los plugins.",
+        "switchFailed": "No se pudo cambiar ese plugin. Inténtalo de nuevo.",
+        "switchedOn": "{name} activado.",
+        "switchedOff": "{name} desactivado. Sus páginas, enlaces y tareas en segundo plano se han parado.",
+        "builtIn": "Parte de Sane",
+        "offByDeploy": "Desactivado en este despliegue",
+        "states": {
+          "failed": "No pudo arrancar",
+          "incompatible": "Necesita un Sane más reciente"
+        },
+        "notices": {
+          "offLoaded": "Desactivado. Su código sigue cargado hasta que se reinicie el servidor.",
+          "onNotLoaded": "Activado. Arranca cuando se reinicie el servidor."
+        },
+        "restartTitle": "Reinicia para terminar",
+        "restartBody": "{count, plural, one {# plugin cambia} other {# plugins cambian}} cuando se reinicie el servidor.",
+        "restart": "Reiniciar servidor",
+        "restartByDeploy": "Reiniciar desde aquí está desactivado en esta instalación. El próximo despliegue reinicia el servidor.",
+        "confirmRestart": "¿Reiniciar el servidor?",
+        "confirmRestartBody": "La app se para unos segundos y vuelve sola. Quien la esté usando quizá tenga que recargar.",
+        "restarting": "Reiniciando… Esta página se actualiza cuando vuelva el servidor.",
+        "restarted": "El servidor se ha reiniciado.",
+        "restartSlow": "El servidor aún no ha vuelto. Recarga esta página dentro de un minuto."
       }
     }
   }

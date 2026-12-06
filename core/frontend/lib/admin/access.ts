@@ -7,7 +7,7 @@
  */
 import type { AdminAccess } from "@/lib/api/admin";
 
-export type AdminPageId = "users" | "members" | "audit" | "keys";
+export type AdminPageId = "users" | "members" | "audit" | "keys" | "plugins";
 
 /** An admin page's link. Its name and description are the strings
  * `sane.admin.pages.<id>.label` and `.description`. */
@@ -36,6 +36,8 @@ export function canOpen(access: AdminAccess | null, page: AdminPageId): boolean 
       return access.is_sane_admin || can(access, "audit.view");
     case "keys":
       return access.is_sane_admin || can(access, "service_keys.manage");
+    case "plugins":
+      return access.is_sane_admin;
   }
 }
 
@@ -44,6 +46,7 @@ const ALL_LINKS: AdminLink[] = [
   { id: "members", href: "/admin/members" },
   { id: "audit", href: "/admin/audit" },
   { id: "keys", href: "/admin/keys" },
+  { id: "plugins", href: "/admin/plugins" },
 ];
 
 /** The admin pages this person may open, in menu order. */
