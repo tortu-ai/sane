@@ -103,6 +103,32 @@ export function updateProfile(input: ProfileUpdate): Promise<UserPublic> {
   return api<UserPublic>("/api/v1/auth/me", { method: "PATCH", body: input });
 }
 
+/** POST /me/password body: the current password and the new one. */
+export interface PasswordChangeInput {
+  current_password: string;
+  new_password: string;
+}
+
+/** What a password change did. */
+export interface PasswordChanged {
+  /** Other sign-ins that were ended; the one that made the change stays. */
+  other_sessions_ended: number;
+}
+
+/** Shortest and longest new password the backend accepts (`sane_core.auth.passwords`). */
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MAX_LENGTH = 256;
+
+/**
+ * Change the signed-in user's password. Errors arrive as `ApiError` codes:
+ * `wrong_password` (403, the current password isn't right),
+ * `password_too_common` (422), `no_password` (409, the account signs in
+ * without one) and `rate_limited` (429).
+ */
+export function changePassword(input: PasswordChangeInput): Promise<PasswordChanged> {
+  return api<PasswordChanged>("/api/v1/auth/me/password", { method: "POST", body: input });
+}
+
 /** Largest picture the backend accepts (`MAX_UPLOAD_BYTES`), checked here too. */
 export const PICTURE_MAX_BYTES = 10 * 1024 * 1024;
 

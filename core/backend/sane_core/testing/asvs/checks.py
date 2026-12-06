@@ -27,12 +27,14 @@ __all__ = [
     "test_account_deletion_ends_every_session",
     "test_admin_routes_refuse_people_who_are_not_admins",
     "test_api_responses_forbid_scripts",
+    "test_common_passwords_are_refused",
     "test_cors_answers_only_listed_origins",
     "test_cross_origin_state_changes_are_refused",
     "test_each_sign_in_gets_a_new_random_session_token",
     "test_forged_session_tokens_are_refused",
     "test_logout_ends_the_session_on_the_server",
     "test_no_default_accounts_sign_in",
+    "test_password_change_needs_the_current_password",
     "test_password_is_checked_exactly_as_typed",
     "test_passwords_need_8_characters",
     "test_passwords_of_any_composition_are_accepted",
@@ -47,6 +49,7 @@ LOGIN = "/api/v1/auth/login"
 LOGOUT = "/api/v1/auth/logout"
 ME = "/api/v1/auth/me"
 DELETE_ME = "/api/v1/auth/me/delete"
+PW_CHANGE = "/api/v1/auth/me/password"
 HEALTH = "/api/v1/health"
 ADMIN_ROUTES = ("/api/v1/admin/users", "/api/v1/admin/audit", "/api/v1/admin/service-keys")
 EVIL_ORIGIN = "https://evil.example"
@@ -197,6 +200,62 @@ async def test_passwords_of_any_composition_are_accepted(asvs_sign_up) -> None:
     phrase = f"żółw {secrets.token_hex(3)} 亀 ласточка"
     for password in (letters, digits, phrase):
         await asvs_sign_up(password)
+
+
+@pytest.mark.asyncio
+@pytest.mark.asvs("V6.2.4")
+async def test_common_passwords_are_refused(asvs_client: AsyncClient) -> None:
+    """Sign-up refuses passwords on the common list, whatever their case."""
+    for password in ("password1", "Qwerty123", "ILOVEYOU1"):
+        email = f"asvs-{secrets.token_hex(6)}@example.com"
+        resp = await asvs_client.post(REGISTER, json={"email": email, "password": password})
+        if resp.status_code in (403, 404):
+            pytest.skip("password sign-up is off or closed")
+        assert resp.status_code == 422, (password, resp.text)
+        assert resp.json()["error"] == "password_too_common"
+
+
+@pytest.mark.asyncio
+@pytest.mark.asvs("V6.2.2", "V6.2.3", "V6.2.4")
+async def test_password_change_needs_the_current_password(
+    asvs_client: AsyncClient, asvs_sign_up, asvs_session_cookie: str
+) -> None:
+    """A signed-in user changes their password only with the current one, and not
+    to a common one; then the old password stops working and other sessions end."""
+    account: Account = await asvs_sign_up()
+    other = (await _login(asvs_client, account.email, account.password)).cookies[
+        asvs_session_cookie
+    ]
+    me = _cookie(asvs_session_cookie, account.session)
+    new = secrets.token_urlsafe(18)
+    signed_out = await asvs_client.post(
+        PW_CHANGE, json={"current_password": account.password, "new_password": new}
+    )
+    assert signed_out.status_code == 401
+    missing = await asvs_client.post(PW_CHANGE, json={"new_password": new}, headers=me)
+    assert missing.status_code == 422
+    wrong = await asvs_client.post(
+        PW_CHANGE,
+        json={"current_password": account.password + "x", "new_password": new},
+        headers=me,
+    )
+    assert wrong.status_code == 403, wrong.text
+    common = await asvs_client.post(
+        PW_CHANGE,
+        json={"current_password": account.password, "new_password": "password1"},
+        headers=me,
+    )
+    assert common.status_code == 422, common.text
+    changed = await asvs_client.post(
+        PW_CHANGE,
+        json={"current_password": account.password, "new_password": new},
+        headers=me,
+    )
+    assert changed.status_code == 200, changed.text
+    assert await _signed_in(asvs_client, asvs_session_cookie, account.session)
+    assert not await _signed_in(asvs_client, asvs_session_cookie, other)
+    assert (await _login(asvs_client, account.email, account.password)).status_code == 401
+    assert (await _login(asvs_client, account.email, new)).status_code == 200
 
 
 @pytest.mark.asyncio

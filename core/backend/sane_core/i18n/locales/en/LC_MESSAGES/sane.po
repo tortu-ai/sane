@@ -257,3 +257,12 @@ msgstr "Choose a picture to upload."
 
 msgid "sane.error.picture_not_found"
 msgstr "There's no profile picture."
+
+msgid "sane.error.password_too_common"
+msgstr "That password is one of the most common passwords, so it's easy to guess. Choose another."
+
+msgid "sane.error.wrong_password"
+msgstr "Your current password isn't right."
+
+msgid "sane.error.no_password"
+msgstr "Your account signs in without a password, so there's none to change."

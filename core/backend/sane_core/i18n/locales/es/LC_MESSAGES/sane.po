@@ -260,3 +260,12 @@ msgstr "Elige una imagen para subir."
 
 msgid "sane.error.picture_not_found"
 msgstr "No hay foto de perfil."
+
+msgid "sane.error.password_too_common"
+msgstr "Esa contraseña es una de las más comunes, así que es fácil de adivinar. Elige otra."
+
+msgid "sane.error.wrong_password"
+msgstr "Tu contraseña actual no es correcta."
+
+msgid "sane.error.no_password"
+msgstr "Tu cuenta inicia sesión sin contraseña, así que no hay ninguna que cambiar."
