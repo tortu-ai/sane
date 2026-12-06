@@ -1,0 +1,201 @@
+name: release
+
+# Releases sane-core and sane-cli. The tag picks the package:
+#
+#   core/vX.Y.Z  ->  sane-core, built from core/backend
+#   cli/vX.Y.Z   ->  sane-cli, built from cli
+#
+# Each release runs the release security gate first. The build is then
+# attached to a GitHub Release for the tag and uploaded to PyPI.
+#
+# PyPI uses trusted publishing, so there is no token or secret: PyPI trusts
+# this file, release.yml in tortu-ai/sane, running in the `pypi`
+# environment. Renaming this file or the environment stops publishing until
+# the publisher settings on PyPI are changed to match.
+#
+# A tag pushed before this file existed (core/v1.1.0a4, say) never runs it.
+# Publish one by running this workflow by hand from main with that tag.
+
+on:
+  push:
+    tags:
+      - 'core/v*'
+      - 'cli/v*'
+  # Manual runs, to redo a release or publish an older tag without
+  # re-tagging. The workflow comes from main; the build comes from the tag.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (e.g. core/v1.1.0 or cli/v2.0.0)'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    # Works out which package the tag is for. Any other tag fails here.
+    name: Which package
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.pick.outputs.tag }}
+      name: ${{ steps.pick.outputs.name }}
+      dist: ${{ steps.pick.outputs.dist }}
+      dir: ${{ steps.pick.outputs.dir }}
+      version: ${{ steps.pick.outputs.version }}
+      images: ${{ steps.pick.outputs.images }}
+      node-directories: ${{ steps.pick.outputs.node-directories }}
+    steps:
+      - name: Pick the package from the tag
+        id: pick
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          case "$TAG" in
+            core/v*)
+              name=sane-core; dist=sane_core; dir=core/backend
+              node=core/frontend
+              images='[{"name": "backend", "context": ".", "file": "core/deploy/docker/Dockerfile.backend"}, {"name": "frontend", "context": "core", "file": "core/deploy/docker/Dockerfile.frontend"}]'
+              ;;
+            cli/v*)
+              # The CLI ships no images and no frontend; the Python checks
+              # still cover the whole workspace.
+              name=sane-cli; dist=sane_cli; dir=cli
+              node=""
+              images='[]'
+              ;;
+            *)
+              echo "::error::$TAG is not a core/v* or cli/v* tag"
+              exit 1
+              ;;
+          esac
+          {
+            echo "tag=$TAG"
+            echo "name=$name"
+            echo "dist=$dist"
+            echo "dir=$dir"
+            echo "version=${TAG#*/v}"
+            echo "images=$images"
+            echo "node-directories=$node"
+          } >> "$GITHUB_OUTPUT"
+
+  security:
+    # The same checks as every PR (gitleaks over the whole history, Semgrep,
+    # pip-audit, pnpm audit) plus, for sane-core, a Trivy scan of both Docker
+    # images, failing on HIGH or CRITICAL. Nothing is published unless this
+    # passes.
+    name: Release security gate
+    needs: package
+    uses: ./.github/workflows/sec-release.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ needs.package.outputs.tag }}
+      python-directory: .
+      sync-args: "--frozen --all-packages"
+      node-directories: ${{ needs.package.outputs.node-directories }}
+      images: ${{ needs.package.outputs.images }}
+
+  build:
+    name: Build wheel + sdist
+    needs: [package, security]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo at tag
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+        with:
+          ref: ${{ needs.package.outputs.tag }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39  # v3
+        with:
+          enable-cache: true
+
+      - name: Set up Python via uv
+        run: uv python install 3.12
+
+      - name: Build wheel + sdist
+        working-directory: ${{ needs.package.outputs.dir }}
+        # Both packages are uv workspace members, and uv writes a member's
+        # build to the workspace root's dist/ unless told otherwise.
+        run: uv build --out-dir dist
+
+      - name: Check the version matches the tag
+        # A tag that disagrees with the package's own version would publish
+        # the wrong number to PyPI, which can never be reused.
+        working-directory: ${{ needs.package.outputs.dir }}
+        env:
+          DIST: ${{ needs.package.outputs.dist }}
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          ls -la dist/
+          for f in dist/*; do
+            case "$(basename "$f")" in
+              "${DIST}-${VERSION}-"*.whl | "${DIST}-${VERSION}.tar.gz") ;;
+              *) echo "::error::$f is not version $VERSION"; exit 1 ;;
+            esac
+          done
+
+      - name: Keep the build for the next jobs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: dist
+          path: ${{ needs.package.outputs.dir }}/dist/
+          if-no-files-found: error
+
+  github-release:
+    name: Attach to the GitHub Release
+    needs: [package, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # to create the release and upload its files
+    steps:
+      - name: Get the build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Upload to GitHub Release
+        # Attaches the files with the gh CLI. The release is usually made first
+        # (`gh release create core/vX --target <sha>` makes the tag and the
+        # release together); a tag pushed without one gets its release here.
+        # Only uploading leaves an existing release's text, flags and target as
+        # they are: action-gh-release also rewrote the release itself, and that
+        # update was refused to this workflow's token (core/v1.1.0a2 re-run).
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.package.outputs.tag }}
+          NAME: ${{ needs.package.outputs.name }}
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          if [ "$NAME" = sane-core ]; then notes="See core/CHANGELOG.md"; else notes="See cli/CHANGELOG.md"; fi
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            # Versions like 1.1.0a1, b1 or rc1 publish as a GitHub pre-release.
+            pre=""
+            case "$VERSION" in *a[0-9]*|*b[0-9]*|*rc[0-9]*) pre="--prerelease" ;; esac
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag $pre \
+              --title "$NAME $VERSION" --notes "$notes"
+          fi
+          gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+
+  pypi:
+    name: Publish to PyPI
+    needs: [package, build]
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/${{ needs.package.outputs.name }}/${{ needs.package.outputs.version }}/
+    permissions:
+      id-token: write  # trusted publishing: PyPI checks this job's identity
+    steps:
+      - name: Get the build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Upload
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
+        with:
+          packages-dir: dist/

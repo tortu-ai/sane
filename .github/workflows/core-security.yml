@@ -4,7 +4,7 @@ name: sane-core security
 # dependency picture fresh when nothing is being merged. The checks live in
 # the reusable sec-continuous.yml (gitleaks, Semgrep, pip-audit, pnpm audit),
 # which apps built on Sane call too. Release builds run sec-release.yml from
-# core-release.yml.
+# release.yml.
 
 on:
   push:

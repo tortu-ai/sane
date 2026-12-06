@@ -34,10 +34,31 @@ them into a section of `core/CHANGELOG.md`.
    CI warns when `THIRD_PARTY_NOTICES` is out of date. Open the PR and merge
    it.
 
-5. Tag the merge commit `core/vX.Y.Z` and push the tag. `core-release.yml`
-   first runs the release security gate (`sec-release.yml`: gitleaks over the
-   whole history, Semgrep, pip-audit, pnpm audit, and Trivy on both Docker
-   images, failing on HIGH or CRITICAL vulnerabilities that have a fix), then
-   builds the wheel and publishes the GitHub Release. If Trivy fails on a
+5. Tag the merge commit `core/vX.Y.Z` and push the tag. `release.yml` first
+   runs the release security gate (`sec-release.yml`: gitleaks over the whole
+   history, Semgrep, pip-audit, pnpm audit, and Trivy on both Docker images,
+   failing on HIGH or CRITICAL vulnerabilities that have a fix), then builds
+   the wheel and sdist, checks their version matches the tag, attaches them to
+   the GitHub Release and uploads them to PyPI. If Trivy fails on a
    base-image package, rebuild on a newer base image or upgrade the package
    in the Dockerfile, and tag again.
+
+## PyPI
+
+Publishing uses PyPI's trusted publishing, so there is no token or secret.
+On PyPI, each project (`sane-core`, `sane-cli`) trusts the workflow
+`release.yml` in `tortu-ai/sane`, running in the GitHub environment `pypi`.
+Renaming either stops publishing until the PyPI settings match.
+
+A version on PyPI can never be uploaded again, even after it is deleted, so
+the build checks that the package's version matches the tag first. To publish
+a tag that was pushed before `release.yml` existed, run the workflow by hand
+from `main` (Actions, release, Run workflow) with that tag.
+
+## Releasing sane-cli
+
+The CLI keeps its own hand-written `cli/CHANGELOG.md`. Set `__version__` in
+`cli/sane_cli/__init__.py` and add the changelog section in a PR, merge it,
+then tag the merge commit `cli/vX.Y.Z`. The same `release.yml` runs the
+security gate (without the image scans), builds the CLI and publishes it to
+the GitHub Release and PyPI.
