@@ -62,6 +62,7 @@ To work on Sane itself, read [`core/docs/SETUP.md`](core/docs/SETUP.md).
 Where the code came from is in [`docs/HISTORY.md`](docs/HISTORY.md).
 Security reports: see [`SECURITY.md`](SECURITY.md). Licence: Apache-2.0
 ([`LICENSE`](LICENSE), [`NOTICE`](NOTICE)).
+Credits for the open-source work Sane builds on: [`docs/PRIOR_ART.md`](docs/PRIOR_ART.md).
 
 ## Words
 

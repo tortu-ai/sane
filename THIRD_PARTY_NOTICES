@@ -5,7 +5,7 @@ It depends on the third-party packages below, each under its own
 licence. This file lists the runtime dependencies of the Python
 workspace (cli, core/backend, plugins/maps) and the production
 dependencies of core/frontend, with the licence and notice files each
-package ships, and the third-party data files Sane bundles.
+package ships, and the third-party files (data and code) Sane bundles.
 
 Written by `python3 scripts/licenses.py notices`. Do not edit by hand.
 
@@ -18314,10 +18314,13 @@ URL: https://github.com/wooorm/zwitch#readme
 [license] Same text as comma-separated-tokens 2.0.3 above.
 
 ==============================================================================
-Bundled data (1)
+Bundled third-party files (4)
 ==============================================================================
 
   core/backend/sane_core/auth/data/common_passwords.txt  MIT
+  core/backend/sane_core/alembic/sql/procrastinate_3.12.0_schema.sql  MIT
+  core/ui/src/components/ui/  MIT
+  cli/sane_cli/templates/speckit/ and the .specify/ folders  MIT
 
 ------------------------------------------------------------------------------
 core/backend/sane_core/auth/data/common_passwords.txt
@@ -18341,6 +18344,105 @@ Licence:  MIT (SecLists' licence, below)
 MIT License
 
 Copyright (c) 2018 Daniel Miessler
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
+core/backend/sane_core/alembic/sql/procrastinate_3.12.0_schema.sql
+
+procrastinate_3.12.0_schema.sql
+
+Source:   procrastinate 3.12.0, procrastinate/sql/schema.sql
+          https://github.com/procrastinate-org/procrastinate
+Changed:  nothing; copied unchanged so Sane's job-queue migration never
+          changes when the installed procrastinate does.
+Licence:  MIT (procrastinate's licence, below)
+
+MIT License
+
+Copyright (c) 2019-2021, PeopleDoc
+Copyright (c) 2021-2023, Joachim Jablon, Eric Lemoine
+Copyright (c) 2024-, Joachim Jablon, Kai Schlamp
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
+core/ui/src/components/ui/
+
+core/ui/src/components/ui/ and core/ui/src/lib/utils.ts
+
+Source:   shadcn/ui, https://github.com/shadcn-ui/ui
+          Generated with the shadcn CLI (style "base-nova", on Base UI):
+          avatar, badge, button, button-variants, card, dialog,
+          dropdown-menu, input, label, select, switch, table, textarea,
+          and the cn() helper in core/ui/src/lib/utils.ts.
+Changed:  owned and edited in this repo, as shadcn/ui intends.
+Licence:  MIT (shadcn/ui's licence, below)
+
+MIT License
+
+Copyright (c) 2023 shadcn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
+cli/sane_cli/templates/speckit/ and the .specify/ folders
+
+The templates in this .specify/ folder come from GitHub Spec Kit
+(https://github.com/github/spec-kit), adapted for apps built on Sane.
+Spec Kit is under the MIT License, below.
+
+MIT License
+
+Copyright GitHub, Inc.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

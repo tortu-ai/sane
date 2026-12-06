@@ -4,3 +4,8 @@ Copyright 2026 Tortu
 Part of Sane (https://github.com/tortu-ai/sane) — the
 scaffolding CLI for Sane-based apps. Apps scaffolded by this tool carry the
 "A Sane Build" credit.
+
+The Spec Kit templates that `sane init` writes into a new app's .specify/
+folder (sane_cli/templates/speckit/) come from GitHub Spec Kit
+(https://github.com/github/spec-kit), MIT License, Copyright GitHub, Inc.
+The licence travels with them as .specify/LICENSE.spec-kit.

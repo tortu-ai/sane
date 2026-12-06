@@ -36,12 +36,28 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FRONTENDS = ["core/frontend"]
 NOTICES_FILE = ROOT / "THIRD_PARTY_NOTICES"
-# Third-party data shipped inside Sane's own packages: (the file, its licence
-# file, the licence). Each licence file starts with where the data came from.
+# Third-party files copied into Sane's own tree (data and code): (the file or
+# folder, its licence file, the licence). Each licence file starts with where
+# the files came from.
 BUNDLED_DATA = [
     (
         "core/backend/sane_core/auth/data/common_passwords.txt",
         "core/backend/sane_core/auth/data/common_passwords.LICENSE",
+        "MIT",
+    ),
+    (
+        "core/backend/sane_core/alembic/sql/procrastinate_3.12.0_schema.sql",
+        "core/backend/sane_core/alembic/sql/procrastinate_3.12.0_schema.LICENSE",
+        "MIT",
+    ),
+    (
+        "core/ui/src/components/ui/",
+        "core/ui/src/components/ui/shadcn.LICENSE",
+        "MIT",
+    ),
+    (
+        "cli/sane_cli/templates/speckit/ and the .specify/ folders",
+        "cli/sane_cli/templates/speckit/LICENSE.spec-kit",
         "MIT",
     ),
 ]
@@ -302,7 +318,7 @@ def cmd_notices(args: argparse.Namespace) -> int:
         "licence. This file lists the runtime dependencies of the Python",
         "workspace (cli, core/backend, plugins/maps) and the production",
         "dependencies of core/frontend, with the licence and notice files each",
-        "package ships, and the third-party data files Sane bundles.",
+        "package ships, and the third-party files (data and code) Sane bundles.",
         "",
         "Written by `python3 scripts/licenses.py notices`. Do not edit by hand.",
         "",
@@ -327,7 +343,7 @@ def cmd_notices(args: argparse.Namespace) -> int:
         ]
         out.append("")
         out += [_block(r, texts(r), seen) for r in rows]
-    out += ["=" * 78, f"Bundled data ({len(BUNDLED_DATA)})", "=" * 78, ""]
+    out += ["=" * 78, f"Bundled third-party files ({len(BUNDLED_DATA)})", "=" * 78, ""]
     out += [f"  {data}  {licence}" for data, _notice, licence in BUNDLED_DATA]
     out.append("")
     for data, notice, _licence in BUNDLED_DATA:
