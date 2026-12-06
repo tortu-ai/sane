@@ -30,7 +30,7 @@ dependencies = [
     "pyjwt[crypto]>=2.10.0",        # SSO token issuance (Phase 2 Commit 3)
     "httpx>=0.28.0",                # Registry manifest fetch (Phase 2 Commit 4)
     # OAuth/OIDC client (Google, Microsoft) — auth-providers feature.
-    # Justification: ADR_S0009 (sane-dev/adr/ADR_S0009_OAuth_Client_Authlib.md).
+    # Justification: ADR_S0009 (OAuth Client: Authlib).
     # Authlib owns state/PKCE/JWKS/ID-token validation; our code owns provider
     # config + account-linking. Constitution V: new dep requires ADR.
     "authlib>=1.9.1",

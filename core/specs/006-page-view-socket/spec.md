@@ -15,7 +15,7 @@ catch-all App-Router route. First fulfiller: `sane-plugin-showroom`
 (`sane-plugins/companion/showroom/`), whose `content.py` `TourStop` data already
 maps one-to-one onto a `PageSchema`."
 
-**Governing contracts**: `sane-dev/adr/ADR_S0016_Frontend_Page_Delivery_Socket.md`
+**Governing contracts**: `ADR_S0016_Frontend_Page_Delivery_Socket.md`
 (binding — Accepted 2026-07-07; this spec elaborates it, re-decides nothing),
 `ADR_S0013_Plugin_Host.md` (host contract this socket rides: `nav`, `api_router`,
 error boundary, `GET /api/v1/plugins`), `ADR_S0003_Socket_Pattern.md` (socket
@@ -106,7 +106,7 @@ Alternatives A/D) is that a plugin cannot put anything executable in front of an
 operator's browser. This story is the security property, tested as a first-class
 scenario rather than assumed.
 
-**Why this priority**: This is the property `sane-dev/2` ruled on and the reason
+**Why this priority**: This is the property the page-delivery ruling ruled on and the reason
 Alternatives A/B/D were rejected. If this story doesn't hold, the ADR's central
 trade-off is void.
 
@@ -303,7 +303,7 @@ page (no unknown-block placeholders) with the correct `StatusBadge` state.
 - **SC-003**: 100% of `Prose` content renders with zero executable script/HTML —
   demonstrated with an adversarial fixture (User Story 3).
 - **SC-004**: Zero plugin-authored JavaScript executes in the browser at any point
-  in the delivery path — the property `sane-dev/2` ruled on, verified by a test
+  in the delivery path — the property the page-delivery ruling ruled on, verified by a test
   that a hostile schema (script tags, `onerror` handlers, non-substrate embed
   targets) cannot produce executable output.
 - **SC-005**: A route-prefix collision between two plugins is caught at startup
@@ -315,7 +315,7 @@ page (no unknown-block placeholders) with the correct `StatusBadge` state.
 
 ## Assumptions
 
-- **Mechanism is not re-litigated.** `sane-dev/2` (HPO ruling) and ADR_S0016
+- **Mechanism is not re-litigated.** The page-delivery ruling and ADR_S0016
   already chose server-driven schema over a JS bundle (Alt. A) or an npm companion
   (Alt. B); this spec implements that choice and does not reopen it.
 - **Built-in pages are unaffected.** Design Agent, auth, and workspace pages stay

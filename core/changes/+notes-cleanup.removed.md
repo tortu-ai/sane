@@ -1,0 +1,1 @@
+**Internal agent notes out of the repo**: `AGENTS.md`, the Spec Kit constitution and `charter/` moved to Sane's private notes. `CLAUDE.md` now describes the current setup, and the specs and docs no longer point at the private `sane-dev` repository.
