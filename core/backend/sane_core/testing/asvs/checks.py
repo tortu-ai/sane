@@ -255,7 +255,9 @@ async def test_no_default_accounts_sign_in(
 
     A smoke check: Sane's own suite also checks that its migrations create no
     user. Rate-limit counters are cleared before each try, so every answer
-    comes from the password check rather than the limiter.
+    comes from the password check rather than the limiter. An app with
+    password sign-in off has no such route at all (404), which opens no
+    session either.
     """
     from sane_core.security import reset_rate_limits  # noqa: PLC0415
 
@@ -267,7 +269,7 @@ async def test_no_default_accounts_sign_in(
             for password in passwords:
                 reset_rate_limits()
                 resp = await _login(asvs_client, f"{name}@{domain}", password)
-                assert resp.status_code in (401, 422), f"{name}@{domain} / {password!r}"
+                assert resp.status_code in (401, 404, 422), f"{name}@{domain} / {password!r}"
                 assert asvs_session_cookie not in resp.cookies
 
 
