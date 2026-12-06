@@ -266,6 +266,9 @@ class Settings(BaseSettings):
     )
     rate_limit_login: str = Field(default="10/minute;100/hour")
     rate_limit_register: str = Field(default="5/minute;30/hour")
+    # Changing your password (POST /auth/me/password) checks the current one,
+    # so it is limited like login, per client IP and, separately, per user.
+    rate_limit_password_change: str = Field(default="10/minute;100/hour")
     # A flood guard only: the silent per-email / per-IP hourly windows below
     # (MAGIC_LINK_RATE_LIMIT_*) do the real limiting without a visible 429.
     rate_limit_magic_link_request: str = Field(default="30/minute")
@@ -690,6 +693,7 @@ class Settings(BaseSettings):
     @field_validator(
         "rate_limit_login",
         "rate_limit_register",
+        "rate_limit_password_change",
         "rate_limit_magic_link_request",
         "rate_limit_magic_link_verify",
         "rate_limit_oauth",
