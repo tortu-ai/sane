@@ -86,3 +86,32 @@ def test_install_registry_is_shared_and_resettable() -> None:
     reset_access_registry(mine)
     assert get_access_registry() is mine
     reset_access_registry()
+
+
+def test_plugin_grants_its_own_permissions_to_sane_roles() -> None:
+    registry = AccessRegistry.with_sane_defaults()
+    registry.add_permission("mail.read", owner="mail")
+    registry.add_permission("mail.manage", owner="mail")
+    registry.grant("admin", ["mail.read", "mail.manage"], owner="mail")
+    registry.grant("member", ["mail.read"], owner="mail")
+    registry.grant("member", ["mail.read"], owner="mail")  # again: no-op
+    assert {"mail.read", "mail.manage"} <= registry.role_permissions("admin")
+    assert "group.edit" in registry.role_permissions("admin")
+    assert registry.role_permissions("member") == frozenset(
+        {"group.view", "members.view", "mail.read"}
+    )
+    assert registry.role("member").owner == "sane"
+
+
+def test_grant_refuses_someone_elses_or_unknown_permissions() -> None:
+    registry = AccessRegistry.with_sane_defaults()
+    registry.add_permission("mail.read", owner="mail")
+    with pytest.raises(AccessClashError, match="belongs to 'mail'"):
+        registry.grant("member", ["mail.read"], owner="costs")
+    with pytest.raises(AccessClashError, match="belongs to 'sane'"):
+        registry.grant("viewer", ["members.manage"], owner="mail")
+    with pytest.raises(AccessClashError, match="isn't registered"):
+        registry.grant("member", ["mail.send"], owner="mail")
+    with pytest.raises(AccessClashError, match="isn't registered"):
+        registry.grant("owner", ["mail.read"], owner="mail")
+    assert registry.role_permissions("member") == frozenset({"group.view", "members.view"})
