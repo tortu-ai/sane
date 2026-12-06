@@ -9,7 +9,7 @@
 > **Checked against:** `main` at `4dcacae` (3 December 2026). Rows V5.2.1
 > to V5.3.1, V6.2.1 to V6.3.1 and V15.1.1 to V15.2.1 re-checked on
 > 5 December 2026 with the password change and common-password check
-> (PR #60).
+> (PR #61).
 
 This is a code checklist: it says what Sane's source does for each ASVS Level 1
 requirement and where to see it. It does not audit any running server. Checks
