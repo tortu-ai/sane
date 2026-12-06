@@ -18,6 +18,33 @@ New entries go in `core/changes/` as fragments (see
 
 <!-- towncrier release notes start -->
 
+## [1.1.0a5] — 2026-12-06
+
+### Security
+
+- New passwords, at sign-up and when changed, are refused when they are on a bundled list of
+  common passwords (422 `password_too_common`): the 39,329 entries of 8 or more characters
+  among the 100,000 most common in SecLists' `xato-net-10-million-passwords-100000.txt` (MIT),
+  compared without regard to case. `docs/SECURITY.md` now proposes time frames for fixing
+  vulnerable dependencies (critical 7 days, high 30, medium 90, low at the next routine
+  update). ASVS L1: V6.2.2, V6.2.3, V6.2.4 and V15.1.1 are met, and the profile picture upload
+  is assessed under V5. ([#61](https://github.com/tortu-ai/sane/pull/61))
+
+### Added
+
+- **Change your password** on the account page, or with `POST /api/v1/auth/me/password`
+  (`current_password` and `new_password`). The current password is required; a wrong one
+  is a 403 `wrong_password`, recorded as `user.password.change_fail`. On success every other
+  sign-in ends, this one stays, and `user.password.change` is recorded. An account that signs
+  in without a password gets a 409 `no_password`. Limited like login, per IP and per user
+  (`RATE_LIMIT_PASSWORD_CHANGE`, `10/minute;100/hour`). ([#61](https://github.com/tortu-ai/sane/pull/61))
+- **Plugins can give their permissions to Sane's roles:** `AccessRegistry.grant(role, permissions, owner=...)` adds an app's or plugin's own permissions to a role it doesn't own, such as `admin` or `member`. It refuses anyone else's permission. ([#69](https://github.com/tortu-ai/sane/pull/69))
+
+### Fixed
+
+- **ASVS check on an app without passwords:** the default-accounts check (V6.3.2) now passes when the app has password sign-in off, so its sign-in route answers 404 and opens no session. ([#69](https://github.com/tortu-ai/sane/pull/69))
+
+
 ## [1.1.0a4] — 2026-12-05
 
 ### Added
