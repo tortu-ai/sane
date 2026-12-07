@@ -1,6 +1,6 @@
 [project]
 name = "sane-core"
-version = "1.1.0a4"
+version = "1.1.0a5"
 description = "Sane — the web-app substrate. Backend (FastAPI + SQLAlchemy 2.0 async)."
 requires-python = ">=3.11,<3.13"
 # SPDX identifier — avoids a relative-path license-file reference that
