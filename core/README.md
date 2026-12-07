@@ -120,8 +120,8 @@ Design decisions are recorded in [`docs/adr/`](./docs/adr).
 
 | App | What it is |
 |---|---|
-| [Bugout](https://github.com/dougdaulton/bugout) | A wildfire and evacuation-zone map for the Spokane area ([bugout.report](https://bugout.report)) |
-| [Stax](https://github.com/dougdaulton/stax) | A household work app: jobs with a dollar value for family and hired crew |
+| [Bugout](https://github.com/tortu-ai/bugout) | A wildfire and evacuation-zone map for the Spokane area ([bugout.report](https://bugout.report)) |
+| [Stax](https://github.com/tortu-ai/stax) | A household work app: jobs with a dollar value for family and hired crew |
 
 ## Licence
 
