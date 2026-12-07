@@ -77,6 +77,9 @@ dependencies change.
 Every workflow sits in `.github/workflows/`. `cli.yml` checks the CLI,
 `core.yml` checks sane-core's backend, frontend, licences and Docker builds,
 and `core-security.yml` scans every pull request and push and runs weekly.
+`release.yml` builds sane-core on a `core/v*` tag and sane-cli on a `cli/v*`
+tag, after a security gate (for sane-core it also scans both Docker images
+with Trivy), and publishes them to PyPI.
 `ci-backend.yml`, `ci-frontend.yml`, `ci-licenses.yml`, `sec-continuous.yml`
 and `sec-release.yml` are reusable workflows that sane-core and the apps built
 on Sane both call; see
