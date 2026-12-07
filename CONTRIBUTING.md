@@ -89,7 +89,8 @@ on Sane both call; see
 
 ## Versions
 
-Each component is tagged on its own (`core/vX.Y.Z`, `cli/vX.Y.Z`). Apps pin a
+Each component is tagged on its own (`core/vX.Y.Z`, `cli/vX.Y.Z`,
+`ui/vX.Y.Z` for `@tortu-ai/sane-ui` on npm). Apps pin a
 package version, never this repository. Releases are listed on the
 [Releases page](https://github.com/tortu-ai/sane/releases), and what changed
 is in [`core/CHANGELOG.md`](core/CHANGELOG.md) and
