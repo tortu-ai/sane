@@ -19,6 +19,9 @@ Rules:
   while ``TWO_STEP_REQUIRED_FOR_ADMINS`` is on). Sane's ``group.edit``,
   ``members.invite``, ``members.manage``, ``audit.view`` and
   ``service_keys.manage`` are admin-only.
+* An app or plugin can give its own permissions to a role it doesn't own,
+  Sane's ``admin`` and ``member`` included, with :meth:`AccessRegistry.grant`.
+  It can't give away anyone else's permissions.
 """
 
 from __future__ import annotations
@@ -135,6 +138,35 @@ class AccessRegistry:
         if existing is not None and existing != spec:
             raise AccessClashError(f"Role {key!r} is already defined by {existing.owner!r}.")
         self._roles[key] = spec
+
+    def grant(
+        self,
+        role_key: str,
+        permissions: tuple[str, ...] | list[str] | frozenset[str],
+        *,
+        owner: str,
+    ) -> None:
+        """Give *role_key* some of *owner*'s own permissions, on top of what it has.
+
+        This is how a plugin lets Sane's roles use it: ``grant("admin",
+        ["mail.manage"], owner="mail")``. Every permission must be registered
+        and owned by *owner*, so nobody hands out someone else's permission.
+        Granting what the role already has is a no-op.
+        """
+        role = self.role(role_key)
+        for key in permissions:
+            spec = self._permissions.get(key)
+            if spec is None:
+                raise AccessClashError(f"Permission {key!r} isn't registered.")
+            if spec.owner != owner:
+                raise AccessClashError(
+                    f"{owner!r} can't grant {key!r}: it belongs to {spec.owner!r}."
+                )
+        added = frozenset(permissions) - role.permissions
+        if added:
+            self._roles[role_key] = RoleSpec(
+                role.key, role.owner, role.label_key, role.permissions | added
+            )
 
     # -- reading -------------------------------------------------------------
 
