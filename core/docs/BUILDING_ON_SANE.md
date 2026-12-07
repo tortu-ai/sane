@@ -13,11 +13,9 @@ sane-cli v0.1.0), and proves hello-world boots before handing the tree to
 you. Hand-rolled scaffolds drift; scaffolded apps share one source of truth
 for the dev-server pattern, manifest format, and pin discipline.
 
-> **Private-release note.** sane-cli and sane-core are private GitHub
-> Releases (release-certification pending — nothing is on PyPI yet). Every
-> command below assumes your `git`/`gh` credentials can reach the
-> `Tortu-Sane` org, both to install the CLI and for `init` to install the
-> pinned `sane-core` from GitHub during dependency install.
+> **Where Sane installs from.** Sane is public. Until sane-cli and
+> sane-core are on PyPI, the commands below install them from this
+> repository on GitHub, with no credentials needed.
 
 ---
 

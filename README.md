@@ -1,115 +1,114 @@
-# sane
+<div align="center">
 
-**A sound base for small web apps.** Sane gives every app the same tested
-plumbing: sign-in, groups and roles, plugins, a public demo mode and
-security checks. Each app writes only what makes it different.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="core/brand/sane-avatar-dark.svg">
+  <img src="core/brand/sane-avatar-light.svg" alt="The Sane logo: a seed with a sprouting leaf" width="120" height="120">
+</picture>
 
-**Website:** [sane.build](https://sane.build) · **Live demo:** [demo.sane.build](https://demo.sane.build)
+# Sane
 
-Sane is early: sane-core 1.1 is in alpha. Two apps already run on it,
-[Bugout](https://github.com/dougdaulton/bugout) and
-[Stax](https://github.com/dougdaulton/stax).
+**A sound base for small web apps.** Sign-in, groups, roles, plugins, demo mode
+and security checks come built in, so each app writes only what makes it different.
 
-## What an app gets
+[![Licence: Apache-2.0](https://img.shields.io/github/license/tortu-ai/sane)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/tortu-ai/sane?include_prereleases&label=release)](https://github.com/tortu-ai/sane/releases)
+[![sane-core CI](https://github.com/tortu-ai/sane/actions/workflows/core.yml/badge.svg?branch=main)](https://github.com/tortu-ai/sane/actions/workflows/core.yml)
 
-- **Sign-in:** email and password, Google, Microsoft and magic links;
-  server-side sessions; two-step sign-in required for admins.
-- **Groups and roles:** every row belongs to a group and every read goes
-  through one scoped query. Admin, member and viewer roles, plus an app's own.
-- **Plugins:** optional features, switched on per app.
-- **Demo mode:** one setting (`DEMO=true`) turns a copy of the app into a
-  public demo with fake data that resets itself
-  ([`core/docs/DEMO.md`](core/docs/DEMO.md)).
-- **Security and accessibility gates in CI:** gitleaks, Semgrep, pip-audit,
-  pnpm audit, Trivy image scans, ZAP, tenant-isolation tests and axe at
-  WCAG 2.1 AA ([`core/docs/SECURITY.md`](core/docs/SECURITY.md),
-  [`core/docs/ASVS_L1.md`](core/docs/ASVS_L1.md)).
-- **Encrypted connections, background jobs, translations** (English, Spanish,
-  French) and an audit log.
+[Website](https://sane.build) · [Live demo](https://demo.sane.build) · [Docs](docs/README.md) · [Features](docs/FEATURES.md) · [Screenshots](docs/SCREENSHOTS.md) · [Changelog](core/CHANGELOG.md)
 
-A Python backend (FastAPI, SQLAlchemy 2, Postgres) owns the logic; a Next.js
-frontend draws the screens. An app lists sane-core as a pinned dependency,
-the way it lists FastAPI, and moves to a new version on purpose.
+</div>
+
+An app on Sane is a FastAPI app that calls one factory. Its own routes go in;
+everything else comes from sane-core:
+
+```python
+from fastapi import APIRouter
+from sane_core.main import create_sane_app
+
+jobs = APIRouter(prefix="/api/v1/jobs")   # your app's own routes
+
+app = create_sane_app(title="My app", extra_routers=[jobs])
+# Sign-in, groups and roles, plugins, admin pages, health and demo mode come from sane-core.
+```
+
+## What it does
+
+- **Sign-in:** email and password, Google, Microsoft and magic links, with server-side sessions and two-step sign-in required for admins.
+- **Groups and roles:** every row belongs to a group and every read goes through one scoped query. Admin, member and viewer roles, plus your app's own.
+- **Plugins:** optional features an admin switches on and off; off stops their routes, jobs and screens and keeps their data.
+- **Demo mode:** one setting turns a copy of your app into a public demo with fake data that resets itself.
+- **Checked in CI:** secret scanning, Semgrep, dependency audits, container scans, tenant-isolation tests and WCAG 2.1 AA accessibility checks. High findings block a release.
+
+[See all features](docs/FEATURES.md)
 
 ## Quickstart
 
-You need Python 3.11 or 3.12, [uv](https://docs.astral.sh/uv/), Node (LTS),
-pnpm, git and Docker (for Postgres).
+You need Python 3.11 or 3.12, [uv](https://docs.astral.sh/uv/), Node (LTS), pnpm, git and Docker (for Postgres).
+
+Install the `sane` command:
 
 ```bash
 uv tool install "git+https://github.com/tortu-ai/sane#subdirectory=cli"
-sane init my-app      # asks for an app prefix, a hostname and where secrets live
-cd my-app
-scripts/dev.sh        # Postgres in Docker, API on :8000, screens on :3000
-sane doctor           # checks the app is healthy and pinned
 ```
 
-The full walk-through is [`core/docs/BUILDING_ON_SANE.md`](core/docs/BUILDING_ON_SANE.md).
-To move an existing app onto Sane, read
-[`core/docs/REFACTORING_ONTO_SANE.md`](core/docs/REFACTORING_ONTO_SANE.md).
-To work on Sane itself, read [`core/docs/SETUP.md`](core/docs/SETUP.md).
+Make an app (it asks for an app prefix and a production hostname):
 
-## What's in this repo
+```bash
+sane init my-app
+```
 
-| folder     | package   | what it is                                                     |
-|------------|-----------|----------------------------------------------------------------|
-| `core/`    | sane-core | the runtime every Sane app installs; `core/backend/sane_core` (Python) + `core/frontend` (Next.js) |
-| `cli/`     | sane-cli  | the `sane` command: `sane init`, `sane boot`, `sane doctor`, `sane upgrade`, `sane set-hostname`, `sane new-plugin` |
-| `plugins/` | sane-plugin-&lt;id&gt; | optional plugins, one folder each (`plugins/<id>/`)          |
-| `site/`    | —         | the [sane.build](https://sane.build) page                      |
-| `docs/`    | —         | docs for Sane as a whole                                       |
+Start it: Postgres in Docker, the API on :8000 and the screens on :3000.
 
-Where the code came from is in [`docs/HISTORY.md`](docs/HISTORY.md).
-Security reports: see [`SECURITY.md`](SECURITY.md). Licence: Apache-2.0
-([`LICENSE`](LICENSE), [`NOTICE`](NOTICE)).
+```bash
+cd my-app && scripts/dev.sh
+```
 
-## Words
+Check that it's healthy and pinned:
 
-- **Sane** is the platform as a whole.
-- **sane-core** is the runtime library. "core" means sane-core and nothing else.
-- **sane-cli** is the package that installs the `sane` command.
-- An app's own business logic lives in its **domain** folder
-  (`backend/app/domain/`), never in a folder called `core`.
+```bash
+sane doctor
+```
 
-An app never contains a copy of Sane. It lists sane-core as a pinned
-dependency, the way it lists FastAPI.
+<details>
+<summary>Other ways in</summary>
 
-## For contributors
+- **With pipx** instead of uv: `pipx install "git+https://github.com/tortu-ai/sane#subdirectory=cli"`
+- **Move an existing app onto Sane:** [`core/docs/REFACTORING_ONTO_SANE.md`](core/docs/REFACTORING_ONTO_SANE.md)
+- **The full walk-through** (manifest, migrations, shared CI, upgrades): [`core/docs/BUILDING_ON_SANE.md`](core/docs/BUILDING_ON_SANE.md)
+- **Work on Sane itself:** [`core/docs/SETUP.md`](core/docs/SETUP.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md)
 
-`core/` is not a Python package at its root; the package is `core/backend`
-and there is a JS frontend beside it.
+</details>
 
-`cli/` was `base/` (the `sane-base` package) until December 2026. The separate
-`boot/` package (`sane-boot`) was folded into it as `sane boot`, and the
-docs-only operator-CLI stub that used to sit in `cli/` was dropped; operator
-commands (admin roles, tokens, sessions) will land as `sane` subcommands.
-Apps scaffolded before the rename carry `sane_base_version` in their
-`[tool.sane]` manifest; `sane doctor` still reads it.
+## How it's built
 
-Most of the 16 plugins are Spec-Kit scaffolds — a README, a CLAUDE.md, and
-`.specify/` templates — with no source yet; `maps` and `costs` have code. A plugin joins the uv
-workspace when it grows a `pyproject.toml`. Each
-plugin's README names the sane-core socket it fills, or none.
+Python owns the logic (FastAPI, SQLAlchemy 2, Alembic, Postgres); Next.js and React draw the screens.
+An app lists sane-core as a pinned dependency, the way it lists FastAPI, and never copies Sane's code.
 
-CI: every workflow sits in `.github/workflows/` at the repo root, the only
-place GitHub runs them. `cli.yml` checks the CLI; `core.yml` checks sane-core's
-backend, frontend, licences and Docker builds; `core-security.yml` scans every
-pull request and push (gitleaks, Semgrep, pip-audit, pnpm audit) and runs
-weekly; `core-release.yml` builds sane-core on a `core/v*` tag, after a security gate
-that also scans both Docker images with Trivy.
-`core-deploy.yml` runs only by hand, since its droplet steps predate the
-monorepo.
-`ci-backend.yml`, `ci-frontend.yml`, `ci-licenses.yml`, `sec-continuous.yml`
-and `sec-release.yml` are reusable workflows (`workflow_call`) that sane-core's
-workflows and apps built on Sane both call; see
-`core/docs/BUILDING_ON_SANE.md`.
+```text
+core/      sane-core: the runtime every app installs (core/backend in Python, core/frontend in Next.js, core/ui components)
+cli/       sane-cli: the `sane` command (init, doctor, upgrade, boot, set-hostname, new-plugin)
+plugins/   optional plugins, one folder each; maps and costs have code, the rest are specs so far
+site/      the sane.build page
+docs/      docs for Sane as a whole: features, screenshots, history, credits
+scripts/   repo tools, such as the licence checker
+```
 
-Licences: no dependency may be GPL or AGPL (LGPL is allowed).
-`python3 scripts/licenses.py check` checks the uv workspace and
-`core/frontend`; `python3 scripts/licenses.py notices` rewrites
-`THIRD_PARTY_NOTICES`.
+Apps running on Sane today: [Bugout](https://github.com/dougdaulton/bugout) and [Stax](https://github.com/dougdaulton/stax).
 
-Versioning: each component is tagged on its own (`core/vX.Y.Z`,
-`cli/vX.Y.Z`). Pin to a package tag, never to this repo. sane-core releases so far are
-`core/v1.1.0a1` to `core/v1.1.0a3`; see
-[Releases](https://github.com/tortu-ai/sane/releases).
+## Status
+
+**Alpha.** sane-core 1.1 is in alpha ([releases](https://github.com/tortu-ai/sane/releases)), and two apps already run on it.
+
+- **Works today:** sign-in, two-step sign-in, groups and roles, plugins with on/off switches, demo mode, encrypted connections, background jobs, translations, audit log, data export and delete, and the `sane` command.
+- **Next:** sane-core and sane-cli on PyPI, `@tortu-ai/sane-ui` on npm, code for more of the plugins, and operator commands under `sane`.
+
+## Credits
+
+Sane is built on other people's open-source work; [`docs/PRIOR_ART.md`](docs/PRIOR_ART.md) credits it and says what is new here.
+It was co-coded with AI agents.
+
+---
+
+Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md) · Security: [`SECURITY.md`](SECURITY.md) · Licence: [Apache-2.0](LICENSE)
+
+Built by [Doug Daulton](https://github.com/dougdaulton) / [Tortu](https://tortu.ai)
