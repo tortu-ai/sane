@@ -93,7 +93,7 @@ docs/      docs for Sane as a whole: features, screenshots, history, credits
 scripts/   repo tools, such as the licence checker
 ```
 
-Apps running on Sane today: [Bugout](https://github.com/dougdaulton/bugout) and [Stax](https://github.com/dougdaulton/stax).
+Apps running on Sane today: [Bugout](https://github.com/tortu-ai/bugout) and [Stax](https://github.com/tortu-ai/stax).
 
 ## Status
 
