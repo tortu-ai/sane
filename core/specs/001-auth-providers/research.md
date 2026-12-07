@@ -8,7 +8,7 @@
 authorization-code + PKCE flows. Provider registry in `backend/app/auth/oauth.py`
 declares Google + Microsoft; Authlib handles state, PKCE, token exchange, ID-token
 validation (JWKS fetch/rotation, `iss`/`aud`/`exp`). Covered by ADR_S0009 (Accepted
-2026-06-17 in sane-dev/adr/) per Constitution V (HPO directive 2026-06-12: don't
+2026-06-17) per Constitution V (HPO directive 2026-06-12: don't
 reinvent the wheel — commodity OAuth
 client plumbing is not differentiating; Sane's custom auth surface is SSO issuance,
 where Sane is the IdP).
@@ -24,8 +24,7 @@ reinvents the wheel; original draft optimized for zero-deps over robustness);
 httpx-oauth (smaller but less complete/maintained); NextAuth on the frontend
 (rejected: Constitution V explicitly forbids — backend owns auth).
 
-**Follow-up**: ADR_S0009 "OAuth Client: Authlib" is Accepted (2026-06-17) in
-sane-dev/adr/ — no further ADR work required before implementation merge.
+**Follow-up**: ADR_S0009 "OAuth Client: Authlib" is Accepted (2026-06-17); no further ADR work required before implementation merge.
 
 ## R2 — Google OIDC specifics
 

@@ -277,7 +277,7 @@ The full guide, with every entry point and the caching table, is
   `[tool.sane].sane_core_version` and committing. That key is also checked
   at startup: `create_sane_app` refuses to run (`SaneVersionError`) when the
   installed sane-core doesn't match it. Per-release adoption notes
-  live in [`sane-dev/upgrades/`](https://github.com/Tortu-Sane/sane-dev/tree/main/upgrades).
+  are the upgrade notes in [`CHANGELOG.md`](../CHANGELOG.md).
 - **Deploying?** The substrate's droplet runbook is
   [`../DEPLOY.md`](../DEPLOY.md).
 

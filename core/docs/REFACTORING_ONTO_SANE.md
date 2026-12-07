@@ -161,8 +161,8 @@ and the built-in plugins are queued for extraction out of the substrate
 marks as extraction-bound. Absorb each new sane-core release via
 **flag → verify → fix → adopt** — `sane upgrade --check`, then
 `sane upgrade`, then fix what the report names, then hand-edit the pin
-and commit — with the per-release notes in
-[`sane-dev/upgrades/`](https://github.com/Tortu-Sane/sane-dev/tree/main/upgrades)
+and commit — with the upgrade notes in
+[`CHANGELOG.md`](../CHANGELOG.md)
 as the map of what changed and why.
 
 ---

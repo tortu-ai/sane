@@ -1,6 +1,6 @@
 # Architecture — Overview
 
-> This is a condensed, human-readable overview. Full design history, rationale, and appendices live in the **sane-dev** reference library (`sane-dev/design/`, `sane-dev/adr/`).
+> This is a condensed, human-readable overview. Decision records published with the code are in [`adr/`](./adr); the earlier design history is kept privately.
 
 ---
 
@@ -95,7 +95,7 @@ See `docs/SECURITY.md` for the full table. Highlights:
 
 ## ADRs (Architecture Decision Records)
 
-Significant decisions are captured in the sane-dev reference library (`sane-dev/adr/`). Current:
+The first decisions were recorded before the code was published and are kept privately. They were:
 
 | # | Title | Status |
 |---|---|---|
@@ -110,4 +110,4 @@ Significant decisions are captured in the sane-dev reference library (`sane-dev/
 
 ---
 
-*For full detail: the sane-dev reference library (`sane-dev/design/`).*
+Later decision records, numbered S0017 and up, are in [`adr/`](./adr).

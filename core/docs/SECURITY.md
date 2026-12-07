@@ -1,6 +1,6 @@
 # Security — Baseline and Threat Model
 
-> This document establishes the security baseline for Sane. All changes touching auth, credentials, session management, or public API surfaces require SEC + QAE review and open a HITL gate (see `AGENTS.md`).
+> This document establishes the security baseline for Sane. Every change that touches auth, credentials, session management or the public API gets a security review before it merges.
 
 How Sane's code measures up against OWASP ASVS 5.0 Level 1, requirement by requirement, with evidence and gaps: [`ASVS_L1.md`](./ASVS_L1.md).
 
@@ -227,8 +227,8 @@ Before every commit (see `CLAUDE.md` for the full checklist):
 If a security issue is discovered:
 
 1. **Stop.** Do not ship.
-2. Route to SEC via COS (see `AGENTS.md`).
-3. SEC produces root-cause + remediation guidance.
+2. Report it privately, as [`../../SECURITY.md`](../../SECURITY.md) says.
+3. Find the root cause and how to fix it.
 4. Fix CRITICAL/HIGH findings before continuing.
 5. Rotate any exposed secret.
 6. Review the rest of the codebase for the same class of vulnerability.

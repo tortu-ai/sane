@@ -7,3 +7,10 @@ NOTICE under its folder.
 
 Third-party notices for the packages Sane depends on are in
 THIRD_PARTY_NOTICES at the repo root (written by scripts/licenses.py).
+
+Credits for the open-source projects Sane builds on, and what Sane adds,
+are in docs/PRIOR_ART.md. Code copied in from other projects keeps its own
+licence: shadcn/ui components (core/ui/NOTICE), GitHub Spec Kit templates
+and scripts in the .specify/ folders (cli/NOTICE), and procrastinate's
+schema SQL (core/NOTICE). All are MIT and listed under "Bundled
+third-party files" in THIRD_PARTY_NOTICES.

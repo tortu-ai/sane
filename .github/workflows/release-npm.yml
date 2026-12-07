@@ -1,0 +1,177 @@
+name: release-npm
+
+# Releases @tortu-ai/sane-ui (core/ui) to npm when a ui/vX.Y.Z tag is pushed.
+# A merge alone publishes nothing.
+#
+# The release security gate runs first. The package is then built, tested,
+# checked against the tag, attached to a GitHub Release and published to npm.
+#
+# npm uses trusted publishing, so there is no token or secret: the package's
+# settings on npmjs.com trust this file, release-npm.yml in tortu-ai/sane,
+# running in the `npm` environment. Renaming this file or the environment
+# stops publishing until those settings match. npm adds a provenance
+# statement linking each version to the run that built it.
+#
+# npm can't create a package through trusted publishing, so the very first
+# version is published by hand (see the Release section of core/ui/README.md).
+
+on:
+  push:
+    tags:
+      - 'ui/v*'
+  # Manual runs, to redo a release without re-tagging. The workflow comes
+  # from main; the build comes from the tag.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (e.g. ui/v0.1.1)'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    # The same checks as every PR (gitleaks over the whole history, Semgrep,
+    # pip-audit, pnpm audit over core/'s lockfile, which covers ui/). The
+    # package ships no image, so there is no Trivy scan.
+    name: Release security gate
+    uses: ./.github/workflows/sec-release.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ github.event.inputs.tag || github.ref }}
+      python-directory: .
+      sync-args: "--frozen --all-packages"
+      node-directories: core/frontend
+      images: "[]"
+
+  build:
+    name: Build, test and pack
+    needs: security
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout repo at tag
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1  # v4
+        with:
+          version: "10.33.0"
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: "22"
+
+      - name: Check the version matches the tag
+        # A tag that disagrees with package.json would publish the wrong
+        # number to npm, which can never be reused.
+        id: version
+        working-directory: core/ui
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          case "$TAG" in
+            ui/v*) ;;
+            *) echo "::error::$TAG is not a ui/v* tag"; exit 1 ;;
+          esac
+          version="$(node -p 'require("./package.json").version')"
+          if [ "ui/v$version" != "$TAG" ]; then
+            echo "::error::package.json says $version, the tag says $TAG"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install
+        working-directory: core
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check, lint and test
+        working-directory: core/ui
+        run: |
+          pnpm run typecheck
+          pnpm run lint
+          pnpm run test:unit
+
+      - name: Build and pack
+        working-directory: core/ui
+        run: |
+          pnpm run build
+          mkdir -p "$RUNNER_TEMP/pack"
+          pnpm pack --pack-destination "$RUNNER_TEMP/pack"
+          ls -la "$RUNNER_TEMP/pack"
+
+      - name: Keep the package for the next jobs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: package
+          path: ${{ runner.temp }}/pack/
+          if-no-files-found: error
+
+  github-release:
+    name: Attach to the GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # to create the release and upload its file
+    steps:
+      - name: Get the package
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          name: package
+          path: pack/
+
+      - name: Upload to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            pre=""
+            case "$VERSION" in *-*) pre="--prerelease" ;; esac
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag $pre \
+              --title "sane-ui $VERSION" --notes "See core/ui/README.md"
+          fi
+          gh release upload "$TAG" pack/* --repo "$GITHUB_REPOSITORY" --clobber
+
+  npm:
+    name: Publish to npm
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/@tortu-ai/sane-ui/v/${{ needs.build.outputs.version }}
+    permissions:
+      id-token: write  # trusted publishing: npm checks this job's identity
+    steps:
+      - name: Get the package
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          name: package
+          path: pack/
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install an npm that supports trusted publishing
+        # Trusted publishing needs npm 11.5.1 or later; Node 22 ships npm 10.
+        run: npm install -g npm@11.21.3
+
+      - name: Publish
+        # A version with a pre-release part (0.2.0-rc.1) goes out under the
+        # "next" tag, so `npm install` keeps getting the last full release.
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          tag=latest
+          case "$VERSION" in *-*) tag=next ;; esac
+          npm publish pack/*.tgz --access public --tag "$tag"

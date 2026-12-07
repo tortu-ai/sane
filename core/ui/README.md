@@ -352,3 +352,21 @@ pnpm test:unit    # vitest: theme catalog hex values, Button variants, PWA cachi
 CI runs these in the "UI package" job of `.github/workflows/core.yml`.
 New primitives go in `src/components/ui/` with relative imports that end in
 `.js` (the package compiles as Node ESM).
+
+## Release
+
+Set `version` in `package.json` in a PR, merge it, then tag the merge commit
+`ui/vX.Y.Z` and push the tag. `.github/workflows/release-npm.yml` runs the
+release security gate, type checks, lints, tests and builds the package,
+checks that the version matches the tag, attaches the package to the GitHub
+Release and publishes it to npm. A version with a pre-release part
+(`0.2.0-rc.1`) goes out under npm's `next` tag.
+
+Publishing uses npm's trusted publishing, so there is no token or secret.
+The package's settings on npmjs.com trust the workflow `release-npm.yml` in
+`tortu-ai/sane`, running in the GitHub environment `npm`. A version on npm can
+never be published again, even after it is removed.
+
+npm can't create a package through trusted publishing, so the first version
+was published by hand from a signed-in npm account. A new trusted-publisher
+setting also has to publish once within 48 hours, or npm drops it.

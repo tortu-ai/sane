@@ -57,7 +57,7 @@ class User(Base, SoftDeleteMixin):
     # Sane admin role — gates the Developer Tools capability (ADR-0008). False
     # for every user by default; set via `python -m sane_core.cli admin grant`.
     # NOTE: post-Sane-rename, this will rename to `is_sane_admin` per ADR_S0010
-    # (Accepted 2026-06-17 in sane-dev/adr/). Tracked as a separate cleanup PR.
+    # (Accepted 2026-06-17). Tracked as a separate cleanup PR.
     is_sane_admin: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=sa.false()
     )

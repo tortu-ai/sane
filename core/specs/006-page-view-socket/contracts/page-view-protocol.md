@@ -4,7 +4,7 @@
 
 Per ADR_S0001 §1: changing `PageView`'s signature, removing/renaming a v1 block, or
 changing `ROUTED`'s resolution semantics is sane-core **MAJOR** (pre-1.0: 0.x minor
-+ CHANGELOG `BREAKING` + upgrade note in `sane-dev/upgrades/`). Adding an optional
++ CHANGELOG `BREAKING` + upgrade note in the changelog). Adding an optional
 block, an optional `PageSchema`/`Block` field, is **MINOR**. This contract is a
 Protocol, never an ABC (ADR_S0003 §3) — conformance is judged structurally
 (`issubclass`) plus, for authors, via the substrate's `assert_fulfills` helper

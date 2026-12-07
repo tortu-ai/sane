@@ -54,7 +54,7 @@ methods; ~6 new endpoints; 2 new tables; login page rework
 | II. Tests Are the Definition of Done | ✅ PASS | Auth code → 100% coverage floor; tasks will include test tasks per story (template mandates) |
 | III. Security Baseline Is Non-Negotiable | ✅ PASS (HITL required) | PKCE + `state` on both OAuth flows; verified emails only; magic link single-use/15-min/SHA-256 at rest; no secret logging. **This change touches auth → SEC + QAE review and a HITL gate are mandatory before merge** |
 | IV. Contract-Driven Integration | ✅ PASS | All new endpoints return Pydantic v2 models; Sane App Contract untouched; `/api/v1/auth/*` additions documented in contracts/ |
-| V. Stack Discipline | ✅ PASS | One new dependency (Authlib) — ADR_S0009 (Accepted 2026-06-17 in sane-dev/adr/); no NextAuth/Lucia — backend owns auth; UUID PKs + `updated_at` on new tables |
+| V. Stack Discipline | ✅ PASS | One new dependency (Authlib) — ADR_S0009 (Accepted 2026-06-17); no NextAuth/Lucia — backend owns auth; UUID PKs + `updated_at` on new tables |
 
 **Post-design re-check (after Phase 1)**: ✅ PASS — data model and contracts introduce
 no violations; no Complexity Tracking entries needed.
