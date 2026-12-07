@@ -15,7 +15,7 @@ so the suite still passes. sane-core keeps the sockets, the dispatch engines
 (BREAKING: blog built-ins no longer in-tree; apps add pins) + the first
 sane-plugins package releases."
 
-**Governing contracts**: `sane-dev/adr/ADR_S0013_Plugin_Host.md` (binding —
+**Governing contracts**: `ADR_S0013_Plugin_Host.md` (binding —
 pip-pinned packaging, `sane.plugins` entry points, `[tool.sane.plugins]` pin gate),
 `ADR_S0003_Socket_Pattern.md`, `ADR_S0004_Capability_Plugins_Target_Adapters.md`,
 `ADR_S0005_Core_Companion_Plugin_Organization.md` (`sane-plugin-<id>` distribution

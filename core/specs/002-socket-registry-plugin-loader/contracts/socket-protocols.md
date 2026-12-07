@@ -5,7 +5,7 @@
 This is the substrate-contract surface plugins pin against. Per ADR_S0001 §1:
 changing any Protocol signature below, removing/renaming a socket, or changing a
 cardinality is sane-core **MAJOR** (pre-1.0: 0.x minor + CHANGELOG `BREAKING` +
-upgrade note in `sane-dev/upgrades/`). Adding a socket, or an optional
+upgrade note in the changelog). Adding a socket, or an optional
 field/manifest member, is **MINOR**.
 
 All contracts are Protocols, never ABCs (ADR_S0003 §3). Optional ABC helpers may be

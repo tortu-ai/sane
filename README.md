@@ -98,8 +98,8 @@ pull request and push (gitleaks, Semgrep, pip-audit, pnpm audit) and runs
 weekly; `release.yml` builds sane-core on a `core/v*` tag and sane-cli on a
 `cli/v*` tag, after a security gate (for sane-core it also scans both Docker
 images with Trivy), and publishes them to PyPI.
-`core-deploy.yml` runs only by hand, since its droplet steps predate the
-monorepo.
+Deploys don't run from this repository; they go through a separate,
+reviewed operations repository.
 `ci-backend.yml`, `ci-frontend.yml`, `ci-licenses.yml`, `sec-continuous.yml`
 and `sec-release.yml` are reusable workflows (`workflow_call`) that sane-core's
 workflows and apps built on Sane both call; see

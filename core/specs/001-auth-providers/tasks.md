@@ -12,7 +12,7 @@
 
 **Purpose**: Dependency, configuration, and schema groundwork
 
-- [x] T001 Add `authlib` to backend dependencies in `backend/pyproject.toml` (+ `uv lock`) — ADR_S0009 "OAuth Client: Authlib" is already Accepted (2026-06-17) in sane-dev/adr/; the placeholder draft sub-task is obsolete (per research.md R1)
+- [x] T001 Add `authlib` to backend dependencies in `backend/pyproject.toml` (+ `uv lock`) — ADR_S0009 "OAuth Client: Authlib" is already Accepted (2026-06-17); the placeholder draft sub-task is obsolete (per research.md R1)
 - [x] T002 Add auth provider settings to `backend/app/config.py`: `AUTH_PASSWORD_ENABLED`, `AUTH_GOOGLE_ENABLED/_CLIENT_ID/_CLIENT_SECRET`, `AUTH_MICROSOFT_ENABLED/_CLIENT_ID/_CLIENT_SECRET`, `AUTH_MICROSOFT_ACCOUNT_TYPES` (personal|work_school|both, default personal), `AUTH_MAGIC_LINK_ENABLED`, `MAGIC_LINK_PROVIDER` (default resend), `RESEND_API_KEY`, `EMAIL_FROM`, `MAGIC_LINK_EXPIRE_MINUTES` (default 15) + startup validation per data-model.md (at-least-one-method, credentials-required-in-prod)
 - [x] T003 [P] Update `.env.example` and `docker-compose` env passthrough for the new settings in `backend/.env.example`, `docker-compose.yml`
 
@@ -80,7 +80,7 @@
 - [x] T029 [P] Frontend gates: `pnpm tsc --noEmit && pnpm build`; verify login-page states for all 4 methods in `frontend/`
 - [x] T030 [P] Update `docs/SECURITY.md` control rows + `backend/.env.example` to final shape (Microsoft account-type toggle; newest-invalidates)
 - [x] T031 Run quickstart.md Scenarios 1–7 end-to-end and record results in `specs/001-auth-providers/quickstart.md` (append results section)
-- [ ] T032 Open HITL gate: SEC + QAE review package (auth change — Constitution III); verify reference to ADR_S0009 (already Accepted 2026-06-17 in sane-dev/adr/); merge only after approval
+- [ ] T032 Open HITL gate: SEC + QAE review package (auth change — Constitution III); verify reference to ADR_S0009 (already Accepted 2026-06-17); merge only after approval
 
 ## Dependencies
 

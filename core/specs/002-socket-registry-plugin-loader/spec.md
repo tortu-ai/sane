@@ -14,7 +14,7 @@ authoring contract of ADR_S0003 (v1 catalog: `core/publish` + `core/aggregate`),
 the target-descriptor manifest shape of ADR_S0004. Built-ins (Design Agent, blog
 target adapters) become the first plugins registered through the same discovery path."
 
-**Governing contracts**: `sane-dev/adr/ADR_S0013_Plugin_Host.md` (binding),
+**Governing contracts**: `ADR_S0013_Plugin_Host.md` (binding),
 `ADR_S0003_Socket_Pattern.md`, `ADR_S0004_Capability_Plugins_Target_Adapters.md`,
 `ADR_S0001` §1 (SemVer). Nothing in this spec re-decides those ADRs; where this spec
 elaborates, it cites them.

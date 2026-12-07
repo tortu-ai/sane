@@ -17,7 +17,7 @@ Release shape: sane-core 0.6.0 (BREAKING: registry/themes no longer in-tree)
 + sane-plugin-app-registry 0.1.0 + sane-plugin-theming 0.1.0 (+ Wave-1 package
 re-releases for the 0.6 dependency range)."
 
-**Governing contracts**: `sane-dev/adr/ADR_S0013_Plugin_Host.md` (pip-pinned
+**Governing contracts**: `ADR_S0013_Plugin_Host.md` (pip-pinned
 packaging, `sane.plugins` entry points, `[tool.sane.plugins]` pin gate, §5
 lifecycle), `ADR_S0003_Socket_Pattern.md` (§5 consumer-first catalog rule;
 substrate-owns-shapes), `ADR_S0004_Capability_Plugins_Target_Adapters.md`,

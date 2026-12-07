@@ -4,7 +4,7 @@
 
 Unlike spec 002 (R1–R10, ten open mechanism questions), this feature has exactly
 one open question — ADR_S0016 already resolved the hard design fork (server-driven
-schema vs. JS bundle vs. npm companion, `sane-dev/2`). This document closes the one
+schema vs. JS bundle vs. npm companion, the page-delivery ruling). This document closes the one
 thing plan.md's Constitution Check flagged as pending: how `Prose` sanitization
 (spec.md FR-004) is actually implemented, and whether it requires a new dependency.
 
