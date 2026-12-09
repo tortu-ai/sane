@@ -174,4 +174,10 @@ jobs:
         run: |
           tag=latest
           case "$VERSION" in *-*) tag=next ;; esac
-          npm publish pack/*.tgz --access public --tag "$tag"
+          # The leading ./ matters: npm reads "pack/x.tgz" as a GitHub repo
+          # (owner/name) and tries to clone it over ssh.
+          tgz=(./pack/*.tgz)
+          if [ "${#tgz[@]}" -ne 1 ] || [ ! -f "${tgz[0]}" ]; then
+            echo "::error::expected one .tgz in pack/, found: ${tgz[*]}"; exit 1
+          fi
+          npm publish "${tgz[0]}" --access public --tag "$tag"
