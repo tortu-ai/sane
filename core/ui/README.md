@@ -22,8 +22,8 @@ to look like Sane; the Sane console (`core/frontend`) uses it the same way.
   [Serwist](https://serwist.pages.dev) that caches build assets only and never
   an `/api` response, a page or anything sent with credentials.
 
-Licence: Apache-2.0. Version 0.1.0 until the 1.0.0 release; it is not on npm
-yet.
+Licence: Apache-2.0. Published on npm as `@tortu-ai/sane-ui`; versions stay
+below 1.0.0 until the 1.0.0 release.
 
 ## Install
 

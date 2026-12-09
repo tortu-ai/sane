@@ -1,6 +1,6 @@
 {
   "name": "@tortu-ai/sane-ui",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Sane's look and shell for React/Next.js apps: theme tokens, shadcn-style primitives, the shell frame and an opt-in PWA shell on Serwist.",
   "license": "Apache-2.0",
   "author": "Tortu",
