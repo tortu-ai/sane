@@ -48,7 +48,7 @@ def test_prepare_builds_and_stamps(isolated_sane_home):
     assert stamp["schema"] == scratch.STAMP_SCHEMA
     install_call = runner.calls[1]
     assert (
-        "sane-core @ git+https://github.com/tortu-ai/sane@core/v0.2.0#subdirectory=core/backend"
+        "sane-core @ git+https://github.com/tortu-community/sane@core/v0.2.0#subdirectory=core/backend"
     ) in install_call[-1]
 
 

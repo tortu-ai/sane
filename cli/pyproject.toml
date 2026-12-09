@@ -23,8 +23,8 @@ dependencies = [
 sane = "sane_cli.cli:app"
 
 [project.urls]
-Repository = "https://github.com/tortu-ai/sane/tree/main/cli"
-Changelog = "https://github.com/tortu-ai/sane/blob/main/cli/CHANGELOG.md"
+Repository = "https://github.com/tortu-community/sane/tree/main/cli"
+Changelog = "https://github.com/tortu-community/sane/blob/main/cli/CHANGELOG.md"
 
 [dependency-groups]
 dev = [

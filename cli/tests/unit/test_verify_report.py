@@ -96,7 +96,7 @@ def test_adopt_recommendation_is_manual_edit_never_auto_bump():
 def test_fix_recommendation_points_at_upgrade_notes():
     text = render_markdown(failing_report())
     # H7: the notes live with the release in the monorepo, not a retired repo.
-    assert "https://github.com/tortu-ai/sane/releases/tag/core/v0.2.0" in text
+    assert "https://github.com/tortu-community/sane/releases/tag/core/v0.2.0" in text
     assert "core/CHANGELOG.md" in text
     assert "sane-dev" not in text
     assert "tests/test_x.py::test_a" in text

@@ -47,7 +47,7 @@ them into a section of `core/CHANGELOG.md`.
 
 Publishing uses PyPI's trusted publishing, so there is no token or secret.
 On PyPI, each project (`sane-core`, `sane-cli`) trusts the workflow
-`release.yml` in `tortu-ai/sane`, running in the GitHub environment `pypi`.
+`release.yml` in `tortu-community/sane`, running in the GitHub environment `pypi`.
 Renaming either stops publishing until the PyPI settings match.
 
 A version on PyPI can never be uploaded again, even after it is deleted, so

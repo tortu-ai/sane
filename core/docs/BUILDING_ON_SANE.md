@@ -38,9 +38,9 @@ nothing, if one is missing):
 From the monorepo (no release is tagged yet), with `uv tool` or `pipx`:
 
 ```bash
-uv tool install "git+https://github.com/tortu-ai/sane#subdirectory=cli"
+uv tool install "git+https://github.com/tortu-community/sane#subdirectory=cli"
 # or, equivalently
-pipx install "git+https://github.com/tortu-ai/sane#subdirectory=cli"
+pipx install "git+https://github.com/tortu-community/sane#subdirectory=cli"
 
 sane --version    # expect: sane-cli 1.0.0
 ```
@@ -151,7 +151,7 @@ never a branch:
 ```yaml
 jobs:
   backend:
-    uses: tortu-ai/sane/.github/workflows/ci-backend.yml@<tag or sha>
+    uses: tortu-community/sane/.github/workflows/ci-backend.yml@<tag or sha>
     with:
       working-directory: backend
       coverage-package: app          # your package; empty skips coverage
@@ -160,16 +160,16 @@ jobs:
         app/auth/* 100
       postgres: true                 # PostgreSQL 16, TEST_DATABASE_URL set
   frontend:
-    uses: tortu-ai/sane/.github/workflows/ci-frontend.yml@<tag or sha>
+    uses: tortu-community/sane/.github/workflows/ci-frontend.yml@<tag or sha>
     with:
       working-directory: frontend
   licenses:
-    uses: tortu-ai/sane/.github/workflows/ci-licenses.yml@<tag or sha>
+    uses: tortu-community/sane/.github/workflows/ci-licenses.yml@<tag or sha>
     with:
       python-directory: backend
       node-directories: frontend
   security:
-    uses: tortu-ai/sane/.github/workflows/sec-continuous.yml@<tag or sha>
+    uses: tortu-community/sane/.github/workflows/sec-continuous.yml@<tag or sha>
     with:
       python-directory: backend
       node-directories: frontend
@@ -217,7 +217,7 @@ shadcn-style primitives, `ThemeProvider` / `ThemeToggle`, the shell frame
   build itself):
 
   ```bash
-  pnpm add "github:tortu-ai/sane#<commit>&path:/core/ui"
+  pnpm add "github:tortu-community/sane#<commit>&path:/core/ui"
   ```
 
 - **Styles:** in `app/globals.css`, after Tailwind, `tw-animate-css` and

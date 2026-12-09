@@ -34,8 +34,8 @@ their original paths (`specs/001-sane-base-cli/`).
 No release or tag exists for the monorepo yet. Install from the repo:
 
 ```bash
-uv tool install "git+https://github.com/tortu-ai/sane#subdirectory=cli"
-# or: pipx install "git+https://github.com/tortu-ai/sane#subdirectory=cli"
+uv tool install "git+https://github.com/tortu-community/sane#subdirectory=cli"
+# or: pipx install "git+https://github.com/tortu-community/sane#subdirectory=cli"
 
 sane --version    # sane-cli 2.0.0
 ```
@@ -140,8 +140,8 @@ unknown-command usage error.
 
 ## Pointers
 
-- [`core/`](https://github.com/tortu-ai/sane/tree/main/core) in the Sane monorepo — the substrate engine sane-cli scaffolds against. Scaffolds install it from `git+https://github.com/tortu-ai/sane@core/vX.Y.Z#subdirectory=core/backend`; `sane upgrade` reads the `core/v*` releases.
-- [`plugins/`](https://github.com/tortu-ai/sane/tree/main/plugins) in the same monorepo — scaffolded apps opt into plugins via the `[tool.sane.plugins]` pin allow-list
+- [`core/`](https://github.com/tortu-community/sane/tree/main/core) in the Sane monorepo — the substrate engine sane-cli scaffolds against. Scaffolds install it from `git+https://github.com/tortu-community/sane@core/vX.Y.Z#subdirectory=core/backend`; `sane upgrade` reads the `core/v*` releases.
+- [`plugins/`](https://github.com/tortu-community/sane/tree/main/plugins) in the same monorepo — scaffolded apps opt into plugins via the `[tool.sane.plugins]` pin allow-list
 
 ## Built on Sane
 

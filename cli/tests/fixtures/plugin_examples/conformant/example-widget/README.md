@@ -1,8 +1,8 @@
 # sane-plugin-example-widget
 
 Example Widget — a registered Sane plugin, scaffolded by
-[sane-cli](https://github.com/tortu-ai/sane/tree/main/cli) `new-plugin` against
-[sane-core](https://github.com/tortu-ai/sane/tree/main/core) 1.0.0.
+[sane-cli](https://github.com/tortu-community/sane/tree/main/cli) `new-plugin` against
+[sane-core](https://github.com/tortu-community/sane/tree/main/core) 1.0.0.
 
 | | |
 |---|---|

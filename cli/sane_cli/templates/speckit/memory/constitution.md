@@ -200,7 +200,7 @@ The foundational principles for an app built on Sane. `sane init` installs this 
 
 **Rules**:
 
-1. **Upstream**: sane-core, sane-cli and the first-party plugins live in the Sane monorepo (https://github.com/tortu-ai/sane), released under per-component tags (`core/vX.Y.Z` for sane-core).
+1. **Upstream**: sane-core, sane-cli and the first-party plugins live in the Sane monorepo (https://github.com/tortu-community/sane), released under per-component tags (`core/vX.Y.Z` for sane-core).
 2. **This app** lives in its own repository and depends on sane-core by pinned tag (Section X). It never vendors substrate source (Section I).
 3. **Governance stays at the repo root**: `charter/`, `.specify/`, `docs/`, `README.md`, `CHANGELOG.md`, `LICENSE`, `NOTICE`.
 

@@ -10,9 +10,9 @@
 **A sound base for small web apps.** Sign-in, groups, roles, plugins, demo mode
 and security checks come built in, so each app writes only what makes it different.
 
-[![Licence: Apache-2.0](https://img.shields.io/github/license/tortu-ai/sane)](LICENSE)
-[![Latest release](https://img.shields.io/github/v/release/tortu-ai/sane?include_prereleases&label=release)](https://github.com/tortu-ai/sane/releases)
-[![sane-core CI](https://github.com/tortu-ai/sane/actions/workflows/core.yml/badge.svg?branch=main)](https://github.com/tortu-ai/sane/actions/workflows/core.yml)
+[![Licence: Apache-2.0](https://img.shields.io/github/license/tortu-community/sane)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/tortu-community/sane?include_prereleases&label=release)](https://github.com/tortu-community/sane/releases)
+[![sane-core CI](https://github.com/tortu-community/sane/actions/workflows/core.yml/badge.svg?branch=main)](https://github.com/tortu-community/sane/actions/workflows/core.yml)
 
 [Website](https://sane.build) · [Live demo](https://demo.sane.build) · [Docs](docs/README.md) · [Features](docs/FEATURES.md) · [Screenshots](docs/SCREENSHOTS.md) · [Changelog](core/CHANGELOG.md)
 
@@ -48,7 +48,7 @@ You need Python 3.11 or 3.12, [uv](https://docs.astral.sh/uv/), Node (LTS), pnpm
 Install the `sane` command:
 
 ```bash
-uv tool install "git+https://github.com/tortu-ai/sane#subdirectory=cli"
+uv tool install "git+https://github.com/tortu-community/sane#subdirectory=cli"
 ```
 
 Make an app (it asks for an app prefix and a production hostname):
@@ -72,7 +72,7 @@ sane doctor
 <details>
 <summary>Other ways in</summary>
 
-- **With pipx** instead of uv: `pipx install "git+https://github.com/tortu-ai/sane#subdirectory=cli"`
+- **With pipx** instead of uv: `pipx install "git+https://github.com/tortu-community/sane#subdirectory=cli"`
 - **Move an existing app onto Sane:** [`core/docs/REFACTORING_ONTO_SANE.md`](core/docs/REFACTORING_ONTO_SANE.md)
 - **The full walk-through** (manifest, migrations, shared CI, upgrades): [`core/docs/BUILDING_ON_SANE.md`](core/docs/BUILDING_ON_SANE.md)
 - **Work on Sane itself:** [`core/docs/SETUP.md`](core/docs/SETUP.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md)
@@ -93,11 +93,11 @@ docs/      docs for Sane as a whole: features, screenshots, history, credits
 scripts/   repo tools, such as the licence checker
 ```
 
-Apps running on Sane today: [Bugout](https://github.com/tortu-ai/bugout) and [Stax](https://github.com/tortu-ai/stax).
+Apps running on Sane today: [Bugout](https://github.com/tortu-community/bugout) and [Stax](https://github.com/tortu-community/stax).
 
 ## Status
 
-**Alpha.** sane-core 1.1 is in alpha ([releases](https://github.com/tortu-ai/sane/releases)), and two apps already run on it.
+**Alpha.** sane-core 1.1 is in alpha ([releases](https://github.com/tortu-community/sane/releases)), and two apps already run on it.
 
 - **Works today:** sign-in, two-step sign-in, groups and roles, plugins with on/off switches, demo mode, encrypted connections, background jobs, translations, audit log, data export and delete, and the `sane` command.
 - **Next:** sane-core and sane-cli on PyPI, `@tortu-ai/sane-ui` on npm, code for more of the plugins, and operator commands under `sane`.

@@ -31,7 +31,7 @@ name: sec-zap
 #       branches: [main]
 #   jobs:
 #     zap:
-#       uses: tortu-ai/sane/.github/workflows/sec-zap.yml@<tag or sha>
+#       uses: tortu-community/sane/.github/workflows/sec-zap.yml@<tag or sha>
 #       with:
 #         backend-directory: backend
 #         frontend-directory: frontend

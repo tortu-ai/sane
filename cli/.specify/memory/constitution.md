@@ -2,7 +2,7 @@
 Sync Impact Report
 ==================
 Rename 2026-12-02 (v1.4.0, unchanged): sane-base is now sane-cli (command
-`sane`, folder cli/ of tortu-ai/sane; charter file is now
+`sane`, folder cli/ of tortu-community/sane; charter file is now
 charter/sane-cli-definition.yaml). Names only: no principle text changed, so
 the version stays 1.4.0. Entries below keep the names they were written with.
 

@@ -1,7 +1,7 @@
 # demo-app
 
-A Sane-based app, scaffolded by [sane-cli](https://github.com/tortu-ai/sane/tree/main/cli)
-2.0.0 against [sane-core](https://github.com/tortu-ai/sane/tree/main/core)
+A Sane-based app, scaffolded by [sane-cli](https://github.com/tortu-community/sane/tree/main/cli)
+2.0.0 against [sane-core](https://github.com/tortu-community/sane/tree/main/core)
 1.0.0.
 
 | | |

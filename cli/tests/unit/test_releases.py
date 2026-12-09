@@ -95,7 +95,7 @@ def test_drafts_and_non_semver_tags_ignored(mocked_api):
 
 
 def test_only_core_tags_count_in_the_monorepo_feed(mocked_api):
-    """H7: tortu-ai/sane releases cli/, plugin and core/ tags in one feed; a bare
+    """H7: tortu-community/sane releases cli/, plugin and core/ tags in one feed; a bare
     v-tag is not sane-core's either."""
     payload = feed(
         ("cli/v9.0.0", "2026-09-03T00:00:00Z", "### Added\n- cli", False),

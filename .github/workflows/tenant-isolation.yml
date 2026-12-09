@@ -8,7 +8,7 @@ name: tenant-isolation
 #
 #   isolation:
 #     name: Tenant isolation
-#     uses: tortu-ai/sane/.github/workflows/tenant-isolation.yml@<ref>
+#     uses: tortu-community/sane/.github/workflows/tenant-isolation.yml@<ref>
 #     with:
 #       working-directory: backend
 #

@@ -8,7 +8,7 @@ name: ci-frontend
 #
 #   jobs:
 #     frontend:
-#       uses: tortu-ai/sane/.github/workflows/ci-frontend.yml@<tag or sha>
+#       uses: tortu-community/sane/.github/workflows/ci-frontend.yml@<tag or sha>
 #       with:
 #         working-directory: frontend
 #

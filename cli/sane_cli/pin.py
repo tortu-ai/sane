@@ -11,8 +11,8 @@ sane-core lives in the Sane monorepo: each release is tagged
 
 SANE_CORE_PIN = "1.0.0"
 
-SANE_CORE_REPO = "tortu-ai/sane"
-SANE_CORE_GIT_URL = "https://github.com/tortu-ai/sane"
+SANE_CORE_REPO = "tortu-community/sane"
+SANE_CORE_GIT_URL = "https://github.com/tortu-community/sane"
 #: Monorepo tags are per component; sane-core's are ``core/v<X.Y.Z>``.
 SANE_CORE_TAG_PREFIX = "core/v"
 #: Where the sane-core package lives inside the monorepo.
