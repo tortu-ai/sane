@@ -7,7 +7,7 @@ name: release-npm
 # checked against the tag, attached to a GitHub Release and published to npm.
 #
 # npm uses trusted publishing, so there is no token or secret: the package's
-# settings on npmjs.com trust this file, release-npm.yml in tortu-ai/sane,
+# settings on npmjs.com trust this file, release-npm.yml in tortu-community/sane,
 # running in the `npm` environment. Renaming this file or the environment
 # stops publishing until those settings match. npm adds a provenance
 # statement linking each version to the run that built it.

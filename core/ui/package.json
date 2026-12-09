@@ -6,7 +6,7 @@
   "author": "Tortu",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/tortu-ai/sane.git",
+    "url": "git+https://github.com/tortu-community/sane.git",
     "directory": "core/ui"
   },
   "type": "module",

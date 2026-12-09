@@ -157,7 +157,7 @@ folder; lay out the secrets file there:
 sudo mkdir -p /opt/sane
 sudo chown <DEPLOY_USER>:<DEPLOY_USER> /opt/sane
 
-git clone https://github.com/tortu-ai/sane.git /opt/sane
+git clone https://github.com/tortu-community/sane.git /opt/sane
 cd /opt/sane/core
 ```
 

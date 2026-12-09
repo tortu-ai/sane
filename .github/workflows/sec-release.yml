@@ -15,7 +15,7 @@ name: sec-release
 #
 #   jobs:
 #     security:
-#       uses: tortu-ai/sane/.github/workflows/sec-release.yml@<tag or sha>
+#       uses: tortu-community/sane/.github/workflows/sec-release.yml@<tag or sha>
 #       with:
 #         python-directory: backend
 #         node-directories: frontend

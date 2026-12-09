@@ -3,7 +3,7 @@
 # STATUS: RATIFIED
 # CHANGELOG:
 #   1.2 (2026-12-02) — Rename only: sane-base is now sane-cli (command `sane`,
-#       folder cli/ of tortu-ai/sane). File, project_name and owner_agent
+#       folder cli/ of tortu-community/sane). File, project_name and owner_agent
 #       follow; no variable's meaning changed.
 #   1.1 (2026-07-12) — Re-derived to canon v2.10.1 per Bridge tortu-brain/14
 #       (canon-drift, rederive-wave): derived_from v2.4.0 -> v2.10.1 (P97-99,

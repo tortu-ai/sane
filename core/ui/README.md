@@ -41,7 +41,7 @@ the repository's `core/ui` folder until it is on npm. pnpm reads a sub-folder
 of a git repository with `path:`; pin a commit or tag:
 
 ```bash
-pnpm add "github:tortu-ai/sane#<commit>&path:/core/ui"
+pnpm add "github:tortu-community/sane#<commit>&path:/core/ui"
 ```
 
 pnpm 10 runs a dependency's build script only when the project allows it, and
@@ -364,7 +364,7 @@ Release and publishes it to npm. A version with a pre-release part
 
 Publishing uses npm's trusted publishing, so there is no token or secret.
 The package's settings on npmjs.com trust the workflow `release-npm.yml` in
-`tortu-ai/sane`, running in the GitHub environment `npm`. A version on npm can
+`tortu-community/sane`, running in the GitHub environment `npm`. A version on npm can
 never be published again, even after it is removed.
 
 npm can't create a package through trusted publishing, so the first version

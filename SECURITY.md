@@ -5,7 +5,7 @@
 Please report security problems privately, not in a public issue.
 
 Use GitHub's private reporting: open the
-[Security tab](https://github.com/tortu-ai/sane/security) of this repo and
+[Security tab](https://github.com/tortu-community/sane/security) of this repo and
 choose **Report a vulnerability**. Include what you found, how to reproduce
 it, and which version or commit you tested.
 

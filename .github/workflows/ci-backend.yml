@@ -8,7 +8,7 @@ name: ci-backend
 #
 #   jobs:
 #     backend:
-#       uses: tortu-ai/sane/.github/workflows/ci-backend.yml@<tag or sha>
+#       uses: tortu-community/sane/.github/workflows/ci-backend.yml@<tag or sha>
 #       with:
 #         working-directory: backend
 #         coverage-package: app

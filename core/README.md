@@ -17,7 +17,7 @@ different.
 
 sane-core 1.1 is in alpha (`1.1.0a3`). Releases are tagged `core/v*` and
 attach a wheel and an sdist; see
-[Releases](https://github.com/tortu-ai/sane/releases) and
+[Releases](https://github.com/tortu-community/sane/releases) and
 [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## The name
@@ -34,7 +34,7 @@ The easiest start is the `sane` command, which writes a new app already
 pinned and wired up:
 
 ```bash
-uv tool install "git+https://github.com/tortu-ai/sane#subdirectory=cli"
+uv tool install "git+https://github.com/tortu-community/sane#subdirectory=cli"
 sane init my-app
 ```
 
@@ -86,7 +86,7 @@ To report a vulnerability, see [`../SECURITY.md`](../SECURITY.md).
 ## Working on sane-core itself
 
 ```bash
-git clone https://github.com/tortu-ai/sane.git
+git clone https://github.com/tortu-community/sane.git
 cd sane/core
 cp .env.example .env
 # fill in SECRET_KEY and CONNECTIONS_MASTER_KEY as the comments there say,
@@ -120,8 +120,8 @@ Design decisions are recorded in [`docs/adr/`](./docs/adr).
 
 | App | What it is |
 |---|---|
-| [Bugout](https://github.com/tortu-ai/bugout) | A wildfire and evacuation-zone map for the Spokane area ([bugout.report](https://bugout.report)) |
-| [Stax](https://github.com/tortu-ai/stax) | A household work app: jobs with a dollar value for family and hired crew |
+| [Bugout](https://github.com/tortu-community/bugout) | A wildfire and evacuation-zone map for the Spokane area ([bugout.report](https://bugout.report)) |
+| [Stax](https://github.com/tortu-community/stax) | A household work app: jobs with a dollar value for family and hired crew |
 
 ## Licence
 

@@ -9,7 +9,7 @@ name: release
 # attached to a GitHub Release for the tag and uploaded to PyPI.
 #
 # PyPI uses trusted publishing, so there is no token or secret: PyPI trusts
-# this file, release.yml in tortu-ai/sane, running in the `pypi`
+# this file, release.yml in tortu-community/sane, running in the `pypi`
 # environment. Renaming this file or the environment stops publishing until
 # the publisher settings on PyPI are changed to match.
 #

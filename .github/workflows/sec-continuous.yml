@@ -29,7 +29,7 @@ name: sec-continuous
 #   on: [pull_request, push]
 #   jobs:
 #     security:
-#       uses: tortu-ai/sane/.github/workflows/sec-continuous.yml@<tag or sha>
+#       uses: tortu-community/sane/.github/workflows/sec-continuous.yml@<tag or sha>
 #       with:
 #         python-directory: backend
 #         node-directories: frontend

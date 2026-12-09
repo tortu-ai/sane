@@ -21,7 +21,7 @@ Naming contract (ADR_S0005 §3, research R1 — one identifier everywhere):
 
 | Thing | Value |
 |---|---|
-| Monorepo directory | `plugins/<id>/` in tortu-ai/sane (e.g. `plugins/publish/`) |
+| Monorepo directory | `plugins/<id>/` in tortu-community/sane (e.g. `plugins/publish/`) |
 | pip distribution | `sane-plugin-<id>` (e.g. `sane-plugin-publish`) |
 | Import package | `sane_plugin_<id>` (flat layout, hatchling) |
 | Entry-point name = plugin id | `<id>` (e.g. `publish`) |

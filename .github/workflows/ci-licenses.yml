@@ -17,7 +17,7 @@ name: ci-licenses
 #
 #   jobs:
 #     licenses:
-#       uses: tortu-ai/sane/.github/workflows/ci-licenses.yml@<tag or sha>
+#       uses: tortu-community/sane/.github/workflows/ci-licenses.yml@<tag or sha>
 #       with:
 #         python-directory: backend
 #         node-directories: frontend
@@ -144,7 +144,7 @@ jobs:
           import json, os, re, sys
           from pathlib import Path
 
-          # --- licence rule (keep in step with scripts/licenses.py in tortu-ai/sane) ---
+          # --- licence rule (keep in step with scripts/licenses.py in tortu-community/sane) ---
           OK, LGPL, UNKNOWN, GPL = 0, 1, 2, 3
           _AGPL = re.compile(r"affero|\bagpl", re.I)
           _LGPL = re.compile(r"\blgpl|lesser general public|library general public", re.I)

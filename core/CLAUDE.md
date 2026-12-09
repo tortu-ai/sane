@@ -8,7 +8,7 @@ the detail.
 sane-core is the runtime every Sane app installs: sign-in, groups and roles,
 plugins, demo mode, encrypted connections, background jobs, translations and
 an audit log. Apps pin it as a dependency and never copy its code. It lives
-in the `tortu-ai/sane` monorepo beside `cli/` (the `sane` command),
+in the `tortu-community/sane` monorepo beside `cli/` (the `sane` command),
 `plugins/` and `site/` (sane.build). Start with [`README.md`](./README.md)
 and [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md).
 

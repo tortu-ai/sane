@@ -22,7 +22,7 @@ dev = [
 # the Sane monorepo, tag core/v<version>, package in core/backend/.
 # Bump the tag together with the sane-core pin above.
 [tool.uv.sources]
-sane-core = { git = "https://github.com/tortu-ai/sane", tag = "core/v1.0.0", subdirectory = "core/backend" }
+sane-core = { git = "https://github.com/tortu-community/sane", tag = "core/v1.0.0", subdirectory = "core/backend" }
 
 [build-system]
 requires = ["hatchling"]
