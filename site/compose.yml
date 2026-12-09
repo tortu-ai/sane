@@ -4,6 +4,7 @@
 # From a checkout of this folder on the droplet:
 #   docker compose -p sanesite up -d
 #   curl -fsS https://sane.build/health
+#   curl -sI http://sane.build/   # 301 to https
 # Needs an A record for sane.build pointing at the droplet (DNS only), or
 # Traefik can't get the certificate. www.sane.build must be DNS only too:
 # a proxied www breaks the HTTP-01 challenge. It redirects to the apex.
@@ -43,6 +44,19 @@ services:
       traefik.http.middlewares.sanesite-www-redirect.redirectregex.regex: "^https?://www\\.([^/]+)(.*)"
       traefik.http.middlewares.sanesite-www-redirect.redirectregex.replacement: "https://$${1}$${2}"
       traefik.http.middlewares.sanesite-www-redirect.redirectregex.permanent: "true"
+      # Plain http:// gets a permanent redirect to https, path kept: the apex
+      # to https://sane.build, www straight to the apex. Traefik's ACME
+      # handler on port 80 still answers /.well-known/acme-challenge/ first.
+      traefik.http.routers.sanesite-http.entrypoints: web
+      traefik.http.routers.sanesite-http.rule: Host(`${SITE_ADDRESS:-sane.build}`)
+      traefik.http.routers.sanesite-http.middlewares: sanesite-https-redirect
+      traefik.http.routers.sanesite-http.service: sanesite
+      traefik.http.middlewares.sanesite-https-redirect.redirectscheme.scheme: https
+      traefik.http.middlewares.sanesite-https-redirect.redirectscheme.permanent: "true"
+      traefik.http.routers.sanesite-www-http.entrypoints: web
+      traefik.http.routers.sanesite-www-http.rule: Host(`www.${SITE_ADDRESS:-sane.build}`)
+      traefik.http.routers.sanesite-www-http.middlewares: sanesite-www-redirect
+      traefik.http.routers.sanesite-www-http.service: sanesite
       traefik.http.middlewares.sanesite-headers.headers.stsseconds: "31536000"
       traefik.http.middlewares.sanesite-headers.headers.contenttypenosniff: "true"
       traefik.http.middlewares.sanesite-headers.headers.framedeny: "true"
