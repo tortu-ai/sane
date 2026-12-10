@@ -2,12 +2,15 @@
 
 The template lists every key the app reads; ``.env`` (git-ignored) is the
 local copy, whose ``SECRETS_PROVIDER`` switch picks where values come from
-(``env`` or ``1password``; scaffold/secrets.py). Apps scaffolded before
-sane-cli 0.1.0 keep the template at ``config/env.example``: a WARN, never a FAIL.
+(``env`` or ``1password``; scaffold/secrets.py), or a secrets provider plugin
+pinned in the app's ``[tool.sane.secrets]`` table (docs/SECRETS_PROVIDERS.md).
+Apps scaffolded before sane-cli 0.1.0 keep the template at
+``config/env.example``: a WARN, never a FAIL.
 """
 
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
 from sane_cli.doctor.registry import CheckContext, CheckResult, Status
@@ -23,6 +26,21 @@ def _ignores_env(app_root: Path) -> bool | None:
         return None
     lines = {line.strip() for line in gitignore.read_text(encoding="utf-8").splitlines()}
     return bool(lines & {".env", "/.env", ".env*", "*.env"})
+
+
+def _pinned_providers(app_root: Path) -> set[str]:
+    """Provider names pinned in ``[tool.sane.secrets]`` (root or backend pyproject)."""
+    for candidate in (app_root / "pyproject.toml", app_root / "backend" / "pyproject.toml"):
+        if not candidate.is_file():
+            continue
+        try:
+            data = tomllib.loads(candidate.read_text(encoding="utf-8"))
+        except tomllib.TOMLDecodeError:
+            continue
+        table = data.get("tool", {}).get("sane", {}).get("secrets")
+        if isinstance(table, dict):
+            return set(table)
+    return set()
 
 
 def secrets_template(ctx: CheckContext) -> CheckResult:
@@ -56,10 +74,19 @@ def secrets_template(ctx: CheckContext) -> CheckResult:
     provider = values.get("SECRETS_PROVIDER") or "env"
     custom = root / "scripts" / "secrets" / "providers" / f"{provider}.py"
     if provider not in PROVIDERS and not custom.is_file():
+        if provider in _pinned_providers(root):
+            return CheckResult(
+                Status.OK,
+                f"{TEMPLATE_NAME} present; {ENV_NAME} uses the pinned {provider} plugin "
+                "(scripts/with-secrets.sh --check tests it)",
+            )
         return CheckResult(
             Status.WARN,
             f"{ENV_NAME} asks for SECRETS_PROVIDER={provider}, which isn't known",
-            remedy="use env or 1password (or add scripts/secrets/providers/<name>.py)",
+            remedy=(
+                "use env or 1password, pin a secrets plugin in [tool.sane.secrets], "
+                "or add scripts/secrets/providers/<name>.py"
+            ),
         )
     if provider == "1password" and not values.get("OP_VAULT"):
         return CheckResult(

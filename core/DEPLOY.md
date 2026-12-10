@@ -169,7 +169,7 @@ chmod 600 .env
 nano .env    # or your editor of choice
 ```
 
-In `.env`, set `APP_ENV=prod` and pick one of the two:
+In `.env`, set `APP_ENV=prod` and pick where the secrets come from:
 
 - **Keep the values in `.env`** (`SECRETS_PROVIDER=env`): fill in the empty
   secrets below in the file itself.
@@ -180,6 +180,11 @@ In `.env`, set `APP_ENV=prod` and pick one of the two:
   `sane-core-prod-<key name>` (field `credential`), e.g.
   `sane-core-prod-secret-key`, when a command starts; nothing is written to
   disk.
+- **Another provider** (`SECRETS_PROVIDER=sops`, for an encrypted file, or
+  any provider plugin): install the plugin into `.sane/secrets`, pin it in
+  `[tool.sane.secrets]` and set its settings, as
+  [docs/SECRETS_PROVIDERS.md](../docs/SECRETS_PROVIDERS.md) and the plugin's
+  README say. Run `scripts/with-secrets.sh --check` before deploying.
 
 Every command that needs the secrets runs through `scripts/with-secrets.sh`
 (see `.env.example`). `docker-compose.prod.yml` fixes `ENV=production` and

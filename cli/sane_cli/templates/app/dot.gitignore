@@ -33,5 +33,10 @@ next-env.d.ts
 .DS_Store
 Thumbs.db
 
+# Secrets provider plugins installed for scripts/with-secrets.sh
+# (pip install --target .sane/secrets ...); they're code, not secrets, but
+# they're installed per machine.
+.sane/secrets/
+
 # NOTE: .sane/verify-reports/ is deliberately NOT ignored — verify reports are
 # committable evidence for substrate adopt commits (ADR_S0001).

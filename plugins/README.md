@@ -68,6 +68,18 @@ with no source yet.
 "Planned" sockets are named in the plugin's design but not yet defined in
 sane-core.
 
+### Secrets providers
+
+These aren't app plugins: the secrets runner (`scripts/with-secrets.sh`) loads
+them through the `sane.secrets` entry point group, before the app starts, and
+only when the app pins them in `[tool.sane.secrets]`. See
+[docs/SECRETS_PROVIDERS.md](../docs/SECRETS_PROVIDERS.md).
+
+| Folder | Provider | What it does |
+|---|---|---|
+| [`secrets-kit/`](./secrets-kit/) | none (test helper) | The conformance kit every provider runs: fails a provider whose canary value leaks |
+| [`secrets-sops/`](./secrets-sops/) | `sops` | An encrypted file opened with SOPS and age; no account needed. **Has code** (`sane-secrets-sops` 0.1.0) |
+
 `socials` moved in as a snapshot (its `.git` folder dropped). The old `harvester` plugin was retired; what Quarry and the other Datamine plugins take from it is in [`quarry/docs/Harvester_Carryover.md`](./quarry/docs/Harvester_Carryover.md).
 
 ## Capability plugins with target adapters

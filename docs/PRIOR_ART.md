@@ -92,6 +92,8 @@ point-in-zone and route checks, and uses
 | Time-sortable ids | [UUIDv7, RFC 9562](https://www.rfc-editor.org/rfc/rfc9562) | Every table |
 | Framework owns the users table, app tables point at it | [Supabase](https://supabase.com/docs/guides/auth/managing-user-data) (`auth.users`) | `sane` schema plus one schema per app |
 | Installed isn't the same as switched on | [Django `INSTALLED_APPS`](https://docs.djangoproject.com/en/stable/ref/applications/) | `[tool.sane.plugins]` |
+| Secrets providers chosen by a switch, one interface over many stores | [Dapr secret stores](https://docs.dapr.io/developing-applications/building-blocks/secrets/), [External Secrets Operator](https://external-secrets.io), `op run` | `scripts/secrets/run.py`, [docs/SECRETS_PROVIDERS.md](SECRETS_PROVIDERS.md) |
+| Encrypted values, readable names, the key kept apart | [SOPS](https://github.com/getsops/sops) (MPL-2.0, called as a command) with [age](https://github.com/FiloSottile/age); [dotenvx](https://dotenvx.com) | `plugins/secrets-sops` |
 | Plugin discovery by entry points | [Python packaging](https://packaging.python.org/en/latest/specifications/entry-points/), as pytest and Flask use it | `sane_core/plugins/loader.py` |
 | One command to start an app | `create-next-app`, `rails new` | `sane init` |
 | Changelog format | [Keep a Changelog](https://keepachangelog.com), [towncrier](https://towncrier.readthedocs.io) | `core/CHANGELOG.md` |
@@ -112,6 +114,7 @@ didn't find elsewhere; the rest are common.
 |---|---|---|
 | A plugin loads only when the app pins it at an exact version in its own `pyproject.toml`; the app won't start on the wrong Sane version | Django `INSTALLED_APPS`; pytest's `required_plugins`; Home Assistant's pinned integration manifests; Grafana's `grafanaDependency` | Fresh combination |
 | Sane's ASVS checks ship as a pytest plugin, so each app tests the routes Sane gives it | [andifalk/asvs-testing](https://github.com/andifalk/asvs-testing) maps tests to ASVS; checklists in repos are common | Fresh combination |
+| A canary conformance kit that fails a secrets provider if a value reaches a command line, a log, a check result or a file | Canary tokens; sane-cli's own plugin conformance examples | Fresh combination, small |
 | Each app declares its running costs in `pyproject.toml` and serves them to a dashboard over a scoped key | [Infracost usage file](https://infracost.io/usage-file), Datadog Custom Costs, OpenCost plugins, Backstage Cost Insights | Fresh combination, small |
 | Demo mode with seeded data, a banner, one-click sign-in and timed resets | [laravel-demo-mode](https://packagist.org/packages/lauroguedes/laravel-demo-mode), Odoo demo data, Backpack's demo | Already common |
 | One Postgres database, one schema per app, real keys to the framework's users | Supabase `auth.users` | Already common |
