@@ -9,6 +9,22 @@ manifest field, or contract surface is MAJOR).
 
 ## [Unreleased]
 
+### Added
+
+- **Secrets provider plugins.** The secrets runner every app gets
+  (`scripts/secrets/run.py`) now drives providers through interface version 1
+  (`references`, `launch`, `check`, and optional `resolve`, `list`, `store`,
+  `retire`) and finds plugins through the `sane.secrets` entry point group.
+  A plugin runs only when the app pins its exact version in
+  `[tool.sane.secrets]`. The built-in `env` and `1password` providers gained
+  `check()`, and old `prepare()`-only providers still work. See
+  `docs/SECRETS_PROVIDERS.md`.
+- **`scripts/with-secrets.sh --check`** says whether the provider is ready
+  (signed in, items present, key files in the right place) without showing a
+  value.
+- **`sane doctor`** knows a provider pinned in `[tool.sane.secrets]`.
+- New apps git-ignore `.sane/secrets/`, where provider plugins are installed.
+
 ## [2.0.0] — tagged `cli/v2.0.0` when this branch merges
 
 ### Changed (BREAKING — the MAJOR bump under ADR_S0001)

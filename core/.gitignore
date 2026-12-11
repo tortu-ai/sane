@@ -240,3 +240,6 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# Secrets provider plugins installed for scripts/with-secrets.sh
+.sane/secrets/

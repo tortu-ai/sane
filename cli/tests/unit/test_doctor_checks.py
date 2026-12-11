@@ -441,3 +441,28 @@ def test_secrets_template_unknown_provider_warns(tmp_path):
     (ctx.app_root / ".env.example").write_text("SECRETS_PROVIDER=env\n")
     (ctx.app_root / ".env").write_text("SECRETS_PROVIDER=vaultwarden\n")
     assert secrets.secrets_template(ctx).status == Status.WARN
+
+
+def test_secrets_template_pinned_plugin_is_known(tmp_path):
+    ctx = make_ctx(tmp_path)
+    (ctx.app_root / ".env.example").write_text("SECRETS_PROVIDER=env\n")
+    (ctx.app_root / ".env").write_text("SECRETS_PROVIDER=sops\n")
+    backend = ctx.app_root / "backend"
+    backend.mkdir(exist_ok=True)
+    (backend / "pyproject.toml").write_text('[tool.sane.secrets]\nsops = "0.1.0"\n')
+    result = secrets.secrets_template(ctx)
+    assert result.status == Status.OK
+    assert "pinned sops plugin" in result.detail
+
+
+def test_secrets_template_unpinned_plugin_warns(tmp_path):
+    ctx = make_ctx(tmp_path)
+    (ctx.app_root / ".env.example").write_text("SECRETS_PROVIDER=env\n")
+    (ctx.app_root / ".env").write_text("SECRETS_PROVIDER=sops\n")
+    (ctx.app_root / "pyproject.toml").write_text("not = [valid toml\n")
+    backend = ctx.app_root / "backend"
+    backend.mkdir(exist_ok=True)
+    (backend / "pyproject.toml").write_text('[tool.sane]\nname = "x"\n')
+    result = secrets.secrets_template(ctx)
+    assert result.status == Status.WARN
+    assert "[tool.sane.secrets]" in result.remedy
